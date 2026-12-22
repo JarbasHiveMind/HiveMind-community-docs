@@ -286,6 +286,12 @@ are for poking at a live hive.
 ```
 Usage: hivemind-client [OPTIONS] COMMAND [ARGS]...
 
+Options:
+  --app TEXT  application name: use the identity in ~/.config/hivemind/<app>/
+  --shared    use the shared ~/.config/hivemind/_identity.json, and create it
+              if it does not exist
+  --help      Show this message and exit.
+
 Commands:
   set-identity       Write connection credentials to the identity file
   terminal           Interactive CLI: inject utterances and print speech

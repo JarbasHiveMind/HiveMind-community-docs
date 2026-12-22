@@ -145,6 +145,11 @@ opposite posture: a satellite letting hivemind-core *watch* its own local OVOS b
 read-only. hivemind-core sees the traffic but never injects it into its own bus — think
 one-way mirror, not a shared room. The [ovos-hivemind-pipeline-plugin](https://github.com/JarbasHiveMind/ovos-hivemind-pipeline-plugin),
 run with its `slave_mode` setting enabled, is the usual reason you'd reach for it.
+With `slave_mode` on, the plugin names the two bus messages that cross the link. The
+satellite emits `hive.send.upstream` with `message.data` to pass a local bus message to
+the hub. The hub side uses `hive.send.downstream` to push a message into the satellite's
+local bus, and the hivemind-ovos-agent-plugin handles it. The hub can reject an upstream
+message.
 
 ![SHARED_BUS mirrors a satellite's local bus up to hivemind-core](https://raw.githubusercontent.com/JarbasHiveMind/HiveMind-core/dev/resources/shared_bus.gif)
 
@@ -203,7 +208,11 @@ carries a little bookkeeping. A QUERY response is itself a `HiveMessage(HiveMess
 | `originator_peer` | Peer that issued the original request |
 | `responder_peer` | Peer that produced the answer |
 
-A node that receives a QUERY response with `is_response = True` routes it toward `originator_peer` without re-processing it as a new request.
+A node that receives a QUERY response with `is_response = True` does not re-process it as
+a new request. It delivers the response only along the return path that it recorded for
+the `query_id` when the request arrived. A client-supplied `originator_peer` or `route`
+can select a candidate connection, but it does not authorize delivery. A response with no
+recorded return path is dropped.
 
 ---
 

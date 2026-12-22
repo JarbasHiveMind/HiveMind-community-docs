@@ -190,6 +190,10 @@ is per client regardless of admin status; admin does not exempt a client from th
 the default posture is refusal — a brand-new device can send *nothing* until you say
 otherwise.
 
+Routing permissions are separate from `allowed_types`: `can_escalate` gates `QUERY` and `ESCALATE`, and `can_propagate` gates `CASCADE` and `PROPAGATE`. `BROADCAST` requires both `is_admin` and `can_broadcast`. The same client record applies over HTTP and WebSocket, including `can_broadcast`, `intent_blacklist`, and `skill_blacklist`.
+
+For `QUERY` and `CASCADE`, the permission check runs before a frame marked `is_response` is routed. A response is delivered only along the return path recorded for its `query_id`; a client-supplied `originator_peer` does not authorize delivery.
+
 ### How the policy chain works
 
 Every message a satellite sends runs a little gauntlet before it reaches the agent. Three

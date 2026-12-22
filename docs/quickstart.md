@@ -178,7 +178,7 @@ Not sure which satellite fits your hardware? See [Choosing a Satellite](satellit
 satellite's identity. Hand it the credentials from Step 4 by writing its identity file:
 
 ```bash
-hivemind-client set-identity \
+hivemind-client --shared set-identity \
   --key <ACCESS_KEY> \
   --password <PASSWORD> \
   --host <SERVER_IP> \
@@ -186,7 +186,9 @@ hivemind-client set-identity \
   --siteid living-room
 ```
 
-This writes `~/.config/hivemind/_identity.json`. Every satellite command reads it by default, so you only do this once.
+`--shared` writes `~/.config/hivemind/_identity.json` and creates it when absent. It requires `hivemind-bus-client` 1.3.0a1 or later; install the prerelease with `uv pip install --prerelease=allow "hivemind-bus-client>=1.3.0a1"`. Every satellite command reads the shared file by default, so you only do this once.
+
+An application that keeps its own identity uses `hivemind-client --app <name> set-identity` instead. The option goes before the subcommand and stores the identity under `~/.config/hivemind/<name>/`. Without `--app` or `--shared`, the CLI reads an existing shared file but refuses to create one.
 
 ---
 

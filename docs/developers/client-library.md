@@ -175,7 +175,9 @@ hivemind-client set-identity \
 hivemind-client test-identity
 ```
 
-The identity file is at `~/.config/hivemind/_identity.json`.
+The identity file is at `~/.config/hivemind/_identity.json` when you use the shared file. The CLI equivalent for an application-specific identity is `hivemind-client --app <name> set-identity`; put `--app` before the subcommand. It stores the identity under `~/.config/hivemind/<name>/`.
+
+`--shared` creates the shared file when it does not exist and requires `hivemind-bus-client` 1.3.0a1 or later. Without `--app` or `--shared`, the CLI reads an existing shared file but refuses to create one. When both options are given, `--app` wins.
 
 ---
 

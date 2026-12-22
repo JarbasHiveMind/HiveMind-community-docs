@@ -125,6 +125,7 @@ nav:
     - Telegram: integrations/telegram.md
     - SIP / baresip: integrations/sip.md
     - HackChat: integrations/hackchat.md
+    - Chatroom & Translator: integrations/chatroom.md
 
   - Developer Guide:
     - developers/index.md
@@ -132,6 +133,7 @@ nav:
     - Protocol Specification: developers/protocol-spec.md
     - Writing Plugins: developers/writing-plugins.md
     - Testing: developers/testing.md
+    - Testing Mesh: developers/testing-mesh.md
 
   - Reference:
     - reference/index.md
