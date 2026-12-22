@@ -102,8 +102,15 @@ client.emit(msg)
 
 The reply comes back asynchronously, so you don't wait on the emit — you register a
 callback and let it fire when the answer arrives. `on_mycroft` listens for a specific
-inner OVOS message type. Skills send spoken text as `ovos.utterance.speak`, and `speak` is
-the older name of the same message:
+inner OVOS message type. The reply has one of two names, and the server decides which:
+
+| Reply from | Message type |
+|---|---|
+| An OVOS server (skills) | `ovos.utterance.speak` |
+| A [persona server](../server/persona-server.md) or an [A2A server](../server/a2a-server.md) | `speak` |
+| Any server, in the answer to a `QUERY` | `speak` |
+
+`speak` is the older name of the same message. The examples on this page are for an OVOS server:
 
 ```python
 def handle_speak(message):
@@ -112,10 +119,26 @@ def handle_speak(message):
 client.on_mycroft("ovos.utterance.speak", handle_speak)
 ```
 
-The sync `HiveMessageBusClient` calls the handler for both names. The HTTP client, the
-decorators and the `wait_for_*` methods
-[match the exact name only](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/338), so ask those for
-`ovos.utterance.speak`.
+On the sync and async WebSocket clients, `on_mycroft` calls the handler for both names. The
+HTTP client, the decorators and the `wait_for_*` methods
+[match the exact name only](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/338).
+Ask those for `ovos.utterance.speak` on an OVOS server, and for `speak` on a persona or A2A
+server. With the wrong name, the handler never runs and the `wait_for_*` methods return `None`.
+
+A `QUERY` answer arrives in a `QUERY` envelope, with the `speak` message one level deeper.
+After a plain `connect()`, `on_mycroft`
+[does not see it](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/343).
+`on_mycroft_message` and `wait_for_mycroft` do not see it either. Register a handler for the
+envelope:
+
+```python
+def handle_query(message):
+    reply = message.payload.payload  # QUERY > BUS > OVOS message
+    if reply.msg_type == "speak":
+        print(f"AI says: {reply.data['utterance']}")
+
+client.on(HiveMessageType.QUERY, handle_query)
+```
 
 Send, listen, react — that's the entire loop. Everything below is refinement on top of
 these three moves: blocking instead of callbacks, binary instead of text, many nodes
@@ -259,8 +282,8 @@ message:
 
 `hivemind_bus_client.decorators` provides decorators that register a function as
 a handler for a given message type. Each takes a `bus=` argument (the connected
-client). The OVOS-bus variant, `on_mycroft_message`, filters on the inner OVOS
-message type:
+client). The OVOS-bus variant, `on_mycroft_message`, filters on the exact inner
+OVOS message type. Use `speak` in this example for a persona or A2A server:
 
 ```python
 from hivemind_bus_client.client import HiveMessageBusClient
@@ -352,7 +375,8 @@ def wait_for_payload_response(self, message, payload_type,
   payload type matches `payload_type` (defaults the envelope to `BUS`).
 - `wait_for_mycroft` — convenience wrapper: `wait_for_payload(mycroft_msg_type,
   message_type=HiveMessageType.BUS)`. Use it to wait for an inner OVOS message
-  type (e.g. `"ovos.utterance.speak"`).
+  type (`"ovos.utterance.speak"` from an OVOS server, `"speak"` from a persona or A2A
+  server).
 - `wait_for_response` — emit `message`, then wait for a reply. `reply_type`
   defaults to `message.msg_type`. A Mycroft `Message` waits on the inner payload
   type; a `HiveMessage` waits on the envelope type.
@@ -368,7 +392,7 @@ from hivemind_bus_client.message import HiveMessageType
 reply = client.wait_for_payload_response(
     message=Message("recognizer_loop:utterance",
                     {"utterances": ["what time is it?"]}),
-    payload_type="ovos.utterance.speak",
+    payload_type="ovos.utterance.speak",  # "speak" on a persona or A2A server
     reply_type=HiveMessageType.BUS,
     timeout=5,
 )
@@ -450,6 +474,7 @@ async def main():
         await bus.emit(HiveMessage(
             HiveMessageType.BUS,
             Message("recognizer_loop:utterance", {"utterances": ["hi"]})))
+        # use "speak" on a persona or A2A server
         reply = await bus.wait_for_mycroft("ovos.utterance.speak", timeout=5)
         if reply is not None:
             print(reply.payload.data["utterance"])

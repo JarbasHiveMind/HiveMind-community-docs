@@ -164,9 +164,14 @@
     `responder_peer` field of the metadata to put an answer together.
 
 ??? question "How do I find the server's address automatically?"
-    Run `hivemind-presence scan` on the same network. hivemind-core announces itself when the
-    optional presence package is installed:
-    `pip install --pre "hivemind-core[presence]"`. Most satellites fall back to `default_master` in the stored
+    On the server, run `pip install --pre "hivemind-core[presence]" zeroconf`. hivemind-core
+    announces itself from its next start. On the machine that scans, run
+    `pip install --pre hivemind-presence zeroconf`, then `hivemind-presence scan` on the same
+    network. Both machines need `zeroconf`, and the presence packages do not install it.
+    Without it, and with UPnP off (the default), the server announces nothing and the scan
+    finds nothing.
+
+    Most satellites fall back to `default_master` in the stored
     identity file when `--host` is omitted, and error out if that's also unset —
     `hivemind-cli` is the exception. It offers to scan the network with mDNS and UPnP. If you
     accept, it connects to each node that it finds without another question, and sends your

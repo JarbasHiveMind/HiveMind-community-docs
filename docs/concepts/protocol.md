@@ -165,7 +165,7 @@ The sealing is a **hybrid envelope**: a random AES-256-GCM session key is wrappe
 `INTERCOM` is usually the payload of a transport message (`ESCALATE` or `PROPAGATE`) so it reaches its destination through the mesh. Intermediate nodes forward it without being able to read it. The recipient is not hidden from them. The outer `target_pubkey` field is cleartext, and each node reads it to decide whether to consume the frame or pass it on.
 
 !!! warning "Origin verification is fail-closed"
-    The receiving node verifies the sender's RSA signature (PSS over SHA-256) over the raw ciphertext bytes, **before** it decrypts. hivemind-core uses the key of the connection that delivered the frame, pinned from its `HELLO`. An `INTERCOM` for the root that a satellite sends through a child therefore fails, because the root holds the key of the child. A satellite uses its `trusted_keys` and the key of its own hivemind-core. A missing signature, a signature that fails to verify, or no pinned key for the sender each drop the frame. A dropped frame stops there: the node does not relay it to peers and does not escalate it upstream, and the sender receives no error.
+    The receiving node verifies the sender's RSA signature (PSS over SHA-256) over the raw ciphertext bytes **before** it delivers the message. hivemind-core verifies first and decrypts second. The Python client decrypts first, then verifies. hivemind-core uses the key of the connection that delivered the frame, pinned from its `HELLO`. An `INTERCOM` for the root that a satellite sends through a child therefore fails, because the root holds the key of the child. A satellite uses its `trusted_keys` and the key of its own hivemind-core. A missing signature, a signature that fails to verify, or no pinned key for the sender each drop the frame. A dropped frame stops there: the node does not relay it to peers and does not escalate it upstream, and the sender receives no error.
 
     hivemind-core also drops an INTERCOM that carries no signed envelope, and logs
     `dropping unauthenticated message`. This applies to a frame with no `target_pubkey` or
@@ -191,7 +191,7 @@ definite answer from *one* node somewhere above you.
 **Request flow:**
 
 1. A satellite wraps an OVOS `Message` in `HiveMessage(HiveMessageType.QUERY, bus_hive_message)` and sends it to hivemind-core, including a `query_id` in the message metadata.
-2. Each instance in the chain attempts to answer from its local agent (within a timeout). If the local agent answers, that instance sends one QUERY response for each `speak` chunk, then a response that wraps `hive.query.complete`. Read responses until that last message.
+2. Each instance in the chain attempts to answer from its local agent. hivemind-core sets no time limit, but the OVOS agent plugin stops after 10 seconds without a reply. If the local agent answers, that instance sends one QUERY response for each `speak` chunk, then a response that wraps `hive.query.complete`. Read responses until that last message.
 3. If the local agent does not answer, the instance forwards the QUERY upstream via `query_to_master`. At the top-level master with no upstream, a `hive.query.timeout` error response is returned instead.
 
 **Response envelope:**
