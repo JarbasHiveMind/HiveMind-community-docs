@@ -146,10 +146,11 @@ A `HELLO` only asserts a public key. It does not prove the sender holds the matc
 
 ## Identity file
 
-A satellite shouldn't have to be handed its password every time it starts up, so it keeps
-everything it needs to reconnect in one small file on disk: `~/.config/hivemind/_identity.json`.
-This is the file `hivemind-client set-identity` writes, and it's why a device can reboot
-and rejoin the hive on its own. Here's what lives in it:
+A node is one application acting as a peer. Each application keeps its own identity, so two applications run by the same user on the same host are separate nodes. An application that passes `app_name` to `NodeIdentity` stores its identity at `~/.config/hivemind/<app_name>/_identity.json`. Without an application name, the client uses the shared file `~/.config/hivemind/_identity.json`.
+
+If the application file is absent and the shared file exists, the client can read the shared file as a fallback. A write still belongs in the application file. The shared file lets a device reconnect after a reboot. `hivemind-client --shared set-identity` writes it deliberately. An application that keeps its own key uses `hivemind-client --app <name> set-identity`, which writes under `~/.config/hivemind/<name>/`. The `--shared` option requires `hivemind-bus-client` 1.3.0a1 or later. Without `--app` or `--shared`, the CLI reads an existing shared file but refuses to create one.
+
+Here's what lives in the identity file:
 
 | Field | Description |
 |---|---|
@@ -164,13 +165,14 @@ and rejoin the hive on its own. Here's what lives in it:
 | `pinned_noise_keys` | TOFU-pinned Noise static keys for known peers, keyed by node_id |
 | `trusted_keys` | Alias → public-key mapping for INTERCOM origin verification |
 
-Write the identity file:
+Write the shared identity file:
 
 ```bash
-hivemind-client set-identity \
+uv pip install --prerelease=allow "hivemind-bus-client>=1.3.0a1"
+hivemind-client --shared set-identity \
   --key <access_key> \
   --password <password> \
-  --host <hub_host> \
+  --host <server_host> \
   --port 5678 \
   --siteid living-room
 ```

@@ -71,6 +71,15 @@ encrypted session. Field names below are lifted straight from the reference impl
 - `msg_type` values are the **string** enum values, not the binary integers: `HELLO = "hello"`, `HANDSHAKE = "shake"`. Two of the strings are not the lowercased enum name (`HANDSHAKE = "shake"`, `BINARY = "bin"`), so copy those two from the [Quick reference](../reference/message-types.md#quick-reference) table instead of deriving them.
 - The Noise handshake itself rides inside `HANDSHAKE` messages carrying a `noise` object: `{"pattern": ..., "suite": ..., "msg": "<hex>"}`. The client is always the Noise initiator; the server is the responder.
 
+### Malformed frames
+
+The decoder distinguishes an unreadable frame from a frame that arrives before the session exists.
+
+- A malformed `HELLO` or `HANDSHAKE` frame closes the connection with code `1008` and reason code `malformed_frame`, whether or not the Noise session exists. Any other unreadable frame before the Noise session exists also closes the connection.
+- After the Noise session exists, any other malformed frame is dropped. The server logs the exception class and peer, not the frame contents, because a frame can contain speech or credentials.
+- A non-Noise payload on a protocol v3 session is rejected with code `1008` and reason code `non_noise_frame`. A Noise frame that fails authentication, including a tampered, replayed or out-of-order frame, is rejected with code `1008` and reason code `invalid_noise_frame`.
+- An authenticated frame whose JSON body is not UTF-8 is dropped. A `None` return from the decoder can also mean that a multi-frame message is still being reassembled. The caller must keep receiving.
+
 ### Connection setup sequence
 
 Authentication to the WebSocket itself happens first, before any HiveMessage — that is outside this state machine. The client puts the access key in the connect URL as an `authorization` query parameter, base64 of `useragent:access_key`, so the URL reads `ws://host:port?authorization=<b64>`. The client sends its `site_id` later, in the second `HELLO`. Once the socket is open:

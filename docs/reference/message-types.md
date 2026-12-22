@@ -233,6 +233,8 @@ Three commands, carried in the payload as `cmd`:
 | `collect` | none | `messages`: a list of `{deposit_id, payload}` |
 | `ack` | `deposit_ids` | `removed` |
 
+Every RENDEZVOUS reply from hivemind-core carries `mailbox_node`, including refusals. It names the node that answered, or is `null` when that node has no identity yet. Mail is held per node. A depositor and a collector attached to different nodes can compare this field and see that they did not meet. An empty `messages` list alone does not show that case.
+
 Only `INTERCOM` may be deposited: it is the one type the relay has no reason to look inside. That is a routing rule, not a confidentiality guarantee — nothing about the message *type* makes a payload encrypted, and the relay does not inspect one to check. Encrypt to the recipient's public key before depositing, which is what `hivemind_rendezvous.client.make_deposit_envelope` does.
 
 **You never name a mailbox.** `collect` and `ack` act on the access key your connection authenticated with, so asking for another node's mail is not something the protocol can express.
@@ -243,7 +245,7 @@ The address is deliberately an access key and **not** a public key. A public key
 
 **Limits.** A deposit is refused with `invalid_ttl` for a non-integer or non-positive `ttl`, `payload_too_large` above 256 KiB, `mailbox_full` at the per-mailbox cap, and `too_many_mailboxes` at the store cap. Messages expire after seven days.
 
-A node that is not a rendezvous point replies `{"status": "error", "reason": "not_a_rendezvous_node"}`, which is deliberately distinct from a successful collect that returns nothing.
+A node that is not a rendezvous point returns an error with reason `not_a_rendezvous_node`. A connection with no authenticated access key returns `no_client_identity`. These errors are distinct from a successful collect that returns no messages.
 
 ---
 
