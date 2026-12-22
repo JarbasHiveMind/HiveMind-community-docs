@@ -49,17 +49,25 @@ Or with Docker — see the repository README for the full `docker run` /
 ```bash
 hivemind-core add-client --name telegram-bridge
 hivemind-core allow-msg "recognizer_loop:utterance" <id>
-hivemind-core allow-msg "speak" <id>
 ```
 
-A freshly added client is denied every message type by default. Skipping this step is
+A freshly added client cannot send any bus message by default. Skipping this step is
 the classic failure mode: the bot receives your message fine, but nothing ever comes
-back. The hub does send an explicit `hive.policy.denied` error over the connection, but
+back. hivemind-core does send an explicit `hive.policy.denied` error over the connection, but
 the bridge doesn't currently surface that error to the chat, so it looks silent.
 
 ---
 
 ## Run
+
+The bridge uses the shared HiveMind identity file, even when you pass the credentials as
+flags. On a machine without that file the first connection fails, so create it first:
+
+```bash
+hivemind-client --shared set-identity --key KEY --password PASSWORD --host HOST
+```
+
+Then start the bridge:
 
 ```bash
 hivemind-telegram-bridge \
@@ -69,14 +77,15 @@ hivemind-telegram-bridge \
   --site-id telegram-bridge
 ```
 
-Give it its own `--site-id` if you run other HiveMind clients on the same host, so it
-doesn't collide over the same identity file and pinned peer keys.
+`--site-id` only labels the location of the bridge. To keep its identity apart from other
+HiveMind clients on the same host, run it as another user or with its own `XDG_CONFIG_HOME`.
+Set the same variable when you run `set-identity`.
 
 By default the bridge answers in any chat it's part of. Restrict it to specific chats
 with repeated `--allowed-chat <chat_id>` flags.
 
 Message your bot to try it. You should see the bridge log the incoming message, the
-hub log the utterance and its `speak` reply, and the bot post that reply back into the
+hivemind-core log show the utterance and its `speak` reply, and the bot post that reply back into the
 chat.
 
 ---

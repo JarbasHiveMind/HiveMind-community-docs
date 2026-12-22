@@ -10,8 +10,8 @@ to hivemind-core like every other bridge.
 
 !!! abstract "In a nutshell"
     - Runs as the `hivemind-hackchat-bridge` console command; pick any channel name and a bot nickname.
-    - Needs no platform credentials — only your HiveMind identity (stored, or passed via `--access-key` / `--password`). `--host` always needs passing explicitly for a remote hub.
-    - The bridge client needs at minimum `allow-msg "recognizer_loop:utterance"` and `allow-msg "speak"`.
+    - Needs no platform credentials — only your HiveMind identity (stored, or passed via `--access-key` / `--password`). `--host` always needs passing explicitly for a remote server.
+    - The bridge client needs `allow-msg "recognizer_loop:utterance"`.
 
 hack.chat is a minimal, **anonymous** public chat — you join a channel just by naming
 it, with no sign-up. That makes this the simplest bridge to try: there are **no
@@ -41,12 +41,12 @@ The bridge connects to `hivemind-core` with your stored
 the bridge:
 
 ```bash
-hivemind-client set-identity
+hivemind-client --app hackchat-bridge set-identity --key KEY --password PASSWORD
 ```
 
 You can also pass `--access-key` and `--password` directly instead, and both fall back
 to the stored identity when omitted. `--host` does not: it defaults to
-`ws://127.0.0.1` regardless of the stored identity, so a remote hub needs `--host`
+`ws://127.0.0.1` regardless of the stored identity, so a remote server needs `--host`
 passed explicitly every time.
 
 ---
@@ -98,15 +98,14 @@ to `hivemind-core`; the `speak` response is posted back into the channel.
 
 ## Permissions
 
-The bridge client needs at minimum:
+The bridge client needs one message type:
 
 ```bash
 hivemind-core allow-msg "recognizer_loop:utterance" <id>
-hivemind-core allow-msg "speak" <id>
 ```
 
-Skipping the first grant is the most common reason the bridge joins the channel fine but
-never posts a reply.
+Skipping this grant is the most common reason the bridge joins the channel fine but
+never posts a reply. The bridge receives `speak` without a grant.
 
 ---
 

@@ -9,27 +9,31 @@ key and forwarding utterances to hivemind-core.
 
 !!! abstract "In a nutshell"
     - Logs into Matrix as a bot with an access token and relays room messages to `hivemind-core`.
-    - HiveMind credentials come from the stored node identity (`hivemind-client set-identity`); the `run` command takes no HiveMind flags.
-    - The bridge client needs at minimum `allow-msg "recognizer_loop:utterance"` and `allow-msg "speak"`.
+    - HiveMind credentials come from the stored node identity (`hivemind-client --shared set-identity`); the `run` command takes no HiveMind flags.
+    - The bridge client needs `allow-msg "recognizer_loop:utterance"`.
 
-Matrix is a federated, end-to-end-encrypted chat protocol. You register a bot account at any Matrix provider and the bridge logs in as that bot.
+Matrix is a federated chat protocol with optional end-to-end encryption per room. You register a bot account at any Matrix provider and the bridge logs in as that bot. The bridge reads only unencrypted messages, so use a room without encryption.
 
 !!! tip "Beginner's mental model"
     The bridge logs into Matrix as a bot using an access token, joins a room, and
     relays whatever is said there to `hivemind-core`. Its HiveMind credentials come from the
-    [identity](../reference/glossary.md#node) you set once with `hivemind-client set-identity`.
+    [identity](../reference/glossary.md#node) you set once with `hivemind-client --shared set-identity`.
 
-Before this page: register a client and set your identity —
-[`hivemind-core add-client`](../reference/cli.md) and `hivemind-client set-identity`
-(Quick Start Steps 4 and 6). The bridge reads that stored identity; it has no
-HiveMind flags of its own.
+Before this page, register a client with [`hivemind-core add-client`](../reference/cli.md)
+(Quick Start Step 4). Then store its credentials on the machine that runs the bridge:
+
+```bash
+hivemind-client --shared set-identity --key KEY --password PASSWORD --host HOST
+```
+
+The bridge reads only this shared identity. It has no HiveMind flags of its own.
 
 ---
 
 ## Install
 
 ```bash
-pip install HiveMind-matrix-bridge
+pip install --pre HiveMind-matrix-bridge
 ```
 
 ---
@@ -46,11 +50,13 @@ Options:
                       to switch to mention-only mode)
   --matrixtoken TEXT  Matrix access token
   --matrixhost TEXT   Matrix homeserver URL (default: https://matrix.org)
-  --room TEXT         Matrix room ID (e.g. #hivemind-bots:matrix.org)
+  --room TEXT         Matrix room alias (default: #hivemind-bots:matrix.org)
 ```
 
+Always pass `--room`. Without it, the bot joins the public default room.
+
 The `run` command takes no HiveMind credential flags. HiveMind credentials are
-read from the stored node identity (set once with `hivemind-client set-identity`),
+read from the stored node identity (set once with `hivemind-client --shared set-identity`),
 which the bridge loads internally by constructing `HiveMindSolver` with `autoconnect: True` in its config.
 
 Example:
@@ -77,11 +83,10 @@ The bridge client needs at minimum:
 
 ```bash
 hivemind-core allow-msg "recognizer_loop:utterance" <id>
-hivemind-core allow-msg "speak" <id>
 ```
 
-Skipping the first grant is the most common reason the bridge joins the room fine but posts
-"Error" back on every message instead of a reply. Add further permissions if your use case
+Skipping this grant is the most common reason the bridge joins the room fine but posts
+"Error" back on every message instead of a reply. The bridge receives `speak` without a grant. Add further permissions if your use case
 requires access to specific skills or message types.
 
 ---
