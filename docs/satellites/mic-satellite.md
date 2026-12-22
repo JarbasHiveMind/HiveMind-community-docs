@@ -54,8 +54,7 @@ See [Audio Binary Protocol](../server/audio-binary-protocol.md).
 
 ## Quickstart
 
-> **Pre-flight:** this satellite sends audio to hivemind-core, so **hivemind-core MUST have the [Audio Binary Protocol](../server/audio-binary-protocol.md) configured** — it provides the VAD-gated STT, TTS, and wakeword. Without it the satellite connects, but hivemind-core ignores the audio and
-only logs a warning on the server. The satellite gets no error, so it looks silent.
+> **Pre-flight:** this satellite sends audio to hivemind-core. **hivemind-core MUST have the [Audio Binary Protocol](../server/audio-binary-protocol.md) configured**. The protocol provides VAD-gated STT, TTS and wakeword detection. Without it, the satellite connects, but hivemind-core ignores the audio and only logs a warning on the server. The satellite gets no error, so it looks silent.
 
 **1. On hivemind-core** — register a client:
 

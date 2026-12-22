@@ -35,8 +35,8 @@ can:
   test chat and pre-activation validation.
 - **Plugins** — install, upgrade, and uninstall plugins (with an active-module guard),
   and save named **plugin presets** (`{module, config}` for STT/TTS/WW/VAD/agent/network).
-- **Config safety** — the panel takes a **snapshot** of `server.json` before it changes config, plugins,
-  presets or policies; diff and one-click **revert** from the Operations page. A password change takes no snapshot.
+- **Config safety**: the panel takes a **snapshot** of `server.json` before it changes config, plugins,
+  presets or policies. The Operations page provides a diff and a one-click **revert**. A password change takes no snapshot.
 - **Live monitoring** — SSE-streamed metrics, the `hivemind-core` log tail, an audit log, and an
   interactive **topology graph** (`hivemind-core` ↔ satellites with online status).
 - **Security self-check**, **backup/restore**, **self-signed TLS cert generation**, and

@@ -37,7 +37,7 @@ password alone is all it takes.
 By default this browser client ships its captured audio as **base64 over the bus** (the
 `recognizer_loop:b64_audio` message). hivemind-core must:
 
-1. Run a listener new enough to decode that message — `ovos-dinkum-listener >= 0.0.3a19`. `hivemind-audio-binary-protocol`
+1. Run a listener new enough to decode that message: `ovos-dinkum-listener >= 0.0.3a19`. `hivemind-audio-binary-protocol`
    on hivemind-core also decodes it.
 2. Be told to accept the message:
 

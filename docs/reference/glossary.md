@@ -1,6 +1,6 @@
 # Glossary
 
-**Plain-language definitions of the terms used throughout the HiveMind documentation.** The user-facing guides favour **hivemind-core** and **satellite**; the protocol and mesh references also use the lower-level vocabulary (**node**, **Mind**, **master**/**slave**) — both describe the same network.
+**Plain-language definitions of the terms used throughout the HiveMind documentation.** The user-facing guides favour **hivemind-core** and **satellite**. The protocol and mesh references also use the lower-level vocabulary (**node**, **Mind**, **master**/**slave**). Both vocabularies describe the same network.
 
 !!! abstract "In a nutshell"
     - Terms are grouped into roles, network structure, protocol, credentials & access control, discovery, and OVOS voice vocabulary.
