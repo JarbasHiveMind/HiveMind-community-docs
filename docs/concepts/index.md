@@ -27,12 +27,12 @@ every other page clicks into place.
 
 ## The one-paragraph version
 
-**hivemind-core** is the brain: it runs skills, an LLM, or another AI backend. **Satellites**
-are the lightweight devices you talk to — a microphone, a browser tab, a terminal.
+**hivemind-core** is the server. It connects devices to an agent, which is a set of OVOS
+skills, an LLM, or another AI backend. **Satellites** are the lightweight devices you talk to — a microphone, a browser tab, a terminal.
 They connect to hivemind-core over an **encrypted, permissioned protocol** that is agnostic
 to both the transport (WebSocket, HTTP, MQTT…) and the payload (OVOS messages by
-default). hivemind-core instances can connect to other instances, forming a **mesh**: requests one instance can't
-answer **escalate** upward, and announcements **broadcast** downward. Every other page
+default). hivemind-core instances can connect to other instances, forming a **mesh**: a **query** that one instance
+cannot answer goes up to its parent, and announcements **broadcast** downward. Every other page
 in this manual is a detail of that sentence.
 
 ---

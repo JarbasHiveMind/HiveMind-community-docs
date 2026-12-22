@@ -10,7 +10,7 @@ one board they all plug into, and a manager that snaps the right ones in at star
 
 !!! abstract "In a nutshell"
     - Five families of swappable parts: **network protocol** (how bytes arrive), **agent protocol** (who answers), **binary data handler** (raw audio), **database** (the guest list), and **policy** (who may do what).
-    - Out of the box you get the WebSocket + HTTP transports, the OVOS brain, a SQLite guest list, and the OVOS permission policy. No audio handler loads until you ask for one.
+    - Out of the box you get the WebSocket transport, the OVOS brain, a SQLite guest list, and the OVOS permission policy. No audio handler loads until you ask for one.
     - You wire the parts together in `~/.config/hivemind-core/server.json`. Heads-up: the name you `pip install` isn't always the name you write in config — the package and the plugin can differ.
 
 ![HPM diagram](../hpm.png)
@@ -28,12 +28,14 @@ listens for and connects to satellites.
 
 | Plugin | Transport | Default port | Status |
 |---|---|---|---|
-| `hivemind-websocket-plugin` | WebSocket (ws:// / wss://) | 5678 | stable, default |
-| `hivemind-http-plugin` | HTTP (polling) | 5679 | stable, default |
+| `hivemind-websocket-plugin` | WebSocket (ws:// / wss://) | 5678 | default (PyPI `hivemind-websocket-protocol`) |
+| `hivemind-http-plugin` | HTTP (polling) | 5679 | optional (PyPI `hivemind-http-protocol`) |
 | `hivemind-mqtt-plugin` | MQTT (broker) | 1883 | alpha (PyPI `hivemind-mqtt-protocol`) |
 | `hivemind-usenet-wormhole` | Usenet store-and-forward | — | experimental |
 
-WebSocket and HTTP are enabled by default in `server.json`. The MQTT plugin
+hivemind-core installs only the WebSocket transport. The first run writes the installed
+transports to `server.json`. To add HTTP later, install `hivemind-http-protocol` and add
+the `hivemind-http-plugin` block. The MQTT plugin
 (package `hivemind-mqtt-protocol`) is published as an alpha and ships the server-side
 transport only; a satellite-side MQTT client is planned. The Usenet wormhole
 (package `hivemind-usenet`) is an experimental covert/fallback transport, not a
@@ -76,7 +78,7 @@ when several share it.
 ### Policy plugins
 
 **The question they answer: who's allowed to do what?** Admission control — the gate every
-message passes before it reaches the agent. Policy plugins are loaded as an ordered **chain** (group `hivemind.policy`) and are consulted for every inbound message; they configure only via the `policy.chain` JSON block (there is no separate `module` selector like the other families).
+message passes before it reaches the agent. Policy plugins are loaded as an ordered **chain** (group `hivemind.policy`) and are consulted for every message that goes to the agent of this node: `BUS`, binary, and the utterance in a `QUERY` or `CASCADE`. Relayed `PROPAGATE`, `ESCALATE` and `BROADCAST` frames do not pass the chain. Flags on the client record control those. Policies configure only via the `policy.chain` JSON block (there is no separate `module` selector like the other families).
 
 | Plugin | Function |
 |---|---|
@@ -110,10 +112,6 @@ as a key of the block:
     "hivemind-websocket-plugin": {
       "host": "0.0.0.0",
       "port": 5678
-    },
-    "hivemind-http-plugin": {
-      "host": "0.0.0.0",
-      "port": 5679
     }
   },
   "policy": {
@@ -138,8 +136,8 @@ as a key of the block:
 Plugins are installed as Python packages via pip:
 
 ```bash
-pip install hivemind-audio-binary-protocol
-pip install hivemind-redis-database
+pip install --pre hivemind-audio-binary-protocol
+pip install --pre hivemind-redis-database
 ```
 
 After installation, update `server.json` to reference the new plugin (entry-point) name — note that the installed package name may differ from the plugin name used in config (e.g. the `hivemind-redis-database` package provides the `hivemind-redis-db-plugin` plugin, and `hivemind-audio-binary-protocol` provides `hivemind-audio-binary-protocol-plugin`).

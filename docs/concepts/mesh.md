@@ -9,16 +9,17 @@ tree — questions climb toward whoever can answer them, announcements roll back
 whoever needs to hear. The pieces are the same as before; you've just stacked them.
 
 !!! abstract "In a nutshell"
-    - Every hivemind-core runs the brain and accepts satellites. Stack two of them and the lower one wears two hats at once: a client to its parent, a server to its own satellites.
+    - Every hivemind-core connects to an agent and accepts satellites. Stack two of them and the lower one wears two hats at once: a client to its parent, a server to its own satellites.
     - Messages know which way to go: `ESCALATE` and `QUERY` climb toward the root, `BROADCAST` rolls down to the leaves, and `PROPAGATE`/`CASCADE` flood everywhere.
-    - Trust doesn't leak between floors — every hop re-checks its own permission list, so a child hive can never hand out more than the root gave it.
+    - Each node checks `allowed_types` when a message enters its own agent. The root judges everything that comes through a child by the grants of that child.
+    - Relayed `PROPAGATE` and `ESCALATE` frames depend on two client flags that are on by default, not on `allowed_types`.
 
 ## hivemind-core and satellites
 
 Start with the simplest shape, the one nearly everyone runs. At the centre is a single
 **hivemind-core instance** (the protocol also calls it a *master*); around it sit one or
-more **satellites** (also called *clients* or *slaves*). hivemind-core holds the brain —
-an OVOS skills server or a persona/LLM — and waits for connections. A satellite dials in,
+more **satellites** (also called *clients* or *slaves*). hivemind-core connects to
+the brain, which is an OVOS skills server or a persona/LLM, and waits for satellites. A satellite dials in,
 sends what it heard, and gets an answer back. That's the whole loop:
 
 ```
@@ -65,19 +66,19 @@ a direction of travel. Watch them move:
 
 ### ESCALATE — upward routing
 
-`ESCALATE` travels from a satellite up through intermediate hivemind-core instances toward the root. Use it when a node cannot handle a request locally and wants the parent to try.
+`ESCALATE` travels from a satellite up through intermediate hivemind-core instances toward the root. Every node forwards it, handled or not. A node gives the inner `BUS` message to its own agent only when `target_site_id` equals the `site_id` of that node. To ask upward and stop at the first node that answers, use `QUERY`.
 
 ![ESCALATE climbs toward the root](https://raw.githubusercontent.com/JarbasHiveMind/HiveMind-core/dev/resources/escalate.gif)
 
 ### BROADCAST — downward routing
 
-`BROADCAST` travels from a hivemind-core instance down to all connected satellites. Supports a `target_site_id` field to reach only satellites in a specific location — for example, announcing dinner is ready in the kitchen.
+`BROADCAST` travels from a hivemind-core instance down to all connected satellites. Every connected satellite receives the frame. A satellite acts on the inner `BUS` message only when `target_site_id` equals its own `site_id`, so set that field on every `BROADCAST` that carries a `BUS` message. For example, `target_site_id: "kitchen"` announces dinner in the kitchen.
 
 ![BROADCAST rolls down to every satellite](https://raw.githubusercontent.com/JarbasHiveMind/HiveMind-core/dev/resources/broadcast.gif)
 
 ### PROPAGATE — all-directions flood
 
-`PROPAGATE` delivers a message to all connected nodes, both up and down the tree simultaneously. Useful for mesh-wide announcements and topology discovery (PING is always wrapped in PROPAGATE).
+`PROPAGATE` delivers a message to all connected nodes, both up and down the tree simultaneously. It carries topology discovery (PING is always wrapped in PROPAGATE) and `INTERCOM` between nodes. A satellite acts on a propagated `BUS` message only when `target_site_id` matches its site and the source key is in its `trusted_keys`. For an announcement, use `BROADCAST` with `target_site_id`.
 
 ![PROPAGATE floods the whole mesh](https://raw.githubusercontent.com/JarbasHiveMind/HiveMind-core/dev/resources/propagate.gif)
 
@@ -87,7 +88,7 @@ This stops the forwarding only. A node named in the route still handles the mess
 
 ### QUERY — routed request with response
 
-`QUERY` travels upward like `ESCALATE`, but expects a response back. Each node in the chain attempts to answer from its local agent; the first node that can answer returns a response routed back downstream to the originator. If no node can answer, the root returns a `hive.query.timeout` error response.
+`QUERY` travels upward like `ESCALATE`, but expects a response back. Each node in the chain attempts to answer from its local agent; the first node that can answer returns a response routed back downstream to the originator. A node asks its agent only when the QUERY carries an utterance (`recognizer_loop:utterance` or `ovos.utterance.handle`). It forwards any other message type. If no node can answer, the root returns a `hive.query.timeout` error response.
 
 ```mermaid
 sequenceDiagram
@@ -133,9 +134,11 @@ A child in the tree usually answers for itself. But sometimes you want a middle 
 extending the hive one hop further. There is nothing extra to install for that: it is the
 same hivemind-core with an upstream, wired to a parent above and satellites below.
 
-You give a hivemind-core an upstream by calling
-`HiveMindListenerProtocol.bind_upstream(slave_protocol)` after the slave is bound to a
-bus. From then on it fans traffic both ways:
+You give a hivemind-core an upstream in the
+[`upstream` block of `server.json`](../reference/config.md#upstream). Set `enabled`, `host`,
+`port`, and the `key` and `password` that the parent issued with `add-client`. Code that
+embeds the protocol can call `HiveMindListenerProtocol.bind_upstream(slave_protocol)`
+instead. The node then relays traffic both ways:
 
 - `BROADCAST` and `PROPAGATE` from the upstream master are fanned out to all downstream clients.
 - `QUERY` and `CASCADE` from the upstream master are also fanned out downstream.
@@ -158,13 +161,26 @@ A CASCADE sent by Satellite A is forwarded to both Satellite B and up to the roo
 ## Permissions across nested hives
 
 Stacking servers raises a fair worry: if a guest connects to a child hive, could it reach
-past that child and command the root? No — and the reason is worth internalising. Each hop
-enforces its *own* permission chain. A child can hand its clients no more than the root
-handed the child. So capability shrinks as you go down, never grows: a guest instance
-inherits nothing just by plugging in.
+past that child and command the root? Yes, within the rights of the child. The child relays
+the `ESCALATE` and `PROPAGATE` frames of the guest to the root, because both permissions are
+on for a new client. The root then checks the grants that it gave to the *child*. It does not
+see the narrower list that the child gave to the guest.
 
-??? note "Advanced: why the boundary actually holds"
-    The boundary is not just a convention — it is enforced at **every hop**. A message arriving at a hivemind-core instance is checked against *that instance's* `allowed_types` ACL by `MessageTypeACLPolicy` (`HiveMind-core/hivemind_core/policy.py`) before it is forwarded onward. So when a child instance forwards a satellite's message upstream, it is itself a client of the root and is re-checked against the permissions the root granted *it*. A capability the root never granted the child instance can never be smuggled through by a downstream device.
+To keep a guest on the child, turn both flags off there:
+
+```bash
+hivemind-core blacklist-escalate <node_id>
+hivemind-core blacklist-propagate <node_id>
+```
+
+hivemind-core disconnects a client that sends an `ESCALATE` or `PROPAGATE` without the flag.
+
+??? note "Advanced: which check runs where"
+    `MessageTypeACLPolicy` (`HiveMind-core/hivemind_core/policy.py`) checks `allowed_types` when a message enters the agent of *that* node. This covers a `BUS` message and the utterance in a `QUERY` or `CASCADE`. A binary frame needs a list that is not empty.
+
+    Every routed frame also needs a flag on the client record: `can_propagate` for `PROPAGATE` and `CASCADE`, `can_escalate` for `ESCALATE` and `QUERY`. `BROADCAST` needs an admin client with `can_broadcast`.
+
+    A child is a client of the root. When a relayed message targets the site of the root, the root checks it against the `allowed_types` of the child. A type that the root never granted to the child does not reach the agent of the root.
 
     For concrete multi-hop routing tables and worked topology examples, see the [hivemind-test-harness docs](https://github.com/JarbasHiveMind/hivemind-test-harness/blob/HEAD/docs/index.md) (`07-message-routing.md` and `03-topologies.md` in particular).
 
@@ -177,7 +193,7 @@ each leaning on a different piece of what you just read.
 
 **Multi-room home**: One root hivemind-core runs OVOS. Each room has a child instance that controls local devices. Satellites in each room connect to the child instance. Skills running on the root can BROADCAST to specific rooms.
 
-**Shared household**: Two housemates each run their own OVOS instance (John and Jane). Both connect to a shared root hivemind-core (George) that controls shared smart-home devices. John and Jane route shared-home commands through George, but keep personal data (calendars, playlists) local to their own instances.
+**Shared household**: Two housemates each run their own OVOS instance (John and Jane). Both connect to a shared root hivemind-core (George) that controls shared smart-home devices. John and Jane send shared-home commands to George, for example with [ovos-hivemind-pipeline-plugin](https://github.com/JarbasHiveMind/ovos-hivemind-pipeline-plugin) in their own OVOS. They keep personal data (calendars, playlists) local to their own instances.
 
 **Guest access**: A guest instance is created temporarily under the root. Guest satellites connect to it. The root grants the guest instance limited permissions; when the guest leaves, the entry is removed.
 
@@ -195,8 +211,9 @@ each leaning on a different piece of what you just read.
 One last shape, and it barely looks like a network at all. A "local hive" is a
 hivemind-core instance and a satellite running on the *same machine* — no real hop between
 them. Why bother? Because it lets two processes on one host talk over the HiveMind
-protocol as if they were across the room: a skill can run as a satellite and hand certain
-intents off to a second OVOS instance next door, all without a wire.
+protocol as if they were across the room. For example, one OVOS instance can pass the
+utterances that it does not handle to a second one through
+[ovos-hivemind-pipeline-plugin](https://github.com/JarbasHiveMind/ovos-hivemind-pipeline-plugin).
 
 ---
 
@@ -209,5 +226,5 @@ intents off to a second OVOS instance next door, all without a wire.
 Validated against the HiveMind source:
 
 - [`hivemind_core/protocol.py`](https://github.com/JarbasHiveMind/HiveMind-core/blob/HEAD/hivemind_core/protocol.py) — `bind_upstream`, upstream and downstream fan-out, and ESCALATE/BROADCAST/PROPAGATE/QUERY/CASCADE routing
-- [`hivemind_core/policy.py`](https://github.com/JarbasHiveMind/HiveMind-core/blob/HEAD/hivemind_core/policy.py) — per-hop `allowed_types` re-check that enforces the permission boundary
+- [`hivemind_core/policy.py`](https://github.com/JarbasHiveMind/HiveMind-core/blob/HEAD/hivemind_core/policy.py) — the `allowed_types` check on messages that enter the agent of a node
 - [hivemind-test-harness `docs/`](https://github.com/JarbasHiveMind/hivemind-test-harness/blob/HEAD/docs/index.md) — multi-hop routing tables and topology examples
