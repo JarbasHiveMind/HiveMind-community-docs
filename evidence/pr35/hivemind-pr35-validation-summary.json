@@ -1,0 +1,265 @@
+{
+ "pr": "https://github.com/JarbasHiveMind/HiveMind-community-docs/pull/35",
+ "head": "bc2a8880e30696e20a696ff3912fadda997e6f9e",
+ "base": "b7595747d45b588f77741c21c1270746ef89c563",
+ "pages": 48,
+ "records": 2136,
+ "verdicts": {
+  "caveat": 271,
+  "verified": 1641,
+  "wrong": 208,
+  "unverifiable": 16
+ },
+ "dispositions": {
+  "fixed": 495
+ },
+ "per_page": {
+  "about.md": {
+   "verified": 10,
+   "caveat": 4,
+   "wrong": 2
+  },
+  "concepts/databases.md": {
+   "verified": 37,
+   "caveat": 10,
+   "wrong": 2,
+   "unverifiable": 1
+  },
+  "concepts/discovery.md": {
+   "verified": 35,
+   "wrong": 4,
+   "caveat": 3
+  },
+  "concepts/index.md": {
+   "verified": 8,
+   "caveat": 2
+  },
+  "concepts/mesh.md": {
+   "verified": 38,
+   "caveat": 7,
+   "wrong": 5,
+   "unverifiable": 1
+  },
+  "concepts/nested-hives.md": {
+   "verified": 10,
+   "caveat": 3,
+   "wrong": 2,
+   "unverifiable": 1
+  },
+  "concepts/plugins.md": {
+   "verified": 44,
+   "wrong": 4,
+   "caveat": 4
+  },
+  "concepts/protocol.md": {
+   "verified": 72,
+   "caveat": 24,
+   "wrong": 7,
+   "unverifiable": 1
+  },
+  "concepts/security.md": {
+   "verified": 93,
+   "wrong": 14,
+   "caveat": 16
+  },
+  "developers/client-library.md": {
+   "verified": 88,
+   "caveat": 16,
+   "wrong": 15
+  },
+  "developers/index.md": {
+   "verified": 7,
+   "caveat": 3
+  },
+  "developers/protocol-spec.md": {
+   "wrong": 11,
+   "verified": 92,
+   "caveat": 8
+  },
+  "developers/testing.md": {
+   "caveat": 3,
+   "verified": 41,
+   "wrong": 6
+  },
+  "developers/writing-plugins.md": {
+   "wrong": 4,
+   "verified": 76,
+   "caveat": 7
+  },
+  "faq.md": {
+   "caveat": 6,
+   "verified": 23,
+   "unverifiable": 1,
+   "wrong": 6
+  },
+  "index.md": {
+   "verified": 11,
+   "wrong": 2,
+   "caveat": 4
+  },
+  "integrations/deltachat.md": {
+   "verified": 18,
+   "wrong": 4,
+   "unverifiable": 1
+  },
+  "integrations/hackchat.md": {
+   "verified": 21,
+   "wrong": 3
+  },
+  "integrations/home-assistant.md": {
+   "caveat": 5,
+   "verified": 62,
+   "wrong": 2
+  },
+  "integrations/index.md": {
+   "caveat": 3,
+   "verified": 9
+  },
+  "integrations/matrix.md": {
+   "verified": 13,
+   "wrong": 7,
+   "caveat": 2
+  },
+  "integrations/mattermost.md": {
+   "wrong": 5,
+   "verified": 25
+  },
+  "integrations/media-player.md": {
+   "verified": 29,
+   "wrong": 1,
+   "caveat": 5
+  },
+  "integrations/sip.md": {
+   "wrong": 6,
+   "verified": 25,
+   "caveat": 2
+  },
+  "integrations/telegram.md": {
+   "verified": 21,
+   "wrong": 2,
+   "caveat": 1
+  },
+  "integrations/twitch.md": {
+   "verified": 24,
+   "caveat": 1,
+   "wrong": 3,
+   "unverifiable": 1
+  },
+  "quickstart.md": {
+   "verified": 35,
+   "wrong": 16,
+   "caveat": 9,
+   "unverifiable": 1
+  },
+  "reference/cli.md": {
+   "caveat": 24,
+   "verified": 104,
+   "wrong": 7
+  },
+  "reference/config.md": {
+   "verified": 76,
+   "caveat": 10,
+   "wrong": 14
+  },
+  "reference/glossary.md": {
+   "caveat": 8,
+   "verified": 28,
+   "wrong": 3
+  },
+  "reference/index.md": {
+   "wrong": 2,
+   "caveat": 2,
+   "verified": 1
+  },
+  "reference/message-types.md": {
+   "verified": 81,
+   "wrong": 4,
+   "caveat": 11,
+   "unverifiable": 1
+  },
+  "satellites/cli.md": {
+   "verified": 21,
+   "wrong": 1,
+   "caveat": 3
+  },
+  "satellites/index.md": {
+   "caveat": 10,
+   "verified": 21,
+   "wrong": 1
+  },
+  "satellites/mic-satellite.md": {
+   "verified": 22,
+   "caveat": 2,
+   "wrong": 2
+  },
+  "satellites/microcontrollers.md": {
+   "verified": 33,
+   "wrong": 2,
+   "caveat": 5
+  },
+  "satellites/voice-relay.md": {
+   "verified": 18,
+   "caveat": 3,
+   "wrong": 2
+  },
+  "satellites/voice-sat.md": {
+   "verified": 21,
+   "caveat": 6,
+   "wrong": 3
+  },
+  "satellites/webspeech.md": {
+   "verified": 21,
+   "caveat": 2,
+   "wrong": 2
+  },
+  "server/a2a-server.md": {
+   "verified": 20,
+   "wrong": 11,
+   "unverifiable": 1,
+   "caveat": 3
+  },
+  "server/admin-panel.md": {
+   "verified": 41,
+   "caveat": 6,
+   "wrong": 2
+  },
+  "server/audio-binary-protocol.md": {
+   "caveat": 5,
+   "verified": 14,
+   "unverifiable": 2
+  },
+  "server/docker.md": {
+   "wrong": 6,
+   "caveat": 6,
+   "verified": 26,
+   "unverifiable": 1
+  },
+  "server/index.md": {
+   "verified": 6,
+   "caveat": 2
+  },
+  "server/operations.md": {
+   "verified": 30,
+   "wrong": 3,
+   "caveat": 5,
+   "unverifiable": 1
+  },
+  "server/ovos-server.md": {
+   "verified": 42,
+   "caveat": 3,
+   "wrong": 5
+  },
+  "server/persona-server.md": {
+   "verified": 28,
+   "unverifiable": 2,
+   "caveat": 6
+  },
+  "server/transports.md": {
+   "verified": 20,
+   "wrong": 5,
+   "caveat": 1
+  }
+ },
+ "ste": "added prose 10578 words, 99 violations, 0.94 per 100 words; every page under 2 per 100 words, 0 failing (hunk-aware lint of added prose)",
+ "build": "mkdocs build --strict exit 0 (mkdocs 1.6.1) on head bc2a888; GitHub build check pass on head"
+}

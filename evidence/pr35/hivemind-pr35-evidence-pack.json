@@ -1,0 +1,41 @@
+{
+ "pr": "https://github.com/JarbasHiveMind/HiveMind-community-docs/pull/35",
+ "base": "b7595747d45b588f77741c21c1270746ef89c563",
+ "head": "bc2a8880e30696e20a696ff3912fadda997e6f9e",
+ "records": 2136,
+ "verdicts": {
+  "caveat": 271,
+  "verified": 1641,
+  "wrong": 208,
+  "unverifiable": 16
+ },
+ "build": "mkdocs build --strict exit 0 (mkdocs 1.6.1) on head bc2a888; GitHub build check pass",
+ "ste": "added prose 10578 words, 99 violations, 0.94 per 100 words; 0 pages failing (hunk-aware lint)",
+ "cross_check": "495 records, 495 dispositions, 0 missing, 0 extra, 0 duplicate, 0 unchanged wrong lines",
+ "files": {
+  "hivemind-pr35-caveats.jsonl.gz": {
+   "sha256": "094b3baf4fcf1a7e6ae4743c4fb5c2450886f0c7ebb5421ad017f8777f777cc8",
+   "bytes": 63368
+  },
+  "hivemind-pr35-disposition-AB.jsonl.gz": {
+   "sha256": "f910b5a8ddefcdf2e6fe003465e483aeb9c5e420aa6f08188357cd10b87cd93e",
+   "bytes": 5959
+  },
+  "hivemind-pr35-disposition-CD.jsonl.gz": {
+   "sha256": "2f742abb659c971b751f870c0d956405a1a2b564de619a32d806ee8b8e6b1e27",
+   "bytes": 8774
+  },
+  "hivemind-pr35-ledger.jsonl.gz": {
+   "sha256": "cc7ff5f2bedb1883c7424ede8f7b8b7721c38b9523406d202d942d5100c6f21f",
+   "bytes": 109032
+  },
+  "hivemind-pr35-source-refs.json": {
+   "sha256": "42195d11577b4f4f06b07a655182f7d1333290d16685afce0bb8db6b58e8e02c",
+   "bytes": 3564
+  },
+  "hivemind-pr35-validation-summary.json": {
+   "sha256": "6e54912ceac6ba73fbf37b0c056db3ae772604717e24eae09d26767c9a0316b2",
+   "bytes": 4785
+  }
+ }
+}
