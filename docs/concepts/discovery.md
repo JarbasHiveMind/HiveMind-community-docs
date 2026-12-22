@@ -1,0 +1,157 @@
+# Auto Discovery
+
+Typing a server's IP address into a phone is tedious. Typing it into a five-dollar
+microcontroller that has no keyboard is impossible. Discovery is how a satellite finds
+hivemind-core without you reciting its address — the server calls out "I'm over here" on
+the local network, and satellites that are listening simply hear it. And for that very
+first pairing on a device with no screen and no keys, there's a trick worthy of a
+sci-fi film: hivemind-core and the satellite can hand each other credentials *through
+sound*, a short chirp played across the room. None of this is required — a hive works
+fine with an address typed in by hand — but when you want it, it's here.
+
+!!! abstract "In a nutshell"
+    - Discovery is optional and provided by the separate [HiveMind-presence](https://github.com/JarbasHiveMind/HiveMind-presence) package; `hivemind-core` runs fine with a manually configured host.
+    - mDNS/Zeroconf is the default network transport; UPnP/SSDP is supported but off by default.
+    - GGWave audio pairing exchanges credentials through sound for keyboard-free first-time setup.
+
+> **Auto-discovery is optional.** `hivemind-core` works fine with a manually configured `--host` (or a `default_master` in the identity file) — satellites connect straight to a known address with no discovery layer. Install [HiveMind-presence](https://github.com/JarbasHiveMind/HiveMind-presence) only if you want satellites to find hivemind-core automatically.
+
+[HiveMind-presence](https://github.com/JarbasHiveMind/HiveMind-presence) enables automatic discovery of HiveMind nodes on the local network without manual address configuration. It is an optional extra package — `hivemind-core` runs without it.
+
+---
+
+## Discovery transports
+
+"Calling out on the network" isn't one fixed technique — there are a couple of ways a
+server can announce itself, and which one works depends on your network. The default
+covers almost everyone; the others are fallbacks for when it doesn't.
+
+**mDNS / Zeroconf (default)**: Standard multicast DNS service discovery. Enabled by default (`--zeroconf` defaults to `True`). Requires the optional `zeroconf` package (LGPL, imported lazily); without it, announce/scan silently fall back to UPnP only.
+
+**UPnP / SSDP (legacy, off by default)**: An SSDP server advertises a UPnP device descriptor; satellites scan for it. Supported but disabled by default (`--upnp` defaults to `False`). Useful where mDNS is unavailable.
+
+**HiveBeacon (planned)**: A zero-dependency UDP-broadcast transport, intended to become the default with mDNS kept as an optional transport. It is **not implemented** — mDNS/Zeroconf and UPnP/SSDP are the available transports.
+
+---
+
+## Integration with hivemind-core
+
+You do not have to start anything. Once `hivemind-presence` is installed, `hivemind-core listen` starts the announcer itself and stops it on shutdown.
+
+The `presence` block in `~/.config/hivemind-core/server.json` controls it:
+
+```json
+{
+  "presence": {
+    "enabled": true,
+    "name": "HiveMind-Node",
+    "zeroconf": true,
+    "upnp": false
+  }
+}
+```
+
+Set `enabled` to `false` to stop announcing. Set `name` to rename the node. The announced port and TLS flag are not in this block: hivemind-core takes them from the first entry in `network_protocol`. See [presence](../reference/config.md#presence) in the config reference.
+
+---
+
+## Running the announcer by hand
+
+Run `hivemind-presence announce` only when you want an announcer that hivemind-core does not manage, for example on a different machine or for a node whose `presence` block is disabled. Running it next to a `hivemind-core listen` that already announces gives you duplicate records.
+
+On the announcing machine, start advertising:
+
+```bash
+hivemind-presence announce --port 5678 --name "living-room-server"
+```
+
+Options:
+
+```
+Options:
+  --port INTEGER       HiveMind port number (default: 5678)
+  --name TEXT          Friendly device name (default: HiveMind-Node)
+  --service-type TEXT  HiveMind service type (default: HiveMind-websocket)
+  --zeroconf BOOLEAN   Advertise via mDNS/Zeroconf (default: True)
+  --upnp BOOLEAN       Advertise via UPnP/SSDP (default: False)
+  --ssl BOOLEAN        Report SSL support (default: False)
+```
+
+---
+
+## Scanning for hivemind-core instances
+
+On a satellite (or any device on the same network):
+
+```bash
+hivemind-presence scan
+```
+
+Example output:
+
+```
+            HiveMind Nodes            
+┏━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━┓
+┃ Friendly Name ┃ Host         ┃ Port ┃
+┡━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━┩
+│   living_room │ 192.168.1.9  │ 5678 │
+│       kitchen │ 192.168.1.13 │ 5678 │
+└───────────────┴──────────────┴──────┘
+```
+
+Scan options:
+
+```
+Options:
+  --zeroconf BOOLEAN   Scan via mDNS/Zeroconf (default: True)
+  --upnp BOOLEAN       Scan via UPnP/SSDP (default: False)
+  --service-type TEXT  HiveMind service type (default: HiveMind-websocket)
+```
+
+---
+
+## Audio pairing (GGWave)
+
+> **Note**: This feature is a proof-of-concept and is a work in progress.
+
+GGWave encodes data as audio tones, allowing hivemind-core and a satellite to exchange pairing credentials when they are in audible range of each other — useful for initial setup without a keyboard.
+
+**Prerequisites:**
+- hivemind-core device with microphone and speaker
+- Satellite device with microphone and speaker
+- Any GGWave transmitter to initiate the exchange — the [browser GGWave tool](https://jarbashivemind.github.io/hivemind-ggwave/) **or** the native `ggwave-cli` / `ggwave-rx` binaries
+- All devices within audible range of each other
+
+**Workflow:** The exchange uses three opcodes — `HMPSWD` (password), `HMKEY` (access key), and `HMHOST` (host address):
+
+1. A password is broadcast as audio (`HMPSWD`), e.g. via the [browser GGWave tool](https://jarbashivemind.github.io/hivemind-ggwave/)
+2. The satellite decodes the password, generates an access key, and sends it back as audio (`HMKEY`)
+3. hivemind-core receives the key, adds the client, and sends an acknowledgement containing the host address as audio (`HMHOST`)
+4. The satellite decodes the acknowledgement and connects
+
+After a successful GGWave pairing the satellite has a populated identity file and can connect as normal.
+
+---
+
+## See also: hivemind-rendezvous
+
+!!! note "Optional"
+    [hivemind-rendezvous](https://github.com/JarbasHiveMind/hivemind-rendezvous) is an optional package. It is not part of normal discovery and is not required to run a hive.
+
+Discovery above assumes nodes are online at the same time. **hivemind-rendezvous** solves the opposite case: a **store-and-forward dead drop** that lets two hives which are *never* online simultaneously still exchange [`INTERCOM`](protocol.md#intercom-end-to-end-encrypted-peer-to-peer) messages. A sender deposits a message encrypted to the **recipient's public key**, addressed to that node's **access key** on the relay; the recipient collects it the next time it connects, and acknowledges it so the relay can drop it.
+
+Install it on the node that should hold mail and set `rendezvous.enabled` in its config, the way [hivemind-presence](https://github.com/JarbasHiveMind/HiveMind-presence) is enabled. That node then serves [`RENDEZVOUS`](../reference/message-types.md#rendezvous) over the listener it already runs — no second service, no second port, and no credentials of its own. A caller cannot name a mailbox: it gets the one belonging to the access key its connection authenticated with.
+
+---
+
+**Next:** [Security](security.md) for the handshake, credentials, and admission control, or [Mesh Topology](mesh.md) for how discovered nodes route messages.
+
+---
+
+## Source
+
+Validated against the HiveMind source:
+
+- [`hivemind_presence/scripts.py`](https://github.com/JarbasHiveMind/HiveMind-presence/blob/HEAD/hivemind_presence/scripts.py) — `announce` / `scan` commands and their mDNS/UPnP defaults
+- [`hivemind_ggwave/__init__.py`](https://github.com/JarbasHiveMind/hivemind-ggwave/blob/HEAD/hivemind_ggwave/__init__.py) — `HMPSWD` / `HMKEY` / `HMHOST` opcodes and the `ggwave-cli` / `ggwave-rx` binaries
+- [`hivemind_rendezvous/mailbox.py`](https://github.com/JarbasHiveMind/hivemind-rendezvous/blob/HEAD/hivemind_rendezvous/mailbox.py) — the `RENDEZVOUS` handler: deposit, collect and ack against a mailbox keyed by the recipient's access key
