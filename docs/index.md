@@ -10,15 +10,15 @@ Run one voice assistant — or one chatbot — on a computer you already own, an
 every other device in your home talk to it. The Raspberry Pi in the kitchen, a
 five-dollar microcontroller on the nightstand, an old phone, a browser tab on your
 laptop: each becomes a **satellite** of the same assistant. All the thinking happens
-on your server. No account, no cloud, nothing leaving your network — unplug the
-internet and it still answers.
+on your server, with no account to create. With local speech plugins, nothing leaves your
+network and it answers without internet.
 
 That server is **hivemind-core**. The small devices are **satellites**. HiveMind is
 the language they speak to each other.
 
 !!! abstract "In a nutshell"
     - **One brain, many bodies.** The assistant runs once, on hivemind-core; cheap devices connect as satellites and borrow it.
-    - **It's yours.** Self-hosted, encrypted end to end, and fully functional offline — the network never has to leave the building.
+    - **It's yours.** Self-hosted, with an encrypted connection between each device and hivemind-core. It works offline when you install local speech plugins, because the OVOS defaults use public servers.
     - **Anything can be a satellite.** A browser, a microcontroller, a phone, a Pi, a terminal — one protocol, over whatever transport you have.
 
 ## Picture it
@@ -36,16 +36,17 @@ around the house:
 ```
 
 Every satellite reaches the *same* assistant — same skills, same memory, same voice.
-Add a device by handing it a key; it joins in seconds. The microcontroller doesn't
+Add a device in three steps: create a key and a password, give them to the device, and grant
+it the messages that it may send. The microcontroller doesn't
 run speech recognition or an LLM — it can't. It just captures audio and lets
-hivemind-core do the heavy lifting, then plays back the reply. That's why a satellite
+hivemind-core do the heavy lifting with an [audio plugin](server/audio-binary-protocol.md),
+then plays back the reply. That's why a satellite
 can cost five dollars.
 
 And because hivemind-core runs on hardware you control, the conversation stays with
-you. There is no service to sign up for and no server on the other side of the world
-holding your recordings. Take the whole thing to a cabin with no internet — the
-satellites still talk to hivemind-core over the local network, and the assistant
-still works.
+you. There is no service to sign up for. One thing to change first: the default OVOS speech
+plugins send audio and text to public community servers. Install local STT and TTS plugins,
+and you can take the whole thing to a cabin with no internet.
 
 ## What can it run?
 
@@ -89,9 +90,8 @@ difference.
     | Look up a flag, config key, or message type | [Reference](reference/index.md) |
 
     Under the hood: every satellite authenticates with its own key and password,
-    the session is encrypted end to end (a modern Noise handshake on protocol v3,
-    a still-sound legacy password handshake on older clients — no TLS required,
-    though you can add it), and hivemind-core instances chain into a mesh —
+    the session with hivemind-core is encrypted by a Noise handshake (TLS is optional),
+    and hivemind-core instances chain into a mesh —
     messages `ESCALATE` up to a bigger brain or `BROADCAST` down to a room full
     of devices.
     Start with the [Protocol Specification](developers/protocol-spec.md).

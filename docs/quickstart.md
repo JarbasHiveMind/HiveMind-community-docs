@@ -16,10 +16,10 @@ over your LAN:
  │        hivemind-core        │  LAN      │     Voice Satellite      │
  │  (hivemind-core listen)     │◄─ ws ────►│  (hivemind-voice-sat)    │
  │                             │  :5678    │                          │
- │  • OVOS skills              │           │  • microphone            │
- │  • STT (speech → text)      │           │  • wakeword              │
- │  • TTS (text → speech)      │           │  • VAD                   │
- │  • intents / reasoning      │           │  • local STT + TTS       │
+ │  • client permissions       │           │  • microphone            │
+ │  • OVOS skills (ovos-core)  │           │  • wakeword              │
+ │  • intents / reasoning      │           │  • VAD                   │
+ │                             │           │  • STT + TTS plugins     │
  └─────────────────────────────┘           └──────────────────────────┘
 ```
 
@@ -30,13 +30,14 @@ satellite types push more of that work onto the server — see
 
 !!! tip "Just want the simplest possible first run — an LLM to chat with, no OVOS?"
     This guide builds a full **voice assistant** on OpenVoiceOS. If you'd rather stand up
-    a plain **LLM/chatbot** with nothing extra to install, follow the
-    [Persona Server](server/persona-server.md) guide instead. The HiveMind half — pairing
+    a plain **LLM/chatbot**, follow the
+    [Persona Server](server/persona-server.md) guide instead. It needs the
+    `hivemind-persona-agent-plugin` package and one change in `server.json`. The HiveMind half — pairing
     a client, connecting a satellite — is identical; you just skip the OVOS install and
     point hivemind-core at a persona backend. Pick one path and follow it start to finish.
 
 !!! abstract "In a nutshell"
-    - Install `ovos-core` + `ovos-messagebus` (the assistant), then `hivemind-core` (the gateway), then register a client and connect a satellite with its access key and password.
+    - Install `ovos-core` with its skills + `ovos-messagebus` (the assistant), then `hivemind-core` (the gateway), then register a client and connect a satellite with its access key and password.
     - `hivemind-core listen` runs with sensible defaults — no config file needed for a first run.
     - Success is a full round trip: wakeword → speech → the server's skill → a spoken answer on the satellite.
 
@@ -53,12 +54,20 @@ goes up first. The default backend is OpenVoiceOS, which runs as two pieces — 
 bus and the skills core — that must be running before HiveMind can reach them:
 
 The commands below use [uv](https://docs.astral.sh/uv/) with prereleases allowed. The
-current HiveMind and OVOS line ships as prereleases: `hivemind-core` is at 5.2.8a1 while
-the newest plain release is 4.0.0. Without `--prerelease=allow` you install the older
-line. With `pip` the same flag is `--pre`: `pip install --pre hivemind-core`.
+flag is required: the HiveMind and OVOS line that this guide describes ships as
+prereleases. Without it you get an older `hivemind-core` that does not start on a new
+install. With `pip` the same flag is `--pre`: `pip install --pre hivemind-core`.
+
+Create a virtual environment on each machine, and activate it in every terminal that you
+use:
 
 ```bash
-uv pip install --prerelease=allow ovos-core ovos-messagebus
+uv venv
+source .venv/bin/activate
+```
+
+```bash
+uv pip install --prerelease=allow "ovos-core[plugins,skills-essential]" ovos-messagebus
 
 # start the OVOS messagebus (keep it running, e.g. in its own terminal)
 ovos-messagebus
@@ -66,6 +75,9 @@ ovos-messagebus
 # start ovos-core (in another terminal)
 ovos-core
 ```
+
+The `plugins` extra installs the intent engines, and `skills-essential` installs the basic
+skills, such as date and time. A plain `ovos-core` has neither.
 
 See the [OVOS documentation](https://openvoiceos.github.io/beta-technical-manual) for a full OVOS setup.
 
@@ -89,7 +101,7 @@ hivemind-core listen
 
 That's the whole command — **no configuration required for a first run.** `listen` takes
 no flags; it comes up with sensible defaults and accepts satellite connections on port
-5678 (WebSocket) and 5679 (HTTP). When you later want to change ports, turn on TLS, or
+5678 (WebSocket). HTTP is an [optional transport](server/transports.md). When you later want to change ports, turn on TLS, or
 switch the database backend, those live in `~/.config/hivemind-core/server.json` — see
 [Server Configuration](reference/config.md), or run `hivemind-core print-config` to see
 what's currently in effect. For now, leave it on defaults and move on.
@@ -110,25 +122,26 @@ Output:
 Database backend: SQLiteDB
 Credentials added to database!
 
-Node ID: 2
+Node ID: 1
 Admin Privileges: False
 Friendly Name: my-satellite
 Access Key: 5a9e580a2773a262cbb23fe9759881ff
 Password: 9b247ca66c7cd2b6388ad49ca504279d
-Encryption Key: 4185240103de0770
-WARNING: Encryption Key is deprecated, only use if your client does not support password
+Allowed Message Types: (none — the client is DENIED on every message)
 
 NOTE: Allowed message types is empty — this client will be DENIED on every message.
       Grant access explicitly, e.g.:
-      hivemind-core allow-msg recognizer_loop:utterance 2
+      hivemind-core allow-msg ovos.utterance.handle recognizer_loop:utterance 1
+      (a client is admitted on the exact topic it sends: ovos.utterance.handle is
+      the current name, recognizer_loop:utterance the legacy one)
       (admin status does not exempt a client from the message type whitelist)
 ```
 
-Read that last note. A new client starts with an empty whitelist and is denied every
-message until you grant it one. Step 5 does that.
+Read that last note. A new client starts with an empty whitelist, and the assistant gets no
+message from it until you grant a type. Step 5 does that.
 
 Note the **Access Key** and **Password** — you'll hand them to the satellite next. In the
-steps below, replace `<ACCESS_KEY>` and `<PASSWORD>` with these values, and `<SERVER_IP>`
+steps below, replace `<ACCESS_KEY>`, `<PASSWORD>` and `<NODE_ID>` with these values, and `<SERVER_IP>`
 with the server's LAN IP from `hostname -I` (or `127.0.0.1` on a single machine).
 
 > Want to choose your own key and password instead of generated ones? See the full
@@ -139,23 +152,27 @@ with the server's LAN IP from `hostname -I` (or `127.0.0.1` on a single machine)
 ## Step 5 — Grant the satellite a message type (ON THE SERVER)
 
 The server denies every message type it has not been told to allow. Grant the satellite
-the utterance type, using the Node ID from Step 4:
+both names of the utterance type, using the Node ID from Step 4:
 
 ```bash
-hivemind-core allow-msg "recognizer_loop:utterance" 2
+hivemind-core allow-msg ovos.utterance.handle recognizer_loop:utterance <NODE_ID>
 ```
 
+The listener of the voice satellite sends `ovos.utterance.handle`. The satellite needs no
+grant to *receive* the spoken answer.
+
 Without this the satellite still connects and the connection test in Step 7 still passes,
-but every utterance is denied and you get no answer. Grant one type per command. To see what
-a client may send, run `hivemind-core list-clients`.
+but every utterance is denied and you get no answer. To check a grant, run
+`hivemind-core policy test <ACCESS_KEY> ovos.utterance.handle`. It prints `"denied": false`
+when the client may send that type.
 
 A denial is reported on both sides. The server logs a `policy denied` line at INFO
 level and sends the client a `hive.policy.denied` bus message with the denied type, a
 code and a reason. This holds for every denial, a denied binary payload included.
 
-`HiveMind-voice-sat` 2.2.4a1 and later logs each denial at WARNING. If the denied type
+`HiveMind-voice-sat` logs each denial at WARNING. If the denied type
 is an utterance, `recognizer_loop:utterance` or `ovos.utterance.handle`, it also plays
-the error sound, so you hear that the hub refused instead of getting silence. A denial
+the error sound, so you hear that hivemind-core refused instead of getting silence. A denial
 of any other type is in the satellite log only. Read both logs.
 
 ---
@@ -166,11 +183,15 @@ Now move to the device that will do the listening. Pick a satellite package — 
 voice satellite:
 
 ```bash
-# Linux audio dependencies
-sudo apt-get install -y libpulse-dev libasound2-dev
+# Debian/Ubuntu: the ALSA microphone plugin compiles against these
+sudo apt-get install -y build-essential python3-dev libasound2-dev
 
-uv pip install --prerelease=allow HiveMind-voice-sat
+uv pip install --prerelease=allow "HiveMind-voice-sat[linux]"
 ```
+
+The `linux` extra installs the ALSA microphone plugin. On macOS, use
+`"HiveMind-voice-sat[mac]"` and skip the `apt-get` line. The package without an extra has no
+microphone plugin.
 
 Not sure which satellite fits your hardware? See [Choosing a Satellite](satellites/index.md).
 
@@ -178,7 +199,7 @@ Not sure which satellite fits your hardware? See [Choosing a Satellite](satellit
 satellite's identity. Hand it the credentials from Step 4 by writing its identity file:
 
 ```bash
-hivemind-client set-identity \
+hivemind-client --app voice-sat set-identity \
   --key <ACCESS_KEY> \
   --password <PASSWORD> \
   --host <SERVER_IP> \
@@ -186,7 +207,7 @@ hivemind-client set-identity \
   --siteid living-room
 ```
 
-This writes `~/.config/hivemind/_identity.json`. Every satellite command reads it by default, so you only do this once.
+This writes `~/.config/hivemind/voice-sat/_identity.json`. `hivemind-voice-sat` reads that file, so you only do this once. Put `--app voice-sat` before `set-identity`. Without it, the command creates no file on a new device.
 
 ---
 
@@ -195,7 +216,7 @@ This writes `~/.config/hivemind/_identity.json`. Every satellite command reads i
 Before starting the microphone, confirm the satellite can actually reach the server:
 
 ```bash
-hivemind-client test-identity
+hivemind-client --app voice-sat test-identity
 ```
 
 Expected output:
@@ -231,6 +252,9 @@ satellite:
 
 > **"hey mycroft, what time is it?"**
 
+On its first question, a new server downloads an intent model. The satellite can then say that
+it did not understand. Ask again after the download.
+
 **Success looks like:** the satellite plays a spoken reply — the current time. That round
 trip — wakeword → your speech → the server's skill → a spoken answer — means the whole
 path works. From here, adding a second device is just Steps 4 and 5 (register and grant)
@@ -238,14 +262,13 @@ plus Steps 6 to 8 (connect) again.
 
 **No reply?**
 
-- Confirm the satellite may send utterances: `hivemind-core list-clients` shows its allowed
-  message types. An empty list denies everything. Grant one with
-  `hivemind-core allow-msg "recognizer_loop:utterance" <NODE_ID>` (Step 5). This is the most
-  common cause of a satellite that connects but gives no answer. On 2.2.4a1 and later the
-  satellite plays the error sound and logs the denial at WARNING.
+- Confirm the satellite may send utterances. On the server, run
+  `hivemind-core policy test <ACCESS_KEY> ovos.utterance.handle`. If it prints
+  `"denied": true`, grant the type as in Step 5. Without the grant, the satellite connects but
+  gives no answer. It plays the error sound and logs the denial at WARNING.
 - Check the satellite's terminal logs for connection or audio errors.
-- Re-run `hivemind-client test-identity` on the satellite to confirm it still reaches the server.
-- `hivemind-voice-sat`'s **default STT and TTS are remote services** at `*.openvoiceos.pt` (with a `tts.smartgic.io/piper` TTS fallback), so the satellite needs internet access on first run. To go fully local, install local STT/TTS plugins on the satellite — see [Voice Satellite](satellites/voice-sat.md).
+- Re-run `hivemind-client --app voice-sat test-identity` on the satellite to confirm it still reaches the server.
+- `hivemind-voice-sat`'s **default STT and TTS are remote services** at `*.openvoiceos.pt` and `*.smartgic.io`. The satellite needs internet access whenever it listens or speaks, and your audio goes to those public servers. To keep speech on your own network, install local STT and TTS plugins on the satellite. See [Voice Satellite](satellites/voice-sat.md).
 - Confirm `ovos-core` and `ovos-messagebus` are still running on the server (Step 1).
 
 ---
@@ -282,13 +305,13 @@ ones:
 hivemind-core list-clients
 
 # Remove a client (node id is a positional argument)
-hivemind-core delete-client 2
+hivemind-core delete-client <NODE_ID>
 
-# Allow a specific OVOS message type
-hivemind-core allow-msg "speak" 2
+# Allow a client to send another OVOS message type
+hivemind-core allow-msg ovos.mic.listen <NODE_ID>
 
 # Blacklist a skill
-hivemind-core blacklist-skill "skill-homeassistant.openvoiceos" 2
+hivemind-core blacklist-skill "skill-homeassistant.openvoiceos" <NODE_ID>
 ```
 
 For the full CLI reference see [CLI Reference](reference/cli.md) and [Permissions](concepts/security.md#permissions).

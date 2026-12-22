@@ -14,8 +14,9 @@
     HiveMind is an open-source protocol and platform that connects lightweight
     **[satellite](reference/glossary.md#roles)** devices (a microphone, a browser tab, a
     terminal) to a central AI server — **[hivemind-core](reference/glossary.md#roles)** — over an encrypted
-    network. hivemind-core does the heavy lifting — skills, reasoning, speech-to-text — so the
-    satellites can be cheap and simple. See [About](about.md).
+    network. hivemind-core passes each request to an assistant that does the heavy lifting, so the
+    satellites can be cheap and simple. With an
+    [audio plugin](server/audio-binary-protocol.md), the server also does speech-to-text. See [About](about.md).
 
 ??? question "How is it different from a single-device voice assistant?"
     The work is **distributed**. One capable hivemind-core server serves many lightweight satellites, each
@@ -51,8 +52,8 @@
     No hardware? Try the [WebSpeech browser satellite](satellites/webspeech.md).
 
 ??? question "Do I need a dedicated machine for hivemind-core?"
-    No. hivemind-core runs fine on a laptop/desktop (Linux, macOS, Windows via WSL), a Raspberry
-    Pi 4+ (good for several satellites), a cloud VM, or a [Docker container](server/docker.md).
+    No. hivemind-core is a Python program that needs Python 3.10 or later. It can share a machine
+    with other work, or run in a [Docker container](server/docker.md).
 
 ??? question "Can I run it over the internet?"
     Yes, but secure it properly. On a LAN, use a strong password (and optionally self-signed
@@ -67,10 +68,11 @@
 ??? question "Is HiveMind secure?"
     Yes. Connections use authenticated encryption (AES-256-GCM or ChaCha20-Poly1305,
     negotiated), established by the Noise handshake (`Noise_XXpsk2_25519_ChaChaPoly_SHA256`)
-    by default, which is forward-secret. Older clients still speaking protocol v1/v2 fall
-    back to a legacy password handshake (PBKDF2-HMAC-SHA256, 100 000 iterations). Either
-    way the encryption key is never sent over the wire. Permissions are **fail-closed**: a new
-    client may do nothing until you grant it specific message types. Full detail in
+    by default, which is forward-secret. hivemind-core refuses a client that cannot do this
+    handshake. The encryption key is never sent over the wire. Permissions are
+    **fail-closed**: the assistant gets no message from a new client until you grant specific
+    message types. A new client can still relay `PROPAGATE` and `ESCALATE` frames until you run
+    `blacklist-propagate` and `blacklist-escalate`. Full detail in
     [Security & Permissions](concepts/security.md).
 
 ??? question "WebSocket vs HTTP — what's the difference?"
@@ -93,8 +95,8 @@
     - **Microcontroller (ESP32)** → [Microcontrollers](satellites/microcontrollers.md)
 
 ??? question "Can I have multiple satellites?"
-    Yes. Each connects independently with its own access key and permissions. They can share
-    an OVOS session for conversational continuity.
+    Yes. Each connects independently with its own access key and permissions. Each one has its own OVOS session, even when two
+    satellites declare the same session id. Only an admin client keeps the id that it declares.
 
 ---
 
@@ -122,17 +124,25 @@
 
 ??? question "A satellite can't connect to hivemind-core"
     1. Confirm hivemind-core is running and reachable (`ping <server-ip>`).
-    2. From the satellite, test the credentials: `hivemind-client test-identity`.
-    3. Check the firewall allows port 5678 (WebSocket) or 5679 (HTTP).
-    4. Make sure the client is **allowed** — a brand-new client is denied every message type
-       until you run `hivemind-core allow-msg ...` (see [Security](concepts/security.md#permissions)).
+    2. From the satellite, test the credentials:
+       `hivemind-client --app voice-sat test-identity`. Use the identity name of your satellite.
+    3. Check the firewall allows port 5678 (WebSocket), or 5679 if you installed the HTTP
+       transport.
+    4. If you reinstalled the server, its key changed. Run
+       `hivemind-client --app voice-sat forget-server` on the satellite.
+
+??? question "A satellite connects but gives no answer"
+    Make sure the client is **allowed**. A new client connects, but the assistant gets none of
+    its messages until you grant them:
+    `hivemind-core allow-msg ovos.utterance.handle recognizer_loop:utterance <node_id>`
+    (see [Security](concepts/security.md#permissions)).
 
 ??? question "INTERCOM messages stopped arriving after an upgrade"
-    A node now drops an `INTERCOM` it cannot attribute to a sender. Check three things.
+    A node drops an `INTERCOM` it cannot attribute to a sender. Check three things.
     First, the payload must be a signed, encrypted envelope — every session is encrypted, so
     a plaintext `INTERCOM` is always dropped, with no opt-out. Second, the receiver must hold
-    the sender's public key, either added out of band or pinned from the sender's first
-    `HELLO`. Third, the signature must verify against that key. See
+    the sender's public key. A satellite needs it in its `trusted_keys`, added out of band.
+    hivemind-core pins it from the first `HELLO` of a client that connects directly. Third, the signature must verify against that key. See
     [Bootstrapping satellite-to-satellite trust](concepts/security.md#bootstrapping-satellite-to-satellite-trust).
 
 ??? question "A satellite stopped seeing answers to other satellites' queries"
@@ -148,21 +158,22 @@
     originator it could not reach.
 
 ??? question "Cascade answers arrive split into several entries"
-    Fixed. A gatherer used to append a fresh entry for every chunk that arrived, so one
-    responder's answer became several unrelated entries and two responders answering at once
-    interleaved. Chunks now accumulate into one entry per responder, and the entries stay in
-    order of first arrival. Code that reads `responses` sees the same list, with one item per
-    responder instead of one per chunk.
+    Each responder streams its answer in chunks. On hivemind-core, `CascadeCollector` puts the
+    chunks of one responder in one entry, in order of first arrival. In the Python client,
+    `CascadeAggregator` adds one entry for each chunk. Group the entries by the
+    `responder_peer` field of the metadata to put an answer together.
 
 ??? question "How do I find the server's address automatically?"
-    Run `hivemind-presence scan` on the same network (hivemind-core announces itself when auto
-    discovery is enabled). Most satellites fall back to `default_master` in the stored
+    Run `hivemind-presence scan` on the same network. hivemind-core announces itself when the
+    optional presence package is installed:
+    `pip install --pre "hivemind-core[presence]"`. Most satellites fall back to `default_master` in the stored
     identity file when `--host` is omitted, and error out if that's also unset —
-    `hivemind-cli` is the exception, offering to scan the network via UDP broadcast and
-    asking for confirmation before connecting. See [Auto Discovery](concepts/discovery.md).
+    `hivemind-cli` is the exception. It offers to scan the network with mDNS and UPnP. If you
+    accept, it connects to each node that it finds without another question, and sends your
+    access key to it. See [Auto Discovery](concepts/discovery.md).
 
 ??? question "Audio is choppy or delayed"
-    Prefer wired Ethernet or 5 GHz Wi-Fi; move wakeword/VAD onto the satellite
+    Prefer wired Ethernet or 5 GHz Wi-Fi; move wakeword detection onto the satellite
     ([Voice Relay](satellites/voice-relay.md) or [Voice Satellite](satellites/voice-sat.md)
     rather than [Mic Satellite](satellites/mic-satellite.md)); and check hivemind-core isn't
     CPU-bound.

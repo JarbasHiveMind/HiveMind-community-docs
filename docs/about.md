@@ -13,8 +13,8 @@ home, and the ears and mouth become small, cheap, interchangeable devices —
 !!! abstract "In a nutshell"
     - Satellites handle *hearing and speaking*; hivemind-core handles *understanding and answering* — and serves many satellites at once, each with its own identity and permissions.
     - Give hivemind-core an OVOS skills back end for a full voice assistant, or a persona back end to just chat with an LLM.
-    - Satellites range from a one-line CLI to a full offline voice stack — the thinner the device, the more hivemind-core does for it.
-    - It's a private gateway around your own assistant, running entirely on hardware you own.
+    - Satellites range from a one-line CLI to a full on-device voice stack — the thinner the device, the more hivemind-core does for it.
+    - It's a private gateway around your own assistant, on hardware you own. The default OVOS speech plugins use public servers, so install local STT and TTS plugins if speech must stay at home.
 
 ## Why split them apart?
 
@@ -24,16 +24,18 @@ Speech recognition, intent parsing, and an LLM need real memory and CPU. A doorw
 sensor, a desk button, or a ten-dollar board has none of that — but it has a
 microphone, and that's all a satellite needs. Run the brain *once*, on a machine
 that can handle it, and every underpowered gadget in the house can offer the full
-assistant just by forwarding audio to hivemind-core and playing back the reply.
+assistant just by forwarding audio to hivemind-core and playing back the reply. The server
+needs an [audio plugin](server/audio-binary-protocol.md) for that.
 
 Three things fall out of that split, for free:
 
-- **Privacy.** The brain is in your closet, not a cloud. Your voice never leaves the
-  building unless *you* send it somewhere.
+- **Privacy.** The brain is in your closet, not a cloud. By default, the OVOS speech plugins
+  send audio and text to public community servers. With local STT and TTS plugins, your
+  voice stays in the building.
 - **Reach.** Anything that can open a network connection can be a satellite — a
   browser tab, a microcontroller, a phone, a Raspberry Pi, a chat room.
-- **Resilience.** No internet? No problem. Satellites talk to hivemind-core over the
-  local network, so the assistant keeps working in a blackout or a cabin off the grid.
+- **Resilience.** Satellites talk to hivemind-core over the local network. With local STT
+  and TTS plugins, the assistant works without internet.
 
 ```
 [Mic Satellite]  ──┐
@@ -68,13 +70,13 @@ recognition, and speech synthesis itself, and sends hivemind-core only the final
 | Satellite | Runs on the device | Runs on hivemind-core |
 |---|---|---|
 | [CLI client](satellites/cli.md) | nothing (you type) | everything |
-| [WebSpeech](satellites/webspeech.md) (browser) | mic capture, VAD | speech · intents · skills |
+| [WebSpeech](satellites/webspeech.md) (browser) | mic capture, VAD, optional speech output | speech recognition · intents · skills |
 | [Mic satellite](satellites/mic-satellite.md) | mic, VAD | speech · intents · skills |
 | [Voice relay](satellites/voice-relay.md) | mic, VAD, wake word | speech · intents · skills |
 | [Voice satellite](satellites/voice-sat.md) | the whole voice stack | intents · skills |
 
-A thin satellite is cheaper and simpler but leans on the network; a thick one keeps
-even the audio private and rides out a flaky connection. Most people start thin and
+A thin satellite is cheaper and simpler but leans on the network. A thick one sends only
+text to hivemind-core. With a local STT plugin, the audio never leaves the device. Most people start thin and
 thicken the devices that need it. See [Choosing a Satellite](satellites/index.md).
 
 !!! tip "Keep this open"
