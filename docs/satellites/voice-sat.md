@@ -18,8 +18,7 @@ mini PC).
 
 > **Note**: STT and TTS are chosen on the satellite, but the *shipped defaults*
 > (`ovos-stt-plugin-server` / `ovos-tts-plugin-server`) are remote HTTP services
-> pointed at public servers (`stt.openvoiceos.pt` for STT, `tts.openvoiceos.pt` for
-> TTS). Audio stays off hivemind-core, but with the defaults it
+> that use public community servers. Audio stays off hivemind-core, but with the defaults it
 > still leaves the device for transcription. For true on-device/offline operation,
 > swap in local STT/TTS plugins (see [Configuration](#configuration)).
 
@@ -33,8 +32,8 @@ mini PC).
 
 - Devices with sufficient CPU/GPU (laptop, desktop, Raspberry Pi 4B or better)
 - Maximum audio privacy — **only if** you swap in local STT/TTS plugins. The shipped
-  defaults (`ovos-stt-plugin-server` / `ovos-tts-plugin-server`) send audio to a
-  remote speech server (`stt.openvoiceos.pt` for STT, `tts.openvoiceos.pt` for TTS).
+  defaults (`ovos-stt-plugin-server` / `ovos-tts-plugin-server`) send audio and
+  reply text to public community servers.
 - Low-latency interaction (no round-trip for audio)
 - Fully offline operation after initial model downloads — again, only with local
   STT/TTS plugins in place of the remote-server defaults
@@ -44,12 +43,12 @@ mini PC).
 ## Install
 
 ```bash
-pip install HiveMind-voice-sat
+pip install --pre HiveMind-voice-sat
 
-# Linux (ALSA / SoundDevice microphone support)
+# Linux (with the ALSA microphone plugin)
 pip install --pre "HiveMind-voice-sat[linux]>=2.1.0a1"
 
-# macOS
+# macOS (with the SoundDevice microphone plugin)
 pip install --pre "HiveMind-voice-sat[mac]>=2.1.0a1"
 ```
 
@@ -64,14 +63,15 @@ hivemind-core add-client --name my-voice-sat
 # note the Node ID, access_key and password printed
 ```
 
-**2. On hivemind-core** — grant the client the utterance type:
+**2. On hivemind-core** — grant the client the utterance types:
 
 ```bash
-hivemind-core allow-msg "recognizer_loop:utterance" <node_id>
+hivemind-core allow-msg "ovos.utterance.handle" "recognizer_loop:utterance" <node_id>
 ```
 
-A new client starts with an empty whitelist and is denied every message until you grant
-one. Without this the satellite connects and then stays silent.
+The listener sends one of these two types, and hivemind-core admits a client only on the
+exact type that it sends. Without the grant the satellite connects, but hivemind-core
+refuses each utterance. The satellite then plays an error sound and logs a warning.
 
 **3. On the satellite** — run it:
 
@@ -83,12 +83,10 @@ Say your wakeword. The satellite transcribes locally and sends the utterance tex
 
 !!! tip "Pairing by sound (no `--password`)"
     If you start voice-sat **without** a `--password` (and none is stored in the
-    identity file), it does not error out. Instead it launches
-    [hivemind-ggwave](https://github.com/JarbasHiveMind/hivemind-ggwave)'s
-    `GGWaveSlave` and **listens for the password to arrive over sound** — a short
-    audio "chirp" played near the device. Once it receives and stores the credentials,
-    it connects automatically. This lets you pair a headless device by playing the
-    pairing tone at it instead of typing a password.
+    identity file), it waits for the credentials to arrive over sound through
+    [hivemind-ggwave](https://github.com/JarbasHiveMind/hivemind-ggwave). This pairing
+    [fails with the current hivemind-core](https://github.com/JarbasHiveMind/hivemind-ggwave/issues/18),
+    so pass `--password` or write the identity file instead.
 
 ---
 
@@ -106,7 +104,8 @@ Options:
   --siteid TEXT    Location identifier for message context
 ```
 
-All flags fall back to the identity file written by `hivemind-client set-identity`.
+All flags except `--selfsigned` fall back to the identity file. Write that file with
+`hivemind-client --app voice-sat set-identity --key KEY --password PASSWORD --host HOST`.
 
 ---
 
@@ -133,12 +132,10 @@ Example:
     }
   },
   "stt": {
-    "module": "ovos-stt-plugin-server",
-    "ovos-stt-plugin-server": { "url": "https://stt.openvoiceos.pt/stt" }
+    "module": "ovos-stt-plugin-server"
   },
   "tts": {
-    "module": "ovos-tts-plugin-server",
-    "ovos-tts-plugin-server": { "host": "https://tts.openvoiceos.pt" }
+    "module": "ovos-tts-plugin-server"
   }
 }
 ```

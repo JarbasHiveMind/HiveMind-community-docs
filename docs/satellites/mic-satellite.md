@@ -34,8 +34,11 @@ mic-satellite streams every detected voice segment to hivemind-core continuously
 ## Install
 
 ```bash
-pip install hivemind-mic-satellite
+pip install --pre hivemind-mic-satellite ovos-microphone-plugin-alsa ovos-vad-plugin-silero
 ```
+
+The package itself depends on no microphone or VAD plugin. Install the ones that your
+`mycroft.conf` names. The two above match the [example](#configuration).
 
 Requires Python ≥ 3.10.
 
@@ -51,9 +54,8 @@ See [Audio Binary Protocol](../server/audio-binary-protocol.md).
 
 ## Quickstart
 
-> **Pre-flight:** this satellite sends audio to hivemind-core, so **hivemind-core MUST have the [Audio Binary Protocol](../server/audio-binary-protocol.md) configured** — it provides the VAD-gated STT, TTS, and wakeword. Without it the satellite connects but its audio is dropped — hivemind-core does send a
-`hive.policy.denied` bus response, but this satellite does not currently surface that error
-to you, so it looks silent.
+> **Pre-flight:** this satellite sends audio to hivemind-core, so **hivemind-core MUST have the [Audio Binary Protocol](../server/audio-binary-protocol.md) configured** — it provides the VAD-gated STT, TTS, and wakeword. Without it the satellite connects, but hivemind-core ignores the audio and
+only logs a warning on the server. The satellite gets no error, so it looks silent.
 
 **1. On hivemind-core** — register a client:
 
@@ -65,12 +67,11 @@ hivemind-core add-client --name my-mic-sat
 **2. On hivemind-core** — grant the client the message types it needs:
 
 ```bash
-hivemind-core allow-msg "recognizer_loop:utterance" <node_id>
-hivemind-core allow-msg "speak:synth" <node_id>
+hivemind-core allow-msg "recognizer_loop:utterance" "speak:synth" <node_id>
 ```
 
-A client whose whitelist is empty is denied everything, including the binary audio this
-satellite sends. The first grant admits that audio; skipping the second is the most common
+A client with an empty whitelist cannot send bus messages or the binary audio this
+satellite streams. The first type admits that audio and its transcript; leaving out the second is the most common
 reason the satellite transcribes fine but never speaks a reply — this client requests TTS
 by emitting `speak:synth` back into the bus, and the server-side policy drops it if it isn't
 granted — hivemind-core does send a `hive.policy.denied` response, but this satellite does
@@ -79,7 +80,7 @@ not currently surface it, so it looks silent.
 **3. On the satellite** — write the identity file:
 
 ```bash
-hivemind-client set-identity \
+hivemind-client --app mic-satellite set-identity \
   --key <access_key> \
   --password <password> \
   --host <server_host_or_ip>
@@ -98,7 +99,7 @@ hivemind-mic-sat --key <key> --password <password> --host <host> --port 5678 --s
 ```
 
 The full flag set is `--key --password --host --port --siteid`. Each falls back to the
-identity file written by `hivemind-client set-identity`.
+identity file written by `hivemind-client --app mic-satellite set-identity`.
 
 !!! note
     mic-satellite has **no** `--selfsigned` flag. If hivemind-core uses a self-signed

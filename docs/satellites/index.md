@@ -7,30 +7,30 @@ speaks the reply all on its own, handing the server nothing but finished text. E
 device in between is a question of one thing: **how much of the listening happens on the
 device, and how much on the server.** The thinner the satellite, the cheaper the
 hardware and the more it leans on the network. The thicker it is, the more it keeps to
-itself — even the audio stays home. This page helps you find your spot on that line.
+itself — with local speech plugins, even the audio stays home. This page helps you find your spot on that line.
 
 !!! abstract "In a nutshell"
     - Satellites differ by **which stages run on the device** (mic, VAD, wakeword, STT, TTS) and **what actually crosses the wire** (typed text, raw audio, or audio only after the wake word fires).
-    - Anything that ships audio needs a server ready to catch it: raw-audio and base64-audio clients require `hivemind-audio-binary-protocol` on hivemind-core; text-only satellites work with any server.
-    - The [voice satellite](voice-sat.md) keeps all speech on the device and sends only text; the [mic satellite](mic-satellite.md) is the cheapest device to build but hands STT/TTS to the server.
+    - Anything that ships audio needs a server ready to catch it: raw binary audio requires `hivemind-audio-binary-protocol` on hivemind-core. Base64 audio works with that plugin or with `ovos-dinkum-listener`. Text-only satellites work with any server.
+    - The [voice satellite](voice-sat.md) sends hivemind-core only text, and keeps all speech on the device when its STT and TTS plugins are local; the [mic satellite](mic-satellite.md) is the cheapest device to build but hands STT/TTS to the server.
     - Not sure? The [decision guide](#decision-guide) maps a device to its satellite in a few questions.
 
 ---
 
 ## Comparison
 
-**Most people start with the voice satellite** (everything runs locally, works with any hivemind-core instance) or the **mic satellite** (cheapest device, but hivemind-core must do STT/TTS). Pick from the table below, or read the decision guide.
+**Most people start with the voice satellite** or the **mic satellite**. The voice satellite runs its own speech stack and works with any hivemind-core instance. The mic satellite is the cheapest device, but hivemind-core must do STT/TTS. Pick from the table below, or read the decision guide.
 
 | Satellite | Mic | VAD | Wakeword | STT | TTS | What crosses the wire |
 |---|:---:|:---:|:---:|:---:|:---:|---|
 | [HiveMind-cli](cli.md) | — | — | — | — | — | Text in / text out |
-| [Microcontrollers (ESP32)](microcontrollers.md) | local | local[^esp] | local[^esp] | **server** | **server** | Raw audio stream |
+| [Microcontrollers (ESP32)](microcontrollers.md) | local | local[^esp] | local[^esp] | **server** | **server** | Raw PCM audio |
 | [hivemind-mic-satellite](mic-satellite.md) | local | local | **server** | **server** | **server** | Raw audio stream |
 | [HiveMind-voice-relay](voice-relay.md) | local | local | local | **server** | **server** | Audio after wakeword |
 | [HiveMind-voice-sat](voice-sat.md) | local | local | local | local | local | Text utterances only |
-| [WebSpeech Browser](webspeech.md) | browser | browser | — | **server** | **server** | Audio from browser |
+| [WebSpeech Browser](webspeech.md) | browser | browser | browser (optional, off by default) | **server** | browser (optional; the default shows the reply as text) | Audio from browser |
 
-[^esp]: On-device VAD and wakeword apply to the ESP32-S3 Voice PE build (ESP-SR WakeNet9); the plain ESP32 and the MicroPython client capture the mic and let hivemind-core do the rest. See [Microcontrollers](microcontrollers.md).
+[^esp]: On-device VAD and wakeword apply to the ESP32-S3 Voice PE build (ESP-SR WakeNet9). The plain ESP32 and MicroPython mic examples stream the mic. hivemind-core transcribes each frame directly, with no server-side VAD or wakeword. See [Microcontrollers](microcontrollers.md).
 
 The **microcontroller** clients (ESP32 in C, or MicroPython) are the thinnest *hardware* tier — below the mic satellite. They turn a tiny chip into a satellite without running OVOS or Python-on-a-PC on the device. See [Microcontrollers (ESP32)](microcontrollers.md).
 
@@ -40,11 +40,11 @@ The **microcontroller** clients (ESP32 in C, or MicroPython) are the thinnest *h
 
 | Satellite | hivemind-core must provide |
 |---|---|
-| HiveMind-cli | Any hivemind-core instance (OVOS skills or Persona) |
+| HiveMind-cli | Any hivemind-core instance (OVOS skills or Persona) + `hivemind-core allow-msg "recognizer_loop:utterance"` |
 | Microcontrollers (ESP32) | `hivemind-audio-binary-protocol` for the binary/base64 audio modes |
 | hivemind-mic-satellite | `hivemind-audio-binary-protocol` for STT/TTS/wakeword |
-| HiveMind-voice-relay | `hivemind-audio-binary-protocol` for STT/TTS |
-| HiveMind-voice-sat | Any hivemind-core instance (sends text utterances) |
+| HiveMind-voice-relay | `hivemind-audio-binary-protocol` for STT/TTS, or `ovos-audio` and `ovos-dinkum-listener` in the default base64 mode |
+| HiveMind-voice-sat | Any hivemind-core instance (sends text utterances) + `hivemind-core allow-msg` for `ovos.utterance.handle` and `recognizer_loop:utterance` |
 | WebSpeech Browser | `base64` mode (default): `ovos-dinkum-listener >= 0.0.3a19` + `hivemind-core allow-msg "recognizer_loop:b64_audio"`. `binary` mode: `hivemind-audio-binary-protocol` |
 
 See [Audio Binary Protocol](../server/audio-binary-protocol.md) for server-side setup.
@@ -55,15 +55,16 @@ See [Audio Binary Protocol](../server/audio-binary-protocol.md) for server-side 
     The audio satellites do not all use the same transport, which is why their server
     requirements differ:
 
-    - **mic-satellite** and the **ESP32 binary mode** send **binary `RAW_AUDIO`**
-      frames — handled by `hivemind-audio-binary-protocol` on hivemind-core.
+    - **mic-satellite** sends **binary `RAW_AUDIO`** frames, and so does the ESP32 Voice PE
+      build in its VAD-only mode. The other **ESP32 and MicroPython** builds send binary
+      `STT_AUDIO_HANDLE` frames. `hivemind-audio-binary-protocol` handles both types.
     - **voice-relay** sends **base64 audio over the bus**
-      (`recognizer_loop:b64_transcribe`; TTS comes back as `speak:b64_audio`) — also
-      provided by `hivemind-audio-binary-protocol`.
+      (`recognizer_loop:b64_transcribe`, with TTS through `speak:b64_audio`) by default. The
+      `stt_transport` and `tts_transport` keys in its `mycroft.conf` can each select `binary`.
     - **WebSpeech** has two audio-transport settings. Its default, `base64`, sends
-      **base64 audio over the bus** as `recognizer_loop:b64_audio`, decoded directly by
-      `ovos-dinkum-listener >= 0.0.3a19` once hivemind-core allows that message — this
-      mode never touches the binary protocol. Its optional `binary` mode instead uses
+      **base64 audio over the bus** as `recognizer_loop:b64_audio`, decoded by
+      `ovos-dinkum-listener >= 0.0.3a19` or by `hivemind-audio-binary-protocol` once
+      hivemind-core allows that message. This mode sends no binary frames. Its optional `binary` mode instead uses
       `hivemind-audio-binary-protocol`'s `STT_AUDIO_HANDLE` frame type — not the same
       frame type as mic-satellite's `RAW_AUDIO`, but the same plugin.
 
@@ -83,7 +84,7 @@ flowchart TD
     C -->|Yes| D{A bare microcontroller?<br/>ESP32 · Pico W}
     D -->|Yes| MC[Microcontrollers<br/>ESP32 / MicroPython]
     D -->|No| E{Can it run local<br/>STT + TTS models?}
-    E -->|"Yes, capable CPU/GPU"| VS[HiveMind-voice-sat<br/>most private · works offline]
+    E -->|"Yes, capable CPU/GPU"| VS[HiveMind-voice-sat<br/>private and offline<br/>with local STT + TTS]
     E -->|No| F{Wakeword on<br/>the device?}
     F -->|"Yes, saves bandwidth"| VR[HiveMind-voice-relay]
     F -->|No| MS[hivemind-mic-satellite<br/>cheapest hardware]
@@ -102,7 +103,7 @@ Each blue box links to its full setup page in the [comparison table](#comparison
 
 When a satellite uses server-side audio processing (mic-satellite or voice-relay), the hivemind-core operator decides the STT engine, TTS engine, and voice — the satellite cannot override them. This is the "HiveMind as a service" model: speech services are authenticated and centrally governed, like any other message on the protocol.
 
-A voice-sat by contrast runs its own STT and TTS plugins and sends only the transcribed text to hivemind-core. It has full control over its local audio stack.
+A voice-sat by contrast runs its own STT and TTS plugins and sends only the transcribed text to hivemind-core. It has full control over its audio stack.
 
 ---
 
