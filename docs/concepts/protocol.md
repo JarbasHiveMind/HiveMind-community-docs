@@ -145,11 +145,13 @@ opposite posture: a satellite letting hivemind-core *watch* its own local OVOS b
 read-only. hivemind-core sees the traffic but never injects it into its own bus — think
 one-way mirror, not a shared room. The [ovos-hivemind-pipeline-plugin](https://github.com/JarbasHiveMind/ovos-hivemind-pipeline-plugin),
 run with its `slave_mode` setting enabled, is the usual reason you'd reach for it.
-With `slave_mode` on, the plugin names the two bus messages that cross the link. The
-satellite emits `hive.send.upstream` with `message.data` to pass a local bus message to
-the hub. The hub side uses `hive.send.downstream` to push a message into the satellite's
-local bus, and the hivemind-ovos-agent-plugin handles it. The hub can reject an upstream
-message.
+With `slave_mode` on, the plugin shares the satellite's local OVOS bus with the
+HiveMind client. The satellite emits `hive.send.upstream` with `msg_type` and `payload`
+to send a local bus message to hivemind-core. The hivemind-ovos-agent-plugin handles
+`hive.send.downstream` on the server and injects the message into the satellite's local
+bus. Its `peer` field names the destination satellite. A missing `peer` sends nothing
+and emits no error. A `peer` that names no connected satellite produces
+`hive.client.send.error`.
 
 ![SHARED_BUS mirrors a satellite's local bus up to hivemind-core](https://raw.githubusercontent.com/JarbasHiveMind/HiveMind-core/dev/resources/shared_bus.gif)
 
