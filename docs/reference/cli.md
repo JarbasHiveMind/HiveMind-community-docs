@@ -3,13 +3,15 @@
 When you can't quite remember whether it's `--node-id` or a positional argument (it's
 positional), this is the page to keep open. Every command and flag across the three
 HiveMind command-line tools, grouped by the tool that provides them — `hivemind-core` for
-the server, `hivemind-client` for satellites, `hivemind-presence` for discovery.
+the server, `hivemind-client` for satellites, `hivemind-presence` for discovery. The page
+describes the pre-release line, so install the packages with `--pre`, for example
+`pip install --pre hivemind-core`.
 
 !!! abstract "In a nutshell"
     - `hivemind-core` — server-side management: client credentials, permissions, policy, and database.
     - `hivemind-client` — satellite-side: identity, terminal, and message injection (`escalate`, `propagate`, `ping`).
     - `hivemind-presence` — local-network discovery: `announce` and `scan`.
-    - `NODE_ID`, `MSG_TYPE`, `SKILL_ID`, and `INTENT_ID` are positional arguments; omit `NODE_ID` to pick a client interactively.
+    - `NODE_ID`, `MSG_TYPE`, `SKILL_ID`, and `INTENT_ID` are positional arguments; omit `NODE_ID` to pick a client from a list.
 
 ---
 
@@ -26,6 +28,7 @@ Usage: hivemind-core [OPTIONS] COMMAND [ARGS]...
 Commands:
   print-config         Print HiveMind server configuration
   listen               Start accepting satellite connections
+  set-bind-host        Save the bind address of the enabled listeners
   add-client           Add credentials for a new client
   delete-client        Remove credentials for a client
   list-clients         List clients and credentials
@@ -52,7 +55,7 @@ Commands:
   blacklist-broadcast  Revoke broadcast capability from a client
 ```
 
-> `NODE_ID` (and `MSG_TYPE` / `SKILL_ID` / `INTENT_ID`) are **positional** arguments, not options. If you omit `NODE_ID`, the command prompts interactively with a list of clients.
+> `NODE_ID` (and `MSG_TYPE` / `SKILL_ID` / `INTENT_ID`) are **positional** arguments, not options. `NODE_ID` can be the numeric ID or the access key of the client. If you omit it and there are two or more clients, the command shows a list and asks for one. With one client, it selects that client without a question. With no client, it prints `No clients found!`.
 
 ### print-config
 
@@ -68,7 +71,20 @@ Prints the effective server configuration loaded from `~/.config/hivemind-core/s
 Usage: hivemind-core listen
 ```
 
-`listen` takes no options — all configuration comes from `~/.config/hivemind-core/server.json`. Edit that file (see the [Configuration Reference](config.md)) to change ports, database backend, agent/binary protocols, and the policy chain.
+`listen` takes no options. Configuration comes from `~/.config/hivemind-core/server.json`, and a few settings can also come from [environment variables](config.md#environment-variables). Edit that file (see the [Configuration Reference](config.md)) to change ports, database backend, agent/binary protocols, and the policy chain.
+
+### set-bind-host
+
+```
+Usage: hivemind-core set-bind-host [OPTIONS] HOST
+
+Options:
+  --force  Skip the check that this machine can bind the address
+```
+
+Saves the bind address of the enabled WebSocket and HTTP listeners in `server.json`. `HOST` is
+an IPv4 or IPv6 address, such as `127.0.0.1` or `::1`. Ports do not change. Restart
+hivemind-core to apply it.
 
 ### add-client
 
@@ -82,6 +98,7 @@ Options:
   --admin BOOLEAN    Grant admin powers to the client (default: false)
   --metadata TEXT    Client metadata as a JSON object
   --allow-weak-password  Skip the password-strength check (not recommended)
+  --allow <type>     Message type that the client may send (repeatable)
 ```
 
 The node ID is auto-assigned; there is no `--node-id` option.
@@ -93,22 +110,27 @@ existing client, or omit `--access-key` to generate a fresh one.
 
 There is no crypto-key. The access key admits the client, and the password derives the v3 Noise
 PSK (see `derive-psk`) — the Noise handshake is the sole key exchange. A weak, guessable
-`--password` is refused unless you pass `--allow-weak-password`.
+`--password` is refused unless you pass `--allow-weak-password`. That option skips only this
+check. The server checks the password again when the client connects, unless
+[`runtime_password_strength_check`](config.md#min_password_bits-runtime_password_strength_check)
+is `false`.
 
 !!! warning "A new client is fail-closed until you allow a message type"
-    A freshly added non-admin client has an **empty `allowed_types` whitelist**, which means it is **DENIED on every message** until you explicitly allow at least one type. `add-client` prints this same warning. Grant access before the client can do anything, e.g.:
+    A freshly added client has an **empty `allowed_types` whitelist**. It is **DENIED on every message to the agent**: `BUS` messages, the utterance in a `QUERY` or `CASCADE`, and binary payloads. It can still connect, and send `PROPAGATE` and `ESCALATE` frames. Allow the exact types that the client sends. For a voice or text client, grant both names of the utterance type:
 
     ```
-    hivemind-core allow-msg recognizer_loop:utterance <NODE_ID>
+    hivemind-core allow-msg ovos.utterance.handle recognizer_loop:utterance <NODE_ID>
     ```
 
-    Admin clients are still subject to the `allowed_types` whitelist. Admin status only
-    grants elevated capabilities like broadcast; grant the message types an admin client
-    needs the same way you would for any other client.
+    You can also grant types at creation: `add-client --allow recognizer_loop:utterance`.
+
+    Admin clients are still subject to the `allowed_types` whitelist. Admin status permits
+    `BROADCAST`, and the session id that an admin declares reaches the agent unchanged.
 
 ### list-clients
 
-Lists all registered clients with their node IDs, names, access keys, and permission summary.
+Lists all registered clients with their node IDs, names, access keys and passwords. The
+passwords are in clear text. For the grants of a client, see `policy test`.
 
 ### export-clients
 
@@ -116,8 +138,10 @@ Lists all registered clients with their node IDs, names, access keys, and permis
 Usage: hivemind-core export-clients [OPTIONS]
 
 Options:
-  --path TEXT  Output CSV file path
+  --path TEXT  Output CSV file, or a directory that gets hivemind_clients.csv
 ```
+
+Without `--path`, the CSV goes to standard output. It contains the passwords.
 
 ### delete-client
 
@@ -135,11 +159,16 @@ is passed.
 ### allow-msg / blacklist-msg
 
 ```
-Usage: hivemind-core allow-msg MSG_TYPE [NODE_ID]
+Usage: hivemind-core allow-msg MSG_TYPE [MSG_TYPE...] [NODE_ID]
 Usage: hivemind-core blacklist-msg MSG_TYPE [NODE_ID]
 ```
 
-`MSG_TYPE` and `NODE_ID` are positional arguments; omit `NODE_ID` to pick from a prompt.
+`MSG_TYPE` and `NODE_ID` are positional arguments. `allow-msg` accepts several types in one
+call. With two or more arguments, the last one must be a known client, or nothing is granted.
+Omit `NODE_ID` only with a single type.
+
+The list controls only what a client *sends*. A client receives `speak` and other replies with
+no grant.
 
 ### allow-escalate / blacklist-escalate
 
@@ -148,7 +177,7 @@ Usage: hivemind-core allow-escalate [NODE_ID]
 Usage: hivemind-core blacklist-escalate [NODE_ID]
 ```
 
-`NODE_ID` is a positional argument; omit it to pick from a prompt. Toggles whether the client may send `ESCALATE` messages (the `can_escalate` flag).
+`NODE_ID` is a positional argument; omit it to pick from a prompt. Toggles whether the client may send `ESCALATE` and `QUERY` messages (the `can_escalate` flag, on by default). The server disconnects a client that sends one without the flag.
 
 ### allow-propagate / blacklist-propagate
 
@@ -157,7 +186,7 @@ Usage: hivemind-core allow-propagate [NODE_ID]
 Usage: hivemind-core blacklist-propagate [NODE_ID]
 ```
 
-`NODE_ID` is a positional argument; omit it to pick from a prompt. Toggles whether the client may send `PROPAGATE` messages (the `can_propagate` flag).
+`NODE_ID` is a positional argument; omit it to pick from a prompt. Toggles whether the client may send `PROPAGATE` and `CASCADE` messages (the `can_propagate` flag, on by default). `ping` travels in a `PROPAGATE`, so it needs the flag too. The server disconnects a client that sends one without the flag.
 
 ### rename-client
 
@@ -224,6 +253,11 @@ Options:
 
 `--from` and `--to` take full plugin module names (e.g. `hivemind-json-db-plugin`, `hivemind-sqlite-db-plugin`, `hivemind-redis-db-plugin`).
 
+The command ignores the `database` block of `server.json`: it always uses the name `clients`,
+the subfolder `hivemind-core` and the default Redis address. It also does not change
+`database.module`, so set that yourself afterwards. A migration to the JSON backend stores
+nothing, see [HiveMind-core issue 427](https://github.com/JarbasHiveMind/HiveMind-core/issues/427).
+
 ### policy
 
 ```
@@ -251,9 +285,11 @@ Options:
   --node-id TEXT   This server's node ID, used to salt the derivation (required)
 ```
 
-Derives the 32-byte v3 Noise pre-shared key for a constrained or microcontroller client
-that cannot run the full handshake, from the same password and node ID the client is
-configured with.
+Derives the 32-byte v3 Noise pre-shared key for a microcontroller client that cannot run
+argon2id. The client still does the full Noise handshake, with this key in place of the
+password. The node ID of the server is its RSA public key, the full PEM string in
+`public_key` of `~/.config/hivemind/hivemind-core/_identity.json`. Any other value gives a
+wrong key.
 
 ### reset-noise-pin
 
@@ -271,8 +307,9 @@ Usage: hivemind-core allow-broadcast [NODE_ID]
 Usage: hivemind-core blacklist-broadcast [NODE_ID]
 ```
 
-Grants or revokes the `can_broadcast` flag for a client. Broadcast still requires the
-client to also be an admin (`make-admin`) to take effect.
+Grants or revokes the `can_broadcast` flag for a client. The flag is on by default, so
+`allow-broadcast` is necessary only after `blacklist-broadcast`. The client must also be an
+admin (`make-admin`).
 
 ---
 
@@ -286,6 +323,10 @@ are for poking at a live hive.
 ```
 Usage: hivemind-client [OPTIONS] COMMAND [ARGS]...
 
+Options:
+  --app TEXT  Use the identity of this application, ~/.config/hivemind/<app>/
+  --shared    Use the shared ~/.config/hivemind/_identity.json, and create it if needed
+
 Commands:
   set-identity       Write connection credentials to the identity file
   terminal           Interactive CLI: inject utterances and print speech
@@ -298,20 +339,27 @@ Commands:
   forget-server      Drop the pinned Noise key of a master server
 ```
 
+`--app` and `--shared` go **before** the command. Use the name that the application reads:
+`voice-sat`, `voice-relay`, `mic-satellite`, `hivemind-cli`, or the `app_name` of your own
+program. Every command that reads the identity needs the same option. With neither option, a
+command reads the shared file if it exists and never creates it.
+
 ### set-identity
 
 ```
-Usage: hivemind-client set-identity [OPTIONS]
+Usage: hivemind-client --app NAME set-identity [OPTIONS]
 
 Options:
   --key TEXT       Access key
   --password TEXT  Password
-  --host TEXT      Server host (ws:// or wss://)
+  --host TEXT      Server host (ws:// is added when there is no scheme)
   --port INTEGER   Server port (default: 5678)
   --siteid TEXT    Site identifier for context routing
 ```
 
-Writes `~/.config/hivemind/_identity.json`.
+Writes `~/.config/hivemind/NAME/_identity.json`. With `--shared` in place of `--app NAME`, it
+writes `~/.config/hivemind/_identity.json`. With neither option, it stops with an error on a
+new device and writes nothing.
 
 ### test-identity
 
@@ -319,7 +367,7 @@ Writes `~/.config/hivemind/_identity.json`.
 Usage: hivemind-client test-identity [OPTIONS]
 
 Options:
-  --timeout FLOAT  Seconds to wait for a connection (default: 30.0)
+  --timeout FLOAT  Approximate seconds to wait for a connection (default: 30.0)
 ```
 
 Connects using the saved identity file and reports success or failure — the quickest way
@@ -348,11 +396,12 @@ Options:
   --key TEXT       HiveMind access key (default: from identity file)
   --password TEXT  HiveMind password (default: from identity file)
   --host TEXT      HiveMind host (default: from identity file)
-  --port INTEGER   HiveMind port (default: 5678)
+  --port INTEGER   HiveMind port (default: from identity file, else 5678)
   --siteid TEXT    Site identifier
 ```
 
-Interactive CLI: type utterances to inject and hivemind-core's speech is printed back.
+Interactive CLI: type utterances to inject and hivemind-core's speech is printed back. It
+sends `recognizer_loop:utterance`, so the client needs a grant for that type.
 
 ### send-mycroft
 
@@ -360,12 +409,12 @@ Interactive CLI: type utterances to inject and hivemind-core's speech is printed
 Usage: hivemind-client send-mycroft [OPTIONS]
 
 Options:
-  --msg TEXT       OVOS message type
-  --payload TEXT   OVOS message data (JSON string)
+  --msg TEXT       OVOS message type (required)
+  --payload TEXT   OVOS message data as JSON (required, '{}' for no data)
   --key TEXT       Access key
   --password TEXT  Password
   --host TEXT      Server host
-  --port INTEGER   Port (default: 5678)
+  --port INTEGER   Port (default: from identity file, else 5678)
   --siteid TEXT    Site identifier
 ```
 
@@ -375,16 +424,16 @@ Options:
 Usage: hivemind-client escalate [OPTIONS]
 
 Options:
-  --msg TEXT       OVOS message type to inject
-  --payload TEXT   OVOS message data (JSON string)
+  --msg TEXT       OVOS message type to inject (required)
+  --payload TEXT   OVOS message data as JSON (required, '{}' for no data)
   --key TEXT       Access key (default: from identity file)
   --password TEXT  Password (default: from identity file)
   --host TEXT      Server host (default: from identity file)
-  --port INTEGER   Port (default: 5678)
-  --siteid TEXT    Site identifier (default: from identity file)
+  --port INTEGER   Port (default: from identity file, else 5678)
+  --siteid TEXT    Target site of the message (default: from identity file)
 ```
 
-Wraps the OVOS message built from `--msg`/`--payload` in an `ESCALATE` envelope and emits it. Requires the client to be allowed to send `ESCALATE` (see `hivemind-core allow-escalate`).
+Wraps the OVOS message built from `--msg`/`--payload` in an `ESCALATE` envelope and emits it. Requires the client to be allowed to send `ESCALATE` (see `hivemind-core allow-escalate`). A node gives the message to its agent only when its own `site_id` equals `--siteid`.
 
 ### propagate
 
@@ -392,16 +441,16 @@ Wraps the OVOS message built from `--msg`/`--payload` in an `ESCALATE` envelope 
 Usage: hivemind-client propagate [OPTIONS]
 
 Options:
-  --msg TEXT       OVOS message type to inject
-  --payload TEXT   OVOS message data (JSON string)
+  --msg TEXT       OVOS message type to inject (required)
+  --payload TEXT   OVOS message data as JSON (required, '{}' for no data)
   --key TEXT       Access key (default: from identity file)
   --password TEXT  Password (default: from identity file)
   --host TEXT      Server host (default: from identity file)
-  --port INTEGER   Port (default: 5678)
-  --siteid TEXT    Site identifier (default: from identity file)
+  --port INTEGER   Port (default: from identity file, else 5678)
+  --siteid TEXT    Target site of the message (default: from identity file)
 ```
 
-Wraps the OVOS message built from `--msg`/`--payload` in a `PROPAGATE` envelope and emits it. Requires the client to be allowed to send `PROPAGATE` (see `hivemind-core allow-propagate`).
+Wraps the OVOS message built from `--msg`/`--payload` in a `PROPAGATE` envelope and emits it. Requires the client to be allowed to send `PROPAGATE` (see `hivemind-core allow-propagate`). A node gives the message to its agent only when its own `site_id` equals `--siteid`.
 
 ### ping
 
@@ -412,17 +461,23 @@ Options:
   --key TEXT       HiveMind access key (default: from identity file)
   --password TEXT  HiveMind password (default: from identity file)
   --host TEXT      HiveMind host (default: from identity file)
-  --port INTEGER   HiveMind port (default: 5678)
+  --port INTEGER   HiveMind port (default: from identity file, else 5678)
   --siteid TEXT    Site identifier
   --timeout FLOAT  Seconds to collect responses (default: 5.0)
   --json           Output raw JSON topology
 ```
 
-Flood-pings the mesh and prints the peers that respond.
+Flood-pings the mesh and prints the peers that respond. The client needs `can_propagate`.
 
 ### reset-pgp
 
-Recreates the private RSA key used for inter-node communication. Despite the name, it generates an RSA key pair.
+```
+Usage: hivemind-client --app NAME reset-pgp
+```
+
+Recreates the RSA key pair of the application, which signs and decrypts `INTERCOM` messages.
+It does not change the Noise key. The server keeps the old RSA key pinned for the access key of
+this client.
 
 ---
 

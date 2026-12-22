@@ -9,7 +9,7 @@ a `CASCADE` does, look it up here.
 !!! abstract "In a nutshell"
     - Message types fall into **payload** (`BUS`, `SHARED_BUS`, `BINARY`), **transport** (`ESCALATE`, `BROADCAST`, `PROPAGATE`, `QUERY`, `CASCADE`, `INTERCOM`, `RENDEZVOUS`), **discovery** (`PING`), and **connection** (`HELLO`, `HANDSHAKE`) categories.
     - Transport verbs wrap another `HiveMessage` to route it up (`ESCALATE`), down (`BROADCAST`), or everywhere (`PROPAGATE`).
-    - `QUERY` expects one correlated response; `CASCADE` is scatter/gather with a select callback.
+    - `QUERY` gets a correlated answer from one node; `CASCADE` is scatter/gather with a select callback.
     - Skim the [Quick reference](#quick-reference) table first; reach for the per-type sections for details.
 
 All message types are defined in `HiveMessageType` in `hivemind_bus_client.message`.
@@ -33,7 +33,7 @@ in the JSON `msg_type` field. Two of them are not the lowercased enum name — `
 | `ESCALATE` | `escalate` | Transport | Satellite → hivemind-core (up) | Multi-hop upward routing |
 | `BROADCAST` | `broadcast` | Transport | hivemind-core → All (down) | Multi-hop downward routing |
 | `PROPAGATE` | `propagate` | Transport | Bidirectional | All-directions flood |
-| `QUERY` | `query` | Transport | Bidirectional | Routed request with a single expected response |
+| `QUERY` | `query` | Transport | Bidirectional | Routed request that one node answers, as a stream of responses |
 | `CASCADE` | `cascade` | Transport | Bidirectional | Scatter/gather — all nodes may respond |
 | `INTERCOM` | `intercom` | Transport | Point-to-point | End-to-end encrypted tunnel |
 | `PING` | `ping` | Discovery | Bidirectional (via PROPAGATE) | Topology probe |
@@ -81,7 +81,7 @@ Raw binary payload.
 
 | Value | Name | Purpose |
 |---|---|---|
-| 0 | UNDEFINED | Opaque binary |
+| 0 | UNDEFINED | No type set. hivemind-core ignores the payload and logs a warning |
 | 1 | RAW_AUDIO | Continuous microphone stream |
 | 2 | NUMPY_IMAGE | Numpy array image frame |
 | 3 | FILE | File transfer |
@@ -105,8 +105,9 @@ code, `11`, stays permanently reserved and is never reused for a new type.
 Wraps another `HiveMessage` and routes it upward through the hivemind-core chain.
 
 - **Payload**: a nested `HiveMessage`
-- **Loop control**: there is no hop counter and no TTL. Every relaying node appends a `route` hop whose `source` is its own public key, and a node drops any message whose `route` already lists that key. A client that does not append this hop makes its relayed frames impossible for peers to suppress.
-- **Use**: satellite cannot handle a request locally; asks the parent hivemind-core
+- **Permission**: the sending client must have `can_escalate = True`, the default. hivemind-core disconnects a client without it
+- **Loop control**: there is no hop counter and no TTL. Every relaying node appends a `route` hop whose `source` is its own public key, and a node does not forward a message whose `route` already lists that key. It still handles the message locally. A client that does not append this hop makes its relayed frames impossible for peers to suppress.
+- **Use**: send a message to a node higher in the chain. A node gives the inner `BUS` message to its agent only when `target_site_id` equals its own `site_id`
 
 ---
 
@@ -115,8 +116,8 @@ Wraps another `HiveMessage` and routes it upward through the hivemind-core chain
 Wraps another `HiveMessage` and routes it downward to all satellites.
 
 - **Payload**: a nested `HiveMessage`
-- **Target filtering**: supports `target_site_id` to reach only satellites in a specific location
-- **Sent by**: hivemind-core (typically triggered by a skill)
+- **Target**: set `target_site_id`. A satellite acts on the inner `BUS` message only when that field equals its own `site_id`, and ignores a message without it
+- **Sent by**: hivemind-core, or an admin client with `can_broadcast = True`. hivemind-core disconnects any other client that sends it
 
 ---
 
@@ -125,18 +126,19 @@ Wraps another `HiveMessage` and routes it downward to all satellites.
 Wraps another `HiveMessage` and floods it in all directions.
 
 - **Payload**: a nested `HiveMessage`
-- **Use**: mesh-wide announcements, topology discovery (PING is always wrapped in PROPAGATE)
+- **Permission**: the sending client must have `can_propagate = True`, the default. hivemind-core disconnects a client without it. This includes `PING`
+- **Use**: topology discovery (PING is always wrapped in PROPAGATE) and `INTERCOM`
 
 ---
 
 ## QUERY
 
-A routed request that expects exactly one response, correlated by a `query_id`. Like `ESCALATE`, but the response travels back to the originator.
+A routed request that exactly one node answers, correlated by a `query_id`. The answer is a stream: one `QUERY` message for each `speak` chunk, then one that wraps `hive.query.complete`. Read until that last message. Like `ESCALATE`, but the response travels back to the originator.
 
 - **Payload**: a nested `HiveMessage` (typically wrapping a `BUS` message)
 - **Permission**: the sending client must have `can_escalate = True`
-- **hivemind-core behaviour (request)**: hivemind-core attempts to answer from its local agent (within a timeout). If the local agent answers, a QUERY response is sent back immediately. If not, the request is forwarded upstream via `query_to_master`. At the top-level master with no upstream, a `hive.query.timeout` error response is returned.
-- **hivemind-core behaviour (response)**: messages with `metadata["is_response"] = True` are routed downstream toward the originator identified by `metadata["originator_peer"]`.
+- **hivemind-core behaviour (request)**: hivemind-core attempts to answer from its local agent. hivemind-core sets no time limit for the agent. If the local agent answers, each chunk is sent back as it arrives. If not, the request is forwarded upstream via `query_to_master`. At the top-level master with no upstream, a `hive.query.timeout` error response is returned.
+- **hivemind-core behaviour (response)**: messages with `metadata["is_response"] = True` go only to the connection on which the request with that `query_id` arrived. Any other response is dropped.
 - **Response metadata fields**:
 
 | Field | Description |
@@ -170,10 +172,10 @@ End-to-end encrypted point-to-point message.
 
 - **Payload**: a hybrid envelope — a random AES-256-GCM session key wrapped with the target node's RSA public key (PKCS#1 OAEP), with the body encrypted under AES-256-GCM. Base64 fields: `encrypted_key`, `ciphertext`, `tag`, `nonce`, `signature`. Only the target node (holding the RSA private key) can unwrap the session key and decrypt.
 - **hivemind-core accepts both envelope shapes**: when `encrypted_key` is present it unwraps the hybrid envelope; otherwise it falls back to decrypting `ciphertext` directly with RSA. The signature always covers `ciphertext`, so verification is unchanged either way. The plain-RSA shape stays accepted for compatibility, but a raw RSA block caps the payload at roughly 214 bytes with a 2048-bit key, too small for a serialized bus message — only the hybrid shape can carry a real message. All three clients (sync, async, HTTP) send the hybrid shape.
-- **Signature**: REQUIRED. The sender signs the raw ciphertext bytes, meaning the base64-decoded `ciphertext`, with PSS over SHA-256. The receiver checks it *before* decryption.
+- **Signature**: REQUIRED. The sender signs the raw ciphertext bytes, meaning the base64-decoded `ciphertext`, with PSS over SHA-256. hivemind-core checks it *before* decryption. The client library decrypts first, and checks the signature before it delivers the message.
 - **Routing**: typically wrapped in ESCALATE or PROPAGATE to reach the target
 - **Intermediate nodes**: cannot read the content, but they do see the recipient. The outer `target_pubkey` field is cleartext, and a relay reads it to decide whether to consume the frame or forward it.
-- **Origin check**: the target verifies the signature against the sender's pinned public key. A bad signature, a missing signature, or an unknown originator means the message is dropped
+- **Origin check**: hivemind-core verifies the signature against the key pinned for the connection that delivered the frame, so an `INTERCOM` for the server that comes through a relay fails. A client verifies against its `trusted_keys` and the key of its own hivemind-core. A bad signature, a missing signature, or an unknown originator means the message is dropped
 - **A dropped message is not relayed**: it goes no further to peers and is not escalated upstream
 - **Plaintext payloads**: every session is encrypted, so a node always drops an `INTERCOM` that is not a signed envelope, with no opt-out
 - **Binary framing**: `INTERCOM` has no 5-bit type code, so it cannot be binary-framed at all. Send it as a text frame.
@@ -185,7 +187,7 @@ End-to-end encrypted point-to-point message.
 Topology discovery.
 
 - `PING` is always wrapped inside `PROPAGATE`
-- There is no `PONG` reply type. Every node that receives a `PING` re-emits its own `PING` with the same `flood_id`, flooded onward via `PROPAGATE`, and receivers deduplicate by `flood_id`
+- There is no `PONG` reply type. Every node that receives a `PING` answers once per `flood_id` with its own `PING`, wrapped in `PROPAGATE`. hivemind-core sends that answer to the whole mesh at most once in [`ping_flood_interval`](config.md#ping_flood_interval) seconds (30 by default). Inside that time it answers only the peer that asked
 - `flood_id` dedup is specific to PING. It sits on top of the [route-hop loop suppression](#escalate) that covers PROPAGATE, ESCALATE, CASCADE and PING alike
 - **Payload**: `{flood_id, peer, site_id, timestamp, public_key}`. A satellite/client-originated PING also carries `lang`; hivemind-core's own self-originated PING omits it
 - `HiveMapper` in `hivemind_bus_client.hive_map` observes the re-emitted PINGs to build a live topology map
@@ -201,8 +203,8 @@ Connection management. Handled automatically by `HiveMessageBusClient` and `hive
 - `HANDSHAKE` advertises what the server supports — sent unencrypted: `max_protocol_version`
   (always `THREE`), `binarize`, the permitted `encodings`/`ciphers`, and the Noise `patterns`/
   `suites` on offer (`KKpsk0` only once this client's static key has been pinned by a prior
-  `XXpsk2` handshake). The client answers with its own Noise handshake message; there is no
-  PBKDF2 or RSA key-exchange mode anymore, the Noise handshake is the sole key exchange
+  `XXpsk2` handshake). The client answers with its own Noise handshake message; the
+  Noise handshake is the sole key exchange that hivemind-core accepts
 - After the Noise handshake completes, a second `HELLO` carries session data, site_id, and
   client public key — this one IS encrypted, since it's sent once the Noise session already
   exists
@@ -213,7 +215,7 @@ Connection management. Handled automatically by `HiveMessageBusClient` and `hive
 > that — including the client's second `HELLO` — is encrypted like any other
 > post-handshake traffic.
 >
-> **Request vs response disambiguation.** A `HANDSHAKE` is a *request* (capability advertisement, "please start") versus a *response* (carrying key material) **solely by the presence of the `envelope` field** — there is no type discriminator. No `envelope` ⇒ request; `envelope` present ⇒ response/material.
+> **Offer and handshake step.** Every v3 `HANDSHAKE` has a `noise` object. The offer of the server has `noise.patterns` and `noise.suites`. A handshake step has `noise.msg`. There is no type discriminator.
 >
 > For the full connection-setup sequence with exact field tables in both directions, see the [Handshake state machine](../developers/protocol-spec.md#handshake-state-machine) in the protocol spec.
 
@@ -237,11 +239,11 @@ Only `INTERCOM` may be deposited: it is the one type the relay has no reason to 
 
 **You never name a mailbox.** `collect` and `ack` act on the access key your connection authenticated with, so asking for another node's mail is not something the protocol can express.
 
-The address is deliberately an access key and **not** a public key. A public key is announced in `HELLO` with no proof of possession, and it is public by design — it is the `INTERCOM` addressing key. Owning a mailbox by naming one would let any admitted client claim any other's mail, which is exactly the hole fixed in hivemind-core 4.13.2a1.
+The address is deliberately an access key and **not** a public key. A public key is announced in `HELLO` with no proof of possession, and it is public by design — it is the `INTERCOM` addressing key. Owning a mailbox by naming one would let any admitted client claim any other's mail.
 
 **Delivery is at-least-once.** `collect` leaves messages in place; they are deleted only when you `ack` their deposit ids. Expect an occasional duplicate, and ack only once the messages are safely in hand — anything unacked is handed out again next time.
 
-**Limits.** A deposit is refused with `invalid_ttl` for a non-integer or non-positive `ttl`, `payload_too_large` above 256 KiB, `mailbox_full` at the per-mailbox cap, and `too_many_mailboxes` at the store cap. Messages expire after seven days.
+**Limits.** A deposit is refused with `missing_fields` when `target_key` or `payload` is absent, `invalid_payload` when the payload is not a serialized message, `payload_must_be_intercom` for any other type, `invalid_ttl` for a non-integer or non-positive `ttl`, `payload_too_large` above 256 KiB, `mailbox_full` at the per-mailbox cap, and `too_many_mailboxes` at the store cap. Messages expire after seven days.
 
 A node that is not a rendezvous point replies `{"status": "error", "reason": "not_a_rendezvous_node"}`, which is deliberately distinct from a successful collect that returns nothing.
 
