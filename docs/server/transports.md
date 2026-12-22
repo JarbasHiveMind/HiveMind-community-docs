@@ -10,7 +10,7 @@ why, for almost everyone, this page ends at one word: WebSocket.
 !!! abstract "In a nutshell"
     - Transports register under the `hivemind.network.protocol` plugin entry-point group; the carrier is swappable without touching encryption or the message format.
     - WebSocket (port `5678`) is the reference and default; HTTP is request/response.
-    - MQTT is broker-mediated (alpha) and Usenet is store-and-forward (experimental, source-install only for now) — in both the carrier only ever sees ciphertext.
+    - MQTT is broker-mediated (alpha) and Usenet is store-and-forward (experimental) — in both the carrier only ever sees ciphertext.
 
 !!! tip "You rarely need to change this"
     If you don't know which transport you want, you want WebSocket — it's the
@@ -29,14 +29,13 @@ about." All four register under the same `hivemind.network.protocol`
 | Transport | Package | Entry point (`hivemind.network.protocol`) | PyPI status | Notes |
 |---|---|---|---|---|
 | WebSocket | `hivemind-websocket-protocol` | `hivemind-websocket-plugin` | published | Reference / default. Port **5678**. TLS via `ssl` / `cert_dir` / `cert_name`. |
-| HTTP | `hivemind-http-protocol` | `hivemind-http-plugin` | published (early) | Request/response. Defaults to port **5679**, distinct from WebSocket's `5678`. |
+| HTTP | `hivemind-http-protocol` | `hivemind-http-plugin` | published (install with `--pre`) | Request/response, with polling for replies. Defaults to port **5679**, distinct from WebSocket's `5678`. |
 | MQTT | `hivemind-mqtt-protocol` | `hivemind-mqtt-plugin` | alpha only | Broker-mediated (good for IoT). The broker only ever sees ciphertext. |
-| Usenet | `hivemind-usenet` | `hivemind-usenet-wormhole` (class `UsenetWormhole`) | **source-install only** | Experimental, store-and-forward, censorship-resistant. |
+| Usenet | `hivemind-usenet` | `hivemind-usenet-wormhole` (class `UsenetWormhole`) | alpha only | Experimental, store-and-forward, censorship-resistant. |
 
 !!! warning "Maturity matters"
-    **MQTT is alpha** and **Usenet is experimental, source-install only.** The repo is
-    public, but `pip install hivemind-usenet` isn't live yet — install from source until
-    it publishes. Treat both as for-the-curious.
+    **MQTT is alpha** and **Usenet is experimental.** Both are on PyPI only as pre-releases,
+    so install them with `pip install --pre`. Treat both as for-the-curious.
 
 ---
 
@@ -52,10 +51,12 @@ enabled per protocol in `server.json` by setting `ssl: true` and pointing
 ## HTTP
 
 A request/response transport for environments where a long-lived socket is awkward
-(some proxies, serverless front-ends). Each utterance is a request; the answer comes
-back in the response.
+(some proxies, serverless front-ends). Each utterance is a request, and its response is
+only a status. The client polls `get_messages` for replies and `get_binary_messages` for
+binary data.
 
-The HTTP plugin defaults to port `5679` on its own, distinct from the WebSocket
+Install it with `pip install --pre hivemind-http-protocol`. A plain install gets an
+older release that has a different default port. The plugin defaults to port `5679`, distinct from the WebSocket
 listener's `5678` default. Enabling both with no `port` set works out of the box.
 
 ---
@@ -88,9 +89,8 @@ listener's `5678` default. Enabling both with no `port` set works out of the box
 ??? note "Advanced: censorship-resistant store-and-forward"
     The Usenet transport (`hivemind-usenet`, class `UsenetWormhole`, entry point
     `hivemind-usenet-wormhole`) relays HiveMind traffic over Usenet — a
-    store-and-forward, censorship-resistant carrier. It is **experimental**. The repo
-    is public, but `pip install hivemind-usenet` isn't live yet — install from source
-    (`git clone` + `pip install .`) until it publishes.
+    store-and-forward, censorship-resistant carrier. It is **experimental**. Install
+    it with `pip install --pre hivemind-usenet`, on Python 3.10 to 3.12.
 
 ---
 

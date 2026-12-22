@@ -27,7 +27,7 @@ plugin, if used):
       "host": "0.0.0.0",
       "port": 5678,
       "ssl": true,
-      "cert_dir": "~/.local/share/hivemind",
+      "cert_dir": "/etc/hivemind/certs",
       "cert_name": "hivemind"
     }
   }
@@ -35,7 +35,9 @@ plugin, if used):
 ```
 
 Set `ssl` to `true` and point `cert_dir`/`cert_name` at the certificate to serve
-(`<cert_dir>/<cert_name>.crt` and `.key`). TLS is off by default.
+(`<cert_dir>/<cert_name>.crt` and `.key`). `cert_dir` must be an absolute path, because `~`
+is not expanded. Without the key, the server uses `hivemind` in the user data folder. If
+the files do not exist, the server creates a self-signed certificate. TLS is off by default.
 
 **Self-signed vs real certificates.** On a trusted local network a self-signed
 certificate is sufficient; satellites must then be told to accept it by passing the
@@ -90,8 +92,9 @@ sudo systemctl enable hivemind-core
 sudo systemctl start hivemind-core
 ```
 
-The `After=`/`Requires=ovos-messagebus.service` lines matter for an **OVOS skills server**:
-its agent protocol talks to `ovos-messagebus`, which must be up first. An
+The `After=`/`Requires=ovos-messagebus.service` lines are for an **OVOS skills server**,
+whose agent protocol talks to `ovos-messagebus`. They start the bus first. If the bus is late,
+`hivemind-core` still starts and reconnects by itself. An
 [A2A server](a2a-server.md) or [persona server](persona-server.md) does not require `ovos-messagebus`
 — drop those two lines if you are not running OVOS.
 
@@ -99,8 +102,8 @@ its agent protocol talks to `ovos-messagebus`, which must be up first. An
 
 ## Connection errors and observability
 
-Server-side connection failures mostly surface to the client as a silent socket disconnect —
-the satellite simply fails to complete the handshake. Server-side, however, `hivemind-core` emits
+When `hivemind-core` rejects a connection, it closes the socket with code `1008` and a reason,
+such as `invalid api key`. A current client logs that reason. Server-side, `hivemind-core` emits
 internal-bus events on the OVOS messagebus that its agent protocol is wired to (in OVOS
 mode this is `ovos-messagebus`). Rejected connections raise an error event:
 
@@ -108,7 +111,7 @@ mode this is `ovos-messagebus`). Rejected connections raise an error event:
 |--------------------------------|------------------------------------------------------------------------------|
 | `hive.client.connect`          | A client connects (payload carries `key`, `peer`, `session_id`).             |
 | `hive.client.disconnect`       | A client disconnects (payload carries `key`, `peer`).                        |
-| `hive.client.connection.error` | A connection is rejected for an invalid access key, or for failing to offer the v3 Noise handshake. |
+| `hive.client.connection.error` | A connection is rejected for an invalid access key, for not offering the v3 Noise handshake, or for a failed handshake. |
 
 `key` names the CLIENT and `peer` names the CONNECTION. Two satellites can hold the same
 access key, so a consumer that keys on `key` alone cannot tell their connect and disconnect
@@ -116,9 +119,7 @@ events apart.
 
 The two events of one connection carry no field that pairs them. `peer` is built from the
 session, and the client's `HELLO` installs a new session after the connect event is sent, so
-the disconnect event names a different `peer`. Measured on one master, one satellite and one
-connection: connect `S0::b05adcc0-…`, disconnect `S0::e7f08e44-…`, with `key` the only equal
-field. The disconnect event also carries a session in its message CONTEXT, not in its
+the disconnect event names a different `peer`. `key` is the only equal field. The disconnect event also carries a session in its message CONTEXT, not in its
 payload, and that value is translated for a non-admin, so it does not match the connect
 event's `session_id` either.
 
@@ -126,12 +127,16 @@ Correlate on `key` for the client, and treat each event on its own for the conne
 
 `handle_invalid_key_connected` (a client presented an unknown or disallowed API key) emits
 `{"error": "invalid access key", "peer": <peer>}` and logs
-`Client provided an invalid api key` at `ERROR` level. A connection that cannot offer the
+`Client provided an invalid api key` at `ERROR` level. It also runs when a valid key fails the
+v3 handshake, for example because the password is wrong. Then `error` is
+`protocol v3 handshake failed`, and the log line is
+`rejecting <peer>: the protocol v3 Noise handshake failed`. A connection that cannot offer the
 v3 Noise handshake — no Noise primitive available, or no password presented — is rejected
 the same way, via `handle_invalid_protocol_version`, which emits `{"error": "protocol
 error", "peer": <peer>}` on the same event. It also logs
 `rejecting <peer>: this node requires protocol v3 (the Noise handshake) and this connection
-cannot offer it` at `WARNING`, and the connection is closed with code `1008`.
+cannot offer it` at `WARNING` and
+`Client does not satisfy protocol requirements` at `ERROR`, and the connection is closed with code `1008`.
 
 An operator can observe rejected connections in two ways:
 
@@ -141,9 +146,9 @@ An operator can observe rejected connections in two ways:
    real-time signal — wire it into your monitoring to alert on repeated invalid-key
    attempts from a single peer (a sign of a misconfigured satellite or a brute-force
    attempt).
-2. **Read the logs.** Invalid keys log at `ERROR`, the protocol-v3 refusal at `WARNING`,
-   so both are visible in `journalctl -u hivemind-core` even without a bus listener. Both
-   also emit on the bus, so either signal works.
+2. **Read the logs.** Every rejection logs at `ERROR`, so it is visible in
+   `journalctl -u hivemind-core` even without a bus listener. Each one
+   also emits on the bus, so either signal works.
 
 Normal `hive.client.connect` / `hive.client.disconnect` events on the same bus give you a
 running picture of which satellites are attached.
@@ -173,10 +178,12 @@ the `migrate-db` workflow.
 
 ## Health checking
 
-`hivemind-core` does not expose a dedicated health endpoint, so health checks are
+The WebSocket listener has a small health endpoint for local probes. The other checks are
 practical rather than built-in:
 
-- **Is the WebSocket port accepting handshakes?** The most direct liveness probe is a TCP
+- **Does the listener answer?** `GET /_healthz` on the WebSocket port (`5678` by default)
+  returns `204`. It answers only loopback callers and returns `404` to all others.
+- **Is the WebSocket port accepting handshakes?** From another machine, the most direct probe is a TCP
   connect to the configured port (`5678` by default) — if the socket accepts the
   connection the listener is up. A fuller check is to attempt a real client handshake
   with a known-good API key and confirm it succeeds; a `hive.client.connect` event on the
@@ -187,7 +194,9 @@ practical rather than built-in:
 - **Presence announce/scan.** When the optional `hivemind-presence` package is installed
   and enabled, `hivemind-core listen` starts the announcer itself as a background thread
   in the same process; a `hivemind-presence scan` should then find its announcement on the
-  local network — a coarse confirmation that the node is reachable and advertising. The
+  local network — a coarse confirmation that the node is reachable and advertising. Both sides
+  also need the `zeroconf` package, unless UPnP is enabled. Without it the announcer starts but
+  advertises nothing. The
   package not being installed, or presence being disabled in config, does not by itself
   mean `hivemind-core` is down.
 

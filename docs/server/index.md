@@ -27,7 +27,7 @@ is for whoever **runs** it.
 | [OVOS Skills Server](ovos-server.md) | The default setup: serves OpenVoiceOS skills, STT, and TTS. |
 | [Persona Server (LLM)](persona-server.md) | Serve an LLM/chatbot persona — no `ovos-core` required. |
 | [A2A Server (Agents)](a2a-server.md) | Bridge to any agent speaking Google's Agent-to-Agent protocol. |
-| [Transports](transports.md) | How bytes travel: WebSocket (default), HTTP, MQTT, Usenet. |
+| [Transports](transports.md) | How bytes travel: WebSocket (reference), HTTP, MQTT, Usenet. |
 | [Audio Binary Protocol](audio-binary-protocol.md) | How raw audio (wake word, STT, TTS streams) travels to/from thin satellites. |
 | [Docker Deployment](docker.md) | Run `hivemind-core` and the OVOS stack in containers. |
 | [Operations](operations.md) | Day-2 concerns: TLS, reconnection, monitoring, connection errors. |
@@ -46,9 +46,9 @@ satellite ──▶ transport plugin ──▶ permission check ──▶ agent 
 
 Three checkpoints, three questions: the **transport** decides *how* the bytes arrive, the
 **permission check** decides *whether* the message is allowed through, and the **agent
-plugin** decides *who answers* it. What makes hivemind-core hivemind-core is that all
-three are swappable parts, not fixed wiring — which is the whole story of
-[Plugin Architecture](../concepts/plugins.md).
+plugin** decides *who answers* it. The transport and the agent are swappable parts, not
+fixed wiring. You can add policies to the permission check, but its message type whitelist
+always runs. [Plugin Architecture](../concepts/plugins.md) tells the whole story.
 
 ---
 

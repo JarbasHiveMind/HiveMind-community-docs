@@ -3,26 +3,26 @@
 Prefer to keep hivemind-core boxed up — one command to start, one to stop, nothing
 scattered across your host? Docker is a clean way to run it: the server and its OVOS
 stack live in containers, and your configuration lives in a folder you mount in. The one
-habit to unlearn from other images is environment variables — hivemind-core ignores
-them entirely. Everything it needs is the `server.json` file you mount into the
+habit to unlearn from other images is environment variables — hivemind-core takes its
+hosts, ports, agent and database only from the `server.json` file you mount into the
 container, exactly the same file you'd edit on bare metal.
 
 !!! abstract "In a nutshell"
-    - There's no published all-in-one image — you build one locally from the `hivemind-skills-server-docker` compose stack, or base it on the `smartgic/*` images.
-    - `hivemind-core` reads **no** environment variables. All config is the `server.json` file mounted into the non-root `hivemind` user's config directory.
-    - The stack runs with `network_mode: host`. SQLite is the default guest list; add Redis when several instances share one.
+    - No published image contains hivemind-core and OVOS together. Run `smartgic/hivemind-listener` for hivemind-core alone, or build the `hivemind-skills-server-docker` compose stack locally.
+    - Hosts, ports, agent and database are not set by environment variables. They come from the `server.json` file mounted into the non-root `hivemind` user's config directory.
+    - The stack runs hivemind-core with `network_mode: host`. SQLite is the default guest list; add Redis when several instances share one.
 
-There is no published "all-in-one" hivemind-core image on the JarbasHiveMind
-namespace. Containers are either:
+No published image contains both hivemind-core and the OVOS stack. Containers are either:
 
 - **built locally** from the
   [`hivemind-skills-server-docker`](https://github.com/JarbasHiveMind/hivemind-skills-server-docker)
   compose stack (`Dockerfile.hivemind` → local image `ovos/hivemind-server`,
   built `FROM debian:trixie-slim` with a non-root `hivemind` user), or
-- **based on the `smartgic/*` images** published from
-  [`hivemind-docker`](https://github.com/JarbasHiveMind/hivemind-docker)
-  (default registry `docker.io/smartgic`, e.g. `smartgic/hivemind-base`,
-  `smartgic/hivemind-listener`).
+- **run from the `smartgic/*` images** published from
+  [`hivemind-docker`](https://github.com/JarbasHiveMind/hivemind-docker), which also has a
+  Compose file for them. `smartgic/hivemind-listener` runs `hivemind-core listen`. The
+  registry is `docker.io/smartgic`, with a mirror at
+  `ghcr.io/jarbashivemind/hivemind-docker`.
 
 The examples below follow the `hivemind-skills-server-docker` stack, which builds
 its hivemind image locally.
@@ -31,20 +31,23 @@ its hivemind image locally.
 
 ## How config works in the container
 
-`hivemind-core` reads **no environment variables**. All configuration is the
-`server.json` file described in [OVOS Skills Server](ovos-server.md#configuration). In a
+Hosts, ports, TLS, the agent and the database come only from the
+`server.json` file described in [OVOS Skills Server](ovos-server.md#configuration). A few
+`HIVEMIND_*` environment variables exist for special cases, such as
+`HIVEMIND_TRUSTED_PROXY_CIDRS` behind a reverse proxy. In a
 container you supply it by mounting a host folder onto the config directory of the
 non-root `hivemind` user:
 
 ```
 /home/hivemind/.config/hivemind-core   # server.json lives here
-/home/hivemind/.config/hivemind        # identity.json
-/home/hivemind/.local/share/hivemind   # data dir (clients db, certs)
+/home/hivemind/.config/hivemind        # _identity.json
+/home/hivemind/.local/share/hivemind   # certificates
+/home/hivemind/.local/share/hivemind-core   # clients.db (default SQLite database)
 ```
 
-The client database, certificates, etc. live under
-`/home/hivemind/.local/share/hivemind` — not `/root/...`, because the image runs as
-the unprivileged `hivemind` user.
+The paths are under `/home/hivemind`, not `/root`, because the image runs as the
+unprivileged `hivemind` user. Mount the `hivemind-core` data folder when you use the default
+SQLite database. Without that mount, a new container starts with no clients.
 
 ---
 
@@ -68,9 +71,7 @@ services:
       - ${HIVEMIND_CONFIG_FOLDER}:/home/hivemind/.config/hivemind:z
       - ${HIVEMIND_SERVER_CONFIG_FOLDER}:/home/hivemind/.config/hivemind-core:z
       - ${HIVEMIND_SHARE_FOLDER}:/home/hivemind/.local/share/hivemind:z
-    depends_on:
-      hivemind_redis:
-        condition: service_started
+      - ${HIVEMIND_SHARE_FOLDER}:/home/hivemind/.local/share/hivemind-core:z
 ```
 
 `HIVEMIND_SERVER_CONFIG_FOLDER` is a host directory holding your `server.json`;
@@ -96,8 +97,9 @@ docker compose logs -f hivemind_core
 ```
 
 > The stack uses `network_mode: host`, so the WebSocket (5678) and HTTP (5679)
-> listeners are reachable directly on the host; published `ports:` are cosmetic
-> under host networking.
+> listeners are reachable directly on the host, and `ports:` has no effect for
+> `hivemind_core`. The Redis container is not on the host network, so it needs its
+> published port.
 
 ---
 
@@ -188,11 +190,11 @@ docker compose exec hivemind_core hivemind-core add-client --name "living-room"
 # List clients
 docker compose exec hivemind_core hivemind-core list-clients
 
-# Remove client with node ID 2
+# Remove client with node ID 2 (asks for confirmation; --yes skips the prompt)
 docker compose exec hivemind_core hivemind-core delete-client 2
 
 # Allow a message type for node ID 2
-docker compose exec hivemind_core hivemind-core allow-msg "speak" 2
+docker compose exec hivemind_core hivemind-core allow-msg "recognizer_loop:utterance" 2
 
 # Blacklist a skill for node ID 2 (requires OVOSAgentPolicy in policy.chain)
 docker compose exec hivemind_core hivemind-core blacklist-skill "skill-homeassistant.openvoiceos" 2
@@ -210,8 +212,8 @@ docker compose exec hivemind_core hivemind-core blacklist-skill "skill-homeassis
 `server.json` points at the right host/port.
 
 **Config changes ignored**: confirm your `server.json` is on the host folder mounted at
-`/home/hivemind/.config/hivemind-core`, and restart the container — the persona file
-and most config are read at startup only.
+`/home/hivemind/.config/hivemind-core`, and restart the container after each
+change. The persona file is read once at startup.
 
 ---
 
@@ -225,3 +227,4 @@ access.
 - [`Dockerfile.hivemind`](https://github.com/JarbasHiveMind/hivemind-skills-server-docker/blob/HEAD/Dockerfile.hivemind) — `FROM debian:trixie-slim`, non-root `hivemind` user, `ovos/hivemind-server` image
 - [`Dockerfile.persona`](https://github.com/JarbasHiveMind/hivemind-skills-server-docker/blob/HEAD/Dockerfile.persona) — `FROM smartgic/hivemind-base`, the persona-service container
 - [`docker-bake.hcl`](https://github.com/JarbasHiveMind/hivemind-docker/blob/HEAD/docker-bake.hcl) — the published `smartgic/*` image build targets
+- [`README.md`](https://github.com/JarbasHiveMind/hivemind-docker/blob/HEAD/README.md) — the image list, including `smartgic/hivemind-listener`, and the GHCR mirror
