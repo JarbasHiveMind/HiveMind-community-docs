@@ -22,10 +22,13 @@ git diff origin/master origin/dev -- docs/concepts/mesh.md
 No output means that the page is equal on both. If `master` has a correction that `dev` lacks, include it in your change.
 
 - Cut the feature branch from `dev` and open the PR against `dev`. GitHub preselects `master` as the base, because `master` is the default branch. Select `dev` by hand, or use `gh pr create --base dev`.
-- A merge to `dev` does not change the live site. The change goes live when a later PR brings it to `master`.
+- A merge to `dev` does not change the live site. The change goes live when a later PR of the `docs` agent brings it to `master`.
 - Never push to `dev`, `master` or `gh-pages`. Never force-push. Never create a `main` branch.
+- Read [Publish workflow](#publish-workflow) before you push an older branch or start a workflow by hand. That run can replace the live site.
 
 ## Setup
+
+The commands use [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv venv
@@ -44,8 +47,9 @@ uv run --no-project mkdocs serve            # live preview at http://127.0.0.1:8
 The repo has no unit tests and no linter configuration. The strict build fails on these faults:
 
 - A link to a missing page or image.
+- A `nav` entry without a file.
 - An absolute link, for example `/concepts/mesh.md`, also when the page exists.
-- A relative link to a page without its file name, for example `concepts/`. Write `concepts/index.md`.
+- A relative link to a page without its file name, for example `concepts/`. Write the path from the current page to the file: `concepts/index.md` in `docs/faq.md`, and `../concepts/index.md` in `docs/server/docker.md`.
 - A link to a missing anchor.
 - A page outside the `nav`.
 
@@ -62,7 +66,7 @@ The build does not check raw HTML links or full URLs. Do not use `--quiet`: it h
 
 ## Publish workflow
 
-`build.yml` calls `mkdocs gh-deploy` itself. It does not use a reusable workflow, because `OpenVoiceOS/gh-automations` has none that builds or deploys an MkDocs site. A pull request builds the site with `--strict` and stops. Only a run on the `master` ref deploys, so each merge to `master` replaces the live site.
+`build.yml` calls `mkdocs gh-deploy` itself. It does not use a reusable workflow, because `OpenVoiceOS/gh-automations` has none that builds or deploys an MkDocs site. On `dev` and `master`, this file deploys only from a run on the `master` ref. A pull request builds the site with `--strict` and stops. Each merge to `master` replaces the live site when the strict build passes.
 
 GitHub runs the copy of `build.yml` that is on the pushed or dispatched branch. Some older branches have a copy without the `master` filter. A push or a manual run (`workflow_dispatch`) of such a branch deploys it to the live site.
 
