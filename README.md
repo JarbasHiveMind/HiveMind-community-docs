@@ -2,15 +2,25 @@
 
 ![](https://github.com/JarbasHiveMind/HiveMind-assets/raw/master/logo/hivemind-512.png)
 
-This repository holds the community documentation for HiveMind, the protocol that connects satellite devices to an [OpenVoiceOS](https://openvoiceos.github.io/community-docs) instance. Users and contributors maintain these pages together, so content and structure change as the project grows.
+This repository holds the community documentation for HiveMind, the protocol that connects satellite devices to an [OpenVoiceOS](https://openvoiceos.github.io/beta-technical-manual/) instance.
 
-Open an [issue or pull request](https://github.com/JarbasHiveMind/HiveMind-community-docs) to fix a page or add one.
+Read the published site at [jarbashivemind.github.io/HiveMind-community-docs](https://jarbashivemind.github.io/HiveMind-community-docs/). You can also read the docs in a terminal with the [ovos-docs-viewer](https://github.com/OpenVoiceOS/ovos-docs-viewer).
 
-The rendered docs are published at [jarbashivemind.github.io/HiveMind-community-docs](https://jarbashivemind.github.io/HiveMind-community-docs/). You can also read them in a terminal with the [ovos-docs-viewer](https://github.com/OpenVoiceOS/ovos-docs-viewer).
+## Contribute
+
+Open an [issue](https://github.com/JarbasHiveMind/HiveMind-community-docs/issues) to report a wrong page, or a draft pull request to fix it.
+
+- `dev` is the integration branch. Start your branch from `dev`. Then select `dev` by hand as the base of your pull request, because GitHub preselects `master`.
+- `master` is the stable branch. Only this branch may deploy the published site.
+- The two branches have different page trees. If only `master` has the file, start from `master` and use it as the base.
+- The end of a page address gives its file. For example, `01_quickstart/` is `docs/01_quickstart.md`. The landing page of a section is the `index.md` in its folder: `concepts/` is `docs/concepts/index.md`. Use the branch menu on GitHub to find the branch that has the file.
+- Without write access, [fork the repository](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/fork-a-repo) and open the pull request from your fork. When you create the fork, clear the option that copies only the default branch. The fork then has `dev` too.
+
+An AI agent maintains these pages. A separate review agent checks each pull request before the merge. [AGENTS.md](AGENTS.md) has the build commands, the page rules and the review rules.
 
 ## Related projects
 
-- [JarbasHiveMind](https://github.com/JarbasHiveMind): the org that hosts HiveMind-core, the satellite clients, and the bridges
+- [JarbasHiveMind](https://github.com/JarbasHiveMind): the org that hosts hivemind-core, the satellite clients and the bridges
 - [OpenVoiceOS](https://github.com/OpenVoiceOS): the voice assistant that HiveMind connects to
 
 ![docs](https://github.com/JarbasHiveMind/HiveMind-community-docs/assets/33701864/3f241128-3dd3-47ef-857c-722e560328e9)
