@@ -158,7 +158,7 @@ is made to send this mirror. It sends nothing, because the client library
 
 To send a message from a satellite to hivemind-core, emit `hive.send.upstream` on the local
 bus of the satellite, with `msg_type` and `payload`. The client must have that bus bound to
-the connection, and `slave_mode` does this. hivemind-core can then also put messages on that
+the connection, and `slave_mode` does this. This part of `slave_mode` works. hivemind-core can then also put messages on that
 bus.
 
 For the other direction, emit `hive.send.downstream` on the OVOS bus of the server. The
@@ -209,8 +209,8 @@ The sealing is a **hybrid envelope**: a random AES-256-GCM session key is wrappe
     A plaintext payload gives `dropping unauthenticated message`. An envelope without a
     signature gives `dropping unverifiable origin`.
 
-    An `INTERCOM` for another node must travel inside an `ESCALATE` or a `PROPAGATE`.
-    hivemind-core then relays it without a check, and the target node checks it. hivemind-core
+    An `INTERCOM` for another node must travel inside a `PROPAGATE`, or inside an `ESCALATE`
+    when the target is above the sender. hivemind-core then relays it without a check, and the target node checks it. hivemind-core
     does not relay a bare `INTERCOM`. Do not put an `INTERCOM` in a `QUERY` or a `CASCADE`:
     those types do not use the `INTERCOM` check.
 
@@ -349,8 +349,8 @@ older versions to fall back to, and no legacy plaintext or pre-shared-key path. 
 that cannot complete the v3 Noise handshake is refused: the server closes the connection
 with code `1008` and a reason. A connection that cannot offer v3, for example because it has
 no password, gets `this node requires protocol v3 (the Noise handshake)`. With a wrong password,
-the client finds the fault and closes the connection itself, so it gets no reason from the
-server. After too many failures the reason is `too many failed handshakes`. See
+the client or the server finds the fault, and only the server gives a reason.
+[Operations](../server/operations.md#connection-errors-and-observability) lists the signs. See
 [Security → There is no legacy path](security.md#there-is-no-legacy-path).
 
 The `ProtocolVersion` enum still enumerates `ZERO`/`ONE`/`TWO`/`THREE` on the wire for

@@ -132,7 +132,8 @@ is `false`.
 ### list-clients
 
 Lists all registered clients with their node IDs, names, access keys and passwords. The
-passwords are in clear text. A deleted client stays in the list with the access key `revoked`.
+passwords are in clear text. A narrow terminal cuts long values: `export-clients` gives them in
+full. A deleted client stays in the list with its ID and the access key `revoked`.
 For the grants of a client, see `policy test`.
 
 ### export-clients
@@ -264,7 +265,9 @@ the subfolder `hivemind-core` and the default Redis address. It also does not ch
 `database.module`, so set that yourself afterwards.
 
 When the target holds a different client with the same id, the command copies nothing and names
-the ids. Repeat it with `--replace` to overwrite those clients.
+the ids. Repeat it with `--replace` to overwrite those clients. A deleted client counts as a
+different client, so `--replace` can bring back the access key of a client that you deleted in
+the target.
 
 ### policy
 
@@ -389,7 +392,7 @@ to confirm credentials still work after a server-side change.
 ### forget-server
 
 ```
-Usage: hivemind-client forget-server [OPTIONS]
+Usage: hivemind-client --app NAME forget-server [OPTIONS]
 
 Options:
   --host TEXT        Server host (default: from the identity file)

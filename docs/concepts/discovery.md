@@ -156,6 +156,8 @@ master.stop()
 
 With `GGWaveMaster(silent_mode=True)`, the server plays no password. It logs a code that starts with `HMPSWD:`, and you play that code with the browser tool.
 
+**Start the satellite.** `hivemind-voice-sat` listens for the password when you start it without `--password` and no identity is stored.
+
 **Grant access after the pairing.** The new client can send no message until you grant message types. The script logs the command with the id of the client:
 
 ```bash

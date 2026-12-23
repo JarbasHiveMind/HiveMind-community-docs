@@ -97,8 +97,9 @@ client.emit(msg)
 ```
 
 `emit()` sends nothing before the handshake is complete. It waits for a maximum of 10 seconds,
-and then raises `HandshakeNotComplete`. When the connection is down, `emit()` raises a
-`RuntimeError`. `HandshakeNotComplete` is also a `RuntimeError`, so one `except` handles both.
+and then raises `HandshakeNotComplete`. When the connection is lost, `emit()` raises
+`RuntimeError`, which is also a base class of `HandshakeNotComplete`. Before `connect()` and after
+`close()`, it raises `ValueError`. A return without an exception does not prove the delivery.
 
 ---
 
@@ -157,7 +158,8 @@ client.emit(HiveMessage(HiveMessageType.QUERY, HiveMessage(HiveMessageType.BUS, 
 The last message is `hive.query.complete` after an answer, or `hive.query.timeout` when no node
 answers. When a policy denies the request, no `QUERY` message arrives. hivemind-core sends a
 `BUS` message `hive.policy.denied`, which
-`client.on_mycroft("hive.policy.denied", handler)` receives.
+`client.on_mycroft("hive.policy.denied", handler)` receives. Its data has `denied_type`, `code`
+and `reason`, but no `query_id`.
 
 The client needs the same `recognizer_loop:utterance` grant as for a `BUS` message. It
 also needs `can_escalate`, which is on by default.
@@ -447,7 +449,7 @@ ciphertext is signed with this node's private key. The envelope is a dict with
 base64 fields `encrypted_key`, `ciphertext`, `tag`, `nonce`, and `signature`,
 wrapped in a `HiveMessageType.INTERCOM` message. That message travels inside a `PROPAGATE`,
 so the sender needs `can_propagate`, which is on for a new client. Pass `pubkey` as a PEM
-string. With bytes or an `RsaKey`, the message carries no address.
+string. With bytes or an `RsaKey`, the message carries no address, and the recipient drops it.
 
 ```python
 recipient_pubkey = client.identity.trusted_keys["living-room-satellite"]
@@ -457,6 +459,11 @@ client.emit_intercom(
     pubkey=recipient_pubkey,
 )
 ```
+
+The recipient must make its key pair first, with `identity.create_keys()` and `identity.save()`.
+Before that, its `public_key` is `None`. An accepted message does not reach the handlers of
+`client.on()` or `client.on_mycroft()`. The client emits it on its internal bus, so give that bus
+to the client with `client.connect(bus=my_bus)` and add the handler there.
 
 A client accepts an INTERCOM message only when its signature verifies against a key in
 its `trusted_keys` (see *Identity & trusted keys* below), or against the key of its own

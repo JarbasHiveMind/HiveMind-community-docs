@@ -112,7 +112,7 @@ mode this is `ovos-messagebus`):
 |--------------------------------|------------------------------------------------------------------------------|
 | `hive.client.connect`          | A client completes the handshake (payload carries `key`, `peer`, `session_id`). |
 | `hive.client.disconnect`       | A client disconnects (payload carries `key`, `peer`).                        |
-| `hive.client.connection.error` | `hivemind-core` rejects an invalid access key, a connection that cannot offer the v3 Noise handshake, or a handshake that it ends itself. A wrong password alone does not cause this event. |
+| `hive.client.connection.error` | `hivemind-core` rejects an invalid access key, a connection that cannot offer the v3 Noise handshake, or a handshake that it ends itself. A [wrong password](#connection-errors-and-observability) does not always cause this event. |
 
 `key` names the CLIENT and `peer` names the CONNECTION. Two satellites can hold the same
 access key, so a consumer that keys on `key` alone cannot tell their connect and disconnect
@@ -129,7 +129,7 @@ Correlate on `key` for the client, and treat each event on its own for the conne
 `handle_invalid_key_connected` (a client presented an unknown or disallowed API key) emits
 `{"error": "invalid access key", "peer": <peer>}` and logs
 `Client provided an invalid api key` at `ERROR` level. It also runs when `hivemind-core` itself
-ends the v3 handshake of a valid key, for example after too many failures. Then `error` is
+ends the v3 handshake of a valid key. Then `error` is
 `protocol v3 handshake failed`, and the log line is
 `rejecting <peer>: the protocol v3 Noise handshake failed`.
 
@@ -140,18 +140,30 @@ error", "peer": <peer>}` on the same event. It also logs
 cannot offer it` at `WARNING` and
 `Client does not satisfy protocol requirements` at `ERROR`, and the connection is closed with code `1008`.
 
-**A wrong password is different.** The client finds the fault first and closes the connection.
-The server emits no event, logs no error, and gives no reason. Its log shows only the
-`INFO` line `disconnecting client`. The client logs
-`protocol v3 Noise handshake FAILED (wrong password or tampered negotiation)`, so look in the
-log of the satellite.
+**A wrong password** gives different signs, because either side can find the fault:
 
-`hivemind-core` counts these failures. After 5 failures of one access key, or 20 from one IP
-address, in 60 seconds, it refuses the next handshake. It closes that connection with the reason
-`too many failed handshakes`. Only then do the `ERROR` line and the event
-`protocol v3 handshake failed` appear. The
+| Satellite | Server log | Bus event | Close |
+|---|---|---|---|
+| It never connected to this server | No error. Only the `INFO` line `disconnecting client` | None | The satellite closes the connection |
+| It connected before, so both sides hold a pinned key | `ERROR`: `FAILED: handshake failure: InvalidTag` | `protocol v3 handshake failed` | `1008`, `handshake failure: InvalidTag` |
+| Too many failures | `ERROR`: `FAILED: too many failed handshakes` | `protocol v3 handshake failed` | `1008`, `too many failed handshakes` |
+
+The second case occurs one time for each start of the satellite. The next attempts of the same
+process give the signs of the first case. In both cases the satellite logs
+`protocol v3 Noise handshake FAILED (wrong password or tampered negotiation)`, so look in its log
+first. `hivemind-client test-identity` ends with `could not reach HiveMind` for a wrong password
+too.
+
+`hivemind-core` refuses the next handshake after 5 failures of one access key, or 20 from one IP
+address, in 60 seconds. The
 [`handshake_failure*` keys](../reference/config.md#handshake_failures_per_key-handshake_failures_per_ip-handshake_failure_window) set these limits.
-Wait until that time has passed before you test a corrected password.
+
+To correct the password, wait until that time has passed. Then store the password on the
+satellite and restart the satellite:
+
+```bash
+hivemind-client --app voice-sat set-identity --password <password>
+```
 
 An operator can observe rejected connections in two ways:
 
@@ -159,8 +171,9 @@ An operator can observe rejected connections in two ways:
    messagebus `hivemind-core` publishes to (for an OVOS skills server, the `ovos-messagebus` the agent
    protocol connects to) and inspect the `error`/`peer` fields. This is the structured,
    real-time signal. Wire it into your monitoring to alert on repeated events from a single
-   peer. `invalid access key` shows a misconfigured satellite. `protocol v3 handshake failed`
-   can show an attempt to guess a password.
+   peer. `invalid access key` shows an unknown or deleted key. `protocol v3 handshake failed`
+   shows a wrong password or a guessing attempt. The first attempts of an unknown device cause
+   no event.
 2. **Read the logs.** Each `hive.client.connection.error` event also has an `ERROR` line in
    `journalctl -u hivemind-core`. Two rejections log only a `WARNING` and emit no event: a
    malformed `authorization` value, and a stored password below the strength policy.
@@ -202,7 +215,7 @@ practical rather than built-in:
   connect to the configured port (`5678` by default) — if the socket accepts the
   connection the listener is up. A fuller check is to attempt a real client handshake
   with a known-good API key and confirm it succeeds; a `hive.client.connect` event on the
-  bus (and no `hive.client.connection.error`) confirms an end-to-end healthy path.
+  bus, with no `hive.client.disconnect` immediately after it, confirms an end-to-end healthy path.
 - **Service liveness.** Under systemd, `systemctl is-active hivemind-core` and the
   `Restart=on-failure` policy cover process-level health; pair that with the socket probe
   above for the network path.
