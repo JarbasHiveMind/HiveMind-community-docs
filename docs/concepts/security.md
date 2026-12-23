@@ -112,7 +112,7 @@ The check runs in **two places**:
 
 ### RSA identity (asymmetric)
 
-Each node maintains an **RSA 2048-bit** key pair, PEM-encoded and stored as `HiveMindComs.pem` next to its [identity file](#identity-file), for example `~/.config/hivemind/voice-sat/HiveMindComs.pem`. Encryption uses PKCS#1 OAEP; signatures use PSS with SHA-256. The public key is exchanged in the encrypted `HELLO` after the handshake. The RSA keys are used for:
+Each node maintains an **RSA 2048-bit** key pair, PEM-encoded and stored as `HiveMindComs.pem` in the directory of its [identity file](#identity-file), for example `~/.config/hivemind/voice-sat/HiveMindComs.pem`. Encryption uses PKCS#1 OAEP; signatures use PSS with SHA-256. The public key is exchanged in the encrypted `HELLO` after the handshake. The RSA keys are used for:
 
 - **INTERCOM** — encrypting point-to-point messages so intermediate nodes cannot read them
 - **Node authentication** — verifying sender identity on INTERCOM messages via signature
@@ -124,28 +124,67 @@ Reset the RSA key at any time with `hivemind-client --app <app> reset-pgp`. The 
 
 #### Bootstrapping satellite-to-satellite trust
 
-For INTERCOM (and the signed trust checks on PROPAGATE / CASCADE), a node only accepts messages from peers whose public key it holds. There are two ways a key gets there.
+A node accepts an INTERCOM only from a peer whose public key it holds. A client applies the same rule to a `BUS` message inside a `PROPAGATE`. There are three ways a key gets there.
 
 **Out of band, on the client.** Each node keeps a `trusted_keys` mapping (alias → public-key string) in its identity file. Add a peer's key with `NodeIdentity.add_trusted_key(alias, pubkey)`, then call `NodeIdentity.save()` to write the file. Use `trusted_keys` and `remove_trusted_key` to read or revoke. After PING discovery has mapped the network, `HiveMapper.mark_trusted_nodes(trusted_keys)` flips each discovered node's `trusted` flag based on that mapping, so later source-trust checks resolve quickly. Exchange these keys through a channel you already trust.
+
+**From its own server, on the client.** A client also accepts an INTERCOM that its own hivemind-core signed. It takes the key from the `HELLO` that the server sends at connection time. This applies to INTERCOM only, and the key is not added to `trusted_keys`.
 
 **Trust on first use, on the server.** hivemind-core reads the public key a client sends in its `HELLO`. It pins that key against the client's access key, in `trusted_pubkeys` (`hivemind_core/protocol.py`). INTERCOM signature checks use the pin. A later `HELLO` presenting a different key does not move an existing pin, and the server logs the mismatch.
 
 A `HELLO` only asserts a public key. It does not prove the sender holds the matching private key. So the first party to connect with an access credential owns its pin. Treat the credential as the thing that must stay secret, and pin keys out of band when you cannot control who connects first.
 
-**Verification is fail-closed.** The target node checks the origin signature on an INTERCOM before it delivers the message. hivemind-core makes this check before it decrypts. The Python client decrypts first, then checks. The node rejects the message when the signature does not verify, when the payload carries no signature, and when it holds no key for the sender. hivemind-core checks against the key of the connection that delivered the frame. That is the originator only when the originator connects directly. An INTERCOM for the root that comes through a child fails the check. A rejected message stops at the node that rejected it. That node does not fan it out to peers and does not escalate it upstream.
+**Verification is fail-closed.** The target node checks the origin signature on an INTERCOM before it delivers the message. For a frame from a client, hivemind-core makes this check before it decrypts. The Python client decrypts first, then checks. hivemind-core does the same for a frame from its own upstream. The node rejects the message when the signature does not verify, when the payload carries no signature, and when it holds no key for the sender. For its clients, hivemind-core checks against the key of the connection that delivered the frame. That is the originator only when the originator connects directly. An INTERCOM for the root that comes through a child fails the check. hivemind-core does not relay or escalate a message that it rejected from a client. A frame from its upstream is different: hivemind-core relays it to its own clients even when it rejected the INTERCOM inside.
 
-**Plaintext INTERCOM is always dropped.** An INTERCOM payload that is not a signed, encrypted envelope carries no origin proof at all. Every session on the node is encrypted, so an unsigned or unencrypted INTERCOM message is unconditionally dropped, not relayed and not escalated. There is no opt-out.
+On a client, a valid signature proves that the holder of one trusted key signed the message. It does not prove a sender name in the message text, so one trusted peer can write the name of another. The client puts the key that verified in `context["hivemind_verified_source_peer"]` of the delivered message. Use that value to identify the sender.
+
+**The target always drops a plaintext INTERCOM.** An INTERCOM payload that is not a signed, encrypted envelope carries no origin proof at all, so the target node drops it. There is no opt-out. hivemind-core also drops such a frame from a client when it has no `target_pubkey`. A node that is not the target relays the frame without a check, because only the target verifies it.
 
 ---
 
 ## Identity file
 
 A satellite shouldn't have to be handed its password every time it starts up, so it keeps
-everything it needs to reconnect in one small file on disk: `~/.config/hivemind/<app>/_identity.json`.
-This is the file `hivemind-client set-identity` writes, and it's why a device can reboot
-and rejoin the hive on its own. `<app>` is the name of the application: `voice-sat`,
-`voice-relay`, `mic-satellite` or `hivemind-cli`. An application with no file of its own reads the
-shared `~/.config/hivemind/_identity.json`. Here's what lives in the file:
+everything it needs to reconnect in one small file on disk. That file is why a device can
+reboot and rejoin the hive on its own.
+
+A node is one application acting as a peer. Each application keeps its own identity, so two applications run by the same user on the same host are separate nodes. An application that passes `app_name` to `NodeIdentity` stores its identity at `~/.config/hivemind/<app_name>/_identity.json`. Without an application name, the client uses the shared file `~/.config/hivemind/_identity.json`.
+
+A node uses one identity in both directions: to serve its own clients, and to connect to a hivemind-core above it. The keys of the node are its identity. The file also stores the access key and the password, but they do not identify the node: they only say how to reach one server. The library reads them from the file when the application passes none, and it does not write passed credentials back.
+
+hivemind-core uses the application name `hivemind-core`, and it makes its RSA key pair the first time it starts. It writes its keys in the directory of the identity file that it uses: `~/.config/hivemind/hivemind-core/`, or `~/.config/hivemind/` when only the shared file exists. If a key is missing and hivemind-core cannot write it there, hivemind-core starts, but no client can connect.
+
+If an application has no file of its own and the shared file exists, the library uses the shared file for reads **and writes**. A server key that the application pins then goes into the shared file. Two applications in this state present one identity.
+
+To give an application its own file, run `set-identity` with `--app` and all the values:
+
+```bash
+hivemind-client --app voice-sat set-identity \
+  --key <access_key> \
+  --password <password> \
+  --host <server_host> \
+  --port 5678 \
+  --siteid living-room
+```
+
+- Use an access key that no other identity uses: make one with `hivemind-core add-client`, and grant its message types with `hivemind-core allow-msg`. The server pins one Noise key for each access key, and refuses an identity with a different one.
+- Give all the values. The application reads only its own file when that file exists, so a value that is absent there is not taken from the shared file.
+- The option goes before `set-identity`. To test this identity, run `hivemind-client --app voice-sat test-identity`.
+
+The application name is fixed in the code of the application:
+
+| Application | `--app` name |
+|---|---|
+| HiveMind-voice-sat | `voice-sat` |
+| HiveMind-voice-relay | `voice-relay` |
+| hivemind-mic-satellite | `mic-satellite` |
+| HiveMind-cli | `hivemind-cli` |
+
+With a wrong name, the command reports success but writes a file that no application reads. The satellite continues with the shared file, or has no identity when there is no shared file.
+
+`hivemind-client --shared set-identity` writes the shared file, and creates it when it is absent. The `--shared` option requires `hivemind-bus-client` 1.3.0a1 or later. Without `--app` or `--shared`, `set-identity` changes the shared file when it exists, and refuses to create it when it does not.
+
+Here's what lives in the identity file:
 
 | Field | Description |
 |---|---|
@@ -160,18 +199,17 @@ shared `~/.config/hivemind/_identity.json`. Here's what lives in the file:
 | `pinned_noise_keys` | TOFU-pinned Noise static keys for known servers, keyed by `host:port` |
 | `trusted_keys` | Alias → public-key mapping for INTERCOM origin verification |
 
-Write the identity file:
+Write the shared identity file:
 
 ```bash
-hivemind-client --app voice-sat set-identity \
+uv pip install --prerelease=allow "hivemind-bus-client>=1.3.0a1"
+hivemind-client --shared set-identity \
   --key <access_key> \
   --password <password> \
   --host <server_host> \
   --port 5678 \
   --siteid living-room
 ```
-
-Put `--app` before the subcommand. Without `--app` or `--shared`, the command creates no file on a new device.
 
 ---
 
@@ -188,6 +226,10 @@ is per client regardless of admin status; admin does not exempt a client from th
 the default posture is refusal: the agent gets no message from a new device until you say
 otherwise. Relayed `PROPAGATE` and `ESCALATE` frames are separate, and both are on for a new
 client.
+
+Routing permissions are separate from `allowed_types`: `can_escalate` gates `QUERY` and `ESCALATE`, and `can_propagate` gates `CASCADE` and `PROPAGATE`. `BROADCAST` requires both `is_admin` and `can_broadcast`. The same client record applies over HTTP and WebSocket, including `can_broadcast`, `intent_blacklist`, and `skill_blacklist`.
+
+For `QUERY` and `CASCADE`, the permission check runs before a frame marked `is_response` is routed. A response goes only to the connection that the request with the same `query_id` came from. A client-supplied `originator_peer` does not change that.
 
 ### How the policy chain works
 
@@ -222,7 +264,7 @@ A `Verdict` is either an allow or a deny:
 - `Verdict.allow(*mutations)` — let the message proceed. Optionally carries one or more `Mutation` objects describing changes to apply before the next policy runs. (Concrete mutation types are agent-specific and ship with the agent plugin, e.g. the OVOS bridge's skill/intent blacklist mutations — they are not part of the base primitives.)
 - `Verdict.deny(code, reason="", **data)` — drop the message and short-circuit the chain. `code` is a stable machine-readable string; the `DenyCodes` enum provides the built-in codes (`POLICY_ERROR`, `POLICY_CHAIN_UNAVAILABLE`, `ACL_DISALLOWED_TYPE`, `SESSION_ID_DEFAULT_FORBIDDEN`), but custom policies may emit their own string codes.
 
-The chain is **fail-closed**: an exception raised inside `review` / `review_binary` (or a mutation's `apply`) is converted to `Verdict.deny("policy_error", ...)`. There is no operator knob to make it lenient. The same rule covers the client database. If the ACL cannot read a client's `allowed_types` row, it denies with `POLICY_ERROR` rather than trust the permissions snapshot taken at connect time. A database outage therefore denies every client. That is deliberate: a revocation issued while the database was down would otherwise never take effect. `Client.is_admin` is informational only — the chain runner never skips a policy based on it; a policy that wants to treat admins specially checks `client.is_admin` itself.
+The chain is **fail-closed**: an exception raised inside `review` / `review_binary` (or a mutation's `apply`) is converted to `Verdict.deny("policy_error", ...)`. The only exception is an error in the `review` or `review_binary` of a policy that the operator marks `optional: true` (see *The chain* below). The same rule covers the client database. If the ACL cannot read a client's `allowed_types` row, it denies with `POLICY_ERROR` rather than trust the permissions snapshot taken at connect time. A database outage therefore denies every client. That is deliberate: a revocation issued while the database was down would otherwise never take effect. `Client.is_admin` is informational only — the chain runner never skips a policy based on it; a policy that wants to treat admins specially checks `client.is_admin` itself.
 
 When a policy denies a message, the originating client is notified on the bus with a `hive.policy.denied` message carrying the `denied_type`, `code`, `reason`, and `data` from the verdict.
 
@@ -239,7 +281,7 @@ When a policy denies a message, the originating client is notified on the bus wi
 }
 ```
 
-Each entry names a `module` (the entry-point name), an optional `config` dict passed to the plugin, and an optional `optional` flag. An `optional: true` policy that raises is logged and skipped (the chain continues); a mandatory policy that raises fails the chain closed. The built-in `MessageTypeACLPolicy` (the `allowed_types` ACL) is **always force-prepended** to the chain and is mandatory — it cannot be removed, made optional, or reordered, even if you list it explicitly. If the chain fails to build at startup, hivemind-core installs a `DenyAllPolicy` fallback that rejects everything until the config is fixed.
+Each entry names a `module` (the entry-point name), an optional `config` dict passed to the plugin, and an optional `optional` flag. When the hook of an `optional: true` policy raises, hivemind-core logs the error, skips that policy and continues the chain. An error in the `apply` of a mutation denies the message, also for an optional policy. A mandatory policy that raises fails the chain closed. The built-in `MessageTypeACLPolicy` (the `allowed_types` ACL) is **always force-prepended** to the chain and is mandatory — it cannot be removed, made optional, or reordered, even if you list it explicitly. If the chain fails to build at startup, hivemind-core installs a `DenyAllPolicy` fallback that rejects everything until the config is fixed.
 
 **Minimal skeleton.** A policy plugin and its entry point:
 

@@ -324,8 +324,10 @@ are for poking at a live hive.
 Usage: hivemind-client [OPTIONS] COMMAND [ARGS]...
 
 Options:
-  --app TEXT  Use the identity of this application, ~/.config/hivemind/<app>/
-  --shared    Use the shared ~/.config/hivemind/_identity.json, and create it if needed
+  --app TEXT  application name: use the identity in ~/.config/hivemind/<app>/
+  --shared    use the shared ~/.config/hivemind/_identity.json, and create it
+              if it does not exist
+  --help      Show this message and exit.
 
 Commands:
   set-identity       Write connection credentials to the identity file
@@ -358,8 +360,10 @@ Options:
 ```
 
 Writes `~/.config/hivemind/NAME/_identity.json`. With `--shared` in place of `--app NAME`, it
-writes `~/.config/hivemind/_identity.json`. With neither option, it stops with an error on a
-new device and writes nothing.
+writes the shared `~/.config/hivemind/_identity.json`. With neither option, it changes an
+existing shared file, and stops with an error when there is none. An option that you do not
+give keeps its stored value. See
+[Identity file](../concepts/security.md#identity-file).
 
 ### test-identity
 
@@ -370,7 +374,8 @@ Options:
   --timeout FLOAT  Approximate seconds to wait for a connection (default: 30.0)
 ```
 
-Connects using the saved identity file and reports success or failure — the quickest way
+Connects using the saved identity file and reports success or failure. It tests the shared
+file, unless you name an application: `hivemind-client --app voice-sat test-identity`. It is the quickest way
 to confirm credentials still work after a server-side change.
 
 ### forget-server

@@ -110,7 +110,9 @@ inner OVOS message type. The reply has one of two names, and the server decides 
 | A [persona server](../server/persona-server.md) or an [A2A server](../server/a2a-server.md) | `speak` |
 | Any server, in the answer to a `QUERY` | `speak` |
 
-`speak` is the older name of the same message. The examples on this page are for an OVOS server:
+`speak` is the older name of the same message. On an OVOS server, a skill that runs on
+`ovos-workshop` older than 8.3.0a1 sends `speak`. The examples on this page are for an OVOS
+server with a later version:
 
 ```python
 def handle_speak(message):
@@ -125,20 +127,32 @@ HTTP client, the decorators and the `wait_for_*` methods
 Ask those for `ovos.utterance.speak` on an OVOS server, and for `speak` on a persona or A2A
 server. With the wrong name, the handler never runs and the `wait_for_*` methods return `None`.
 
-A `QUERY` answer arrives in a `QUERY` envelope, with the `speak` message one level deeper.
-After a plain `connect()`, `on_mycroft`
+A [`QUERY`](../reference/message-types.md#query) asks for one answer from the nearest
+hivemind-core that has one. Its answer arrives in a `QUERY` envelope, with the `speak` message
+one level deeper. After a plain `connect()`, `on_mycroft`
 [does not see it](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/343).
 `on_mycroft_message` and `wait_for_mycroft` do not see it either. Register a handler for the
-envelope:
+envelope, then send the `QUERY`:
 
 ```python
 def handle_query(message):
     reply = message.payload.payload  # QUERY > BUS > OVOS message
     if reply.msg_type == "speak":
         print(f"AI says: {reply.data['utterance']}")
+    elif reply.msg_type == "hive.query.complete":
+        print("End of the answer")
+    elif reply.msg_type == "hive.query.timeout":
+        print("No node answered")
 
 client.on(HiveMessageType.QUERY, handle_query)
+
+question = Message("recognizer_loop:utterance", {"utterances": ["What time is it?"]})
+client.emit(HiveMessage(HiveMessageType.QUERY, HiveMessage(HiveMessageType.BUS, question)))
 ```
+
+The last message is `hive.query.complete` after an answer, or `hive.query.timeout` when no node
+answers. The client needs the same `recognizer_loop:utterance` grant as for a `BUS` message. It
+also needs `can_escalate`, which is on by default.
 
 Send, listen, react — that's the entire loop. Everything below is refinement on top of
 these three moves: blocking instead of callbacks, binary instead of text, many nodes
@@ -226,9 +240,9 @@ hivemind-client --app my-app set-identity \
 hivemind-client --app my-app test-identity
 ```
 
-The identity file is at `~/.config/hivemind/my-app/_identity.json`. Put `--app` before the
-subcommand. With `--shared` in its place, the command uses the shared
-`~/.config/hivemind/_identity.json`. With neither, it creates no file.
+The identity file is at `~/.config/hivemind/my-app/_identity.json`. An application selects it with `NodeIdentity(app_name="my-app")`. Put `--app` before the subcommand, in both commands.
+
+With `--shared` in its place, the command uses the shared `~/.config/hivemind/_identity.json`, and creates it when it does not exist. The option requires `hivemind-bus-client` 1.3.0a1 or later. With neither option, `set-identity` changes an existing shared file but refuses to create one. When both options are given, `--app` wins.
 
 ---
 
@@ -436,7 +450,7 @@ client.emit_intercom(
 )
 ```
 
-The receiver accepts an INTERCOM message only when its signature verifies against a key in
+A client accepts an INTERCOM message only when its signature verifies against a key in
 its `trusted_keys` (see *Identity & trusted keys* below), or against the key of its own
 hivemind-core. The address alone is not sufficient: the receiver drops a message that it
 cannot verify.
@@ -580,8 +594,9 @@ print(identity.trusted_keys)                 # {alias: pubkey, ...}
 ```
 
 `trusted_keys` is the alias→public-key mapping used to verify peers. The client injects a
-`PROPAGATE` that wraps a `BUS` message, or an `INTERCOM`, only when the key of the sender is
-in it. It makes no trust check on `CASCADE` responses, so check them in your
+`PROPAGATE` that wraps a `BUS` message only when the key of the sender is in it. It injects an
+`INTERCOM` when the signature verifies against a key in it, or against the key of its own
+hivemind-core. It makes no trust check on `CASCADE` responses, so check them in your
 `cascade_select_callback`. Related helpers:
 `remove_trusted_key(alias)`, `is_trusted_key(pubkey)`,
 `get_trusted_alias(pubkey)`.

@@ -116,7 +116,7 @@ Wraps another `HiveMessage` and routes it upward through the hivemind-core chain
 Wraps another `HiveMessage` and routes it downward to all satellites.
 
 - **Payload**: a nested `HiveMessage`
-- **Target**: set `target_site_id`. A satellite acts on the inner `BUS` message only when that field equals its own `site_id`, and ignores a message without it
+- **Target**: set `target_site_id`. A satellite acts on the inner `BUS` message only when that field equals its own `site_id`, and ignores a message without it. A [binary frame](../developers/protocol-spec.md#binary-framing) does not carry the field
 - **Sent by**: hivemind-core, or an admin client with `can_broadcast = True`. hivemind-core disconnects any other client that sends it
 
 ---
@@ -133,12 +133,12 @@ Wraps another `HiveMessage` and floods it in all directions.
 
 ## QUERY
 
-A routed request that exactly one node answers, correlated by a `query_id`. The answer is a stream: one `QUERY` message for each `speak` chunk, then one that wraps `hive.query.complete`. Read until that last message. Like `ESCALATE`, but the response travels back to the originator.
+A routed request that exactly one node answers, correlated by a `query_id`. The answer is a stream: one `QUERY` message for each `speak` chunk, then one that wraps `hive.query.complete`. Read until that last message. When no node answers, the only message is `hive.query.timeout`. Like `ESCALATE`, but the response travels back to the originator.
 
 - **Payload**: a nested `HiveMessage` (typically wrapping a `BUS` message)
 - **Permission**: the sending client must have `can_escalate = True`
 - **hivemind-core behaviour (request)**: hivemind-core attempts to answer from its local agent. hivemind-core sets no time limit for the agent. If the local agent answers, each chunk is sent back as it arrives. If not, the request is forwarded upstream via `query_to_master`. At the top-level master with no upstream, a `hive.query.timeout` error response is returned.
-- **hivemind-core behaviour (response)**: messages with `metadata["is_response"] = True` go only to the connection on which the request with that `query_id` arrived. Any other response is dropped.
+- **hivemind-core behaviour (response)**: messages with `metadata["is_response"] = True` go only to the connection that the request with the same `query_id` came from, and only when `originator_peer` or `route` also leads there. Those fields cannot send a response to another connection. A response whose `query_id` matches no recorded request is dropped. hivemind-core does not check which node sent the response, so any client that has `can_escalate` and knows the `query_id` and the `originator_peer` can send one.
 - **Response metadata fields**:
 
 | Field | Description |
@@ -159,9 +159,9 @@ A scatter/gather request: like `PROPAGATE`, but every reachable node may answer.
 - **Payload**: a nested `HiveMessage` (wrapping a `BUS` message)
 - **Permission**: the sending client must have `can_propagate = True`
 - **hivemind-core behaviour (request)**: hivemind-core tries its local agent, then forwards the CASCADE to all other connected peers and upstream. Every node that can answer sends a response.
-- **hivemind-core behaviour (response)**: response messages (`is_response = True`) are routed back toward the originator. At the originator's hivemind-core, a `cascade_select_callback` (if configured) collects all responses and picks a winner. Without a select callback, each response is forwarded individually.
+- **hivemind-core behaviour (response)**: response messages (`is_response = True`) go only to the connection that the request came from, as for QUERY. At the originator's hivemind-core, a `cascade_select_callback` (if configured) collects all responses and picks a winner. Without a select callback, each response is forwarded individually.
 - **Client behaviour**: `CascadeAggregator` on the client side buffers responses for a `cascade_timeout` window (default 5 s). Once the timer expires — or the expected number of responses has arrived — the `cascade_select_callback` picks the best response and delivers it.
-- **Trust**: unlike QUERY responses (which come from a known upstream node), CASCADE responses can originate from any node in the hive. The select callback is responsible for choosing among potentially untrusted responses.
+- **Trust**: CASCADE responses can originate from any node in the hive. A QUERY request goes only upstream, so a node above you normally answers it. The select callback is responsible for choosing among potentially untrusted responses.
 - **Response metadata fields**: same as QUERY (`query_id`, `originator_peer`, `responder_peer`, `is_response`).
 
 ---
@@ -172,13 +172,13 @@ End-to-end encrypted point-to-point message.
 
 - **Payload**: a hybrid envelope — a random AES-256-GCM session key wrapped with the target node's RSA public key (PKCS#1 OAEP), with the body encrypted under AES-256-GCM. Base64 fields: `encrypted_key`, `ciphertext`, `tag`, `nonce`, `signature`. Only the target node (holding the RSA private key) can unwrap the session key and decrypt.
 - **hivemind-core accepts both envelope shapes**: when `encrypted_key` is present it unwraps the hybrid envelope; otherwise it falls back to decrypting `ciphertext` directly with RSA. The signature always covers `ciphertext`, so verification is unchanged either way. The plain-RSA shape stays accepted for compatibility, but a raw RSA block caps the payload at roughly 214 bytes with a 2048-bit key, too small for a serialized bus message — only the hybrid shape can carry a real message. All three clients (sync, async, HTTP) send the hybrid shape.
-- **Signature**: REQUIRED. The sender signs the raw ciphertext bytes, meaning the base64-decoded `ciphertext`, with PSS over SHA-256. hivemind-core checks it *before* decryption. The client library decrypts first, and checks the signature before it delivers the message.
+- **Signature**: REQUIRED. The sender signs the raw ciphertext bytes, meaning the base64-decoded `ciphertext`, with PSS over SHA-256. hivemind-core checks it *before* decryption for a frame from a client. The client library, which hivemind-core also uses for its upstream, decrypts first, and checks the signature before it delivers the message.
 - **Routing**: typically wrapped in ESCALATE or PROPAGATE to reach the target
 - **Intermediate nodes**: cannot read the content, but they do see the recipient. The outer `target_pubkey` field is cleartext, and a relay reads it to decide whether to consume the frame or forward it.
-- **Origin check**: hivemind-core verifies the signature against the key pinned for the connection that delivered the frame, so an `INTERCOM` for the server that comes through a relay fails. A client verifies against its `trusted_keys` and the key of its own hivemind-core. A bad signature, a missing signature, or an unknown originator means the message is dropped
-- **A dropped message is not relayed**: it goes no further to peers and is not escalated upstream
-- **Plaintext payloads**: every session is encrypted, so a node always drops an `INTERCOM` that is not a signed envelope, with no opt-out
-- **Binary framing**: `INTERCOM` has no 5-bit type code, so it cannot be binary-framed at all. Send it as a text frame.
+- **Origin check**: when a client sends a frame that is for hivemind-core itself, hivemind-core verifies the signature against the RSA key pinned for the connection that delivered the frame, so an `INTERCOM` for the server that comes through a relay fails. A client verifies against its `trusted_keys` and the key of its own hivemind-core. A bad signature, a missing signature, or an unknown originator means the message is dropped
+- **After a drop**: hivemind-core does not relay or escalate a message that it dropped from a client. It relays a `PROPAGATE` or `BROADCAST` from its own upstream even when it dropped the `INTERCOM` inside
+- **Plaintext payloads**: the target node always drops an `INTERCOM` that is not a signed envelope, with no opt-out. Other nodes relay it without a check
+- **Binary framing**: `INTERCOM` has no 5-bit type code, so it cannot be binary-framed. Send an `INTERCOM` that is not inside another message as a JSON message.
 
 ---
 
@@ -235,6 +235,8 @@ Three commands, carried in the payload as `cmd`:
 | `collect` | none | `messages`: a list of `{deposit_id, payload}` |
 | `ack` | `deposit_ids` | `removed` |
 
+Every RENDEZVOUS reply from hivemind-core carries `status` (`"ok"` or `"error"`) and `mailbox_node`, refusals included. `mailbox_node` is the public key of the node that answered, or `null` when that node has no identity yet. Mail is held per node. A depositor and a collector can compare this field to see whether they reached the same node. Two `null` values must not compare equal, because they can come from two different nodes. An empty `messages` list alone does not show that the nodes differ.
+
 Only `INTERCOM` may be deposited: it is the one type the relay has no reason to look inside. That is a routing rule, not a confidentiality guarantee — nothing about the message *type* makes a payload encrypted, and the relay does not inspect one to check. Encrypt to the recipient's public key before depositing, which is what `hivemind_rendezvous.client.make_deposit_envelope` does.
 
 **You never name a mailbox.** `collect` and `ack` act on the access key your connection authenticated with, so asking for another node's mail is not something the protocol can express.
@@ -245,7 +247,13 @@ The address is deliberately an access key and **not** a public key. A public key
 
 **Limits.** A deposit is refused with `missing_fields` when `target_key` or `payload` is absent, `invalid_payload` when the payload is not a serialized message, `payload_must_be_intercom` for any other type, `invalid_ttl` for a non-integer or non-positive `ttl`, `payload_too_large` above 256 KiB, `mailbox_full` at the per-mailbox cap, and `too_many_mailboxes` at the store cap. Messages expire after seven days.
 
-A node that is not a rendezvous point replies `{"status": "error", "reason": "not_a_rendezvous_node"}`, which is deliberately distinct from a successful collect that returns nothing.
+A refusal has `status` `"error"` and a `reason`. A node that is not a rendezvous point replies:
+
+```json
+{"status": "error", "reason": "not_a_rendezvous_node", "mailbox_node": "<public key of the node>"}
+```
+
+A connection with no authenticated access key gets the reason `no_client_identity`. A successful collect that finds no mail is different: it has `status` `"ok"` and an empty `messages` list.
 
 ---
 

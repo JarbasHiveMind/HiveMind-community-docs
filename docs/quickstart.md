@@ -207,7 +207,9 @@ hivemind-client --app voice-sat set-identity \
   --siteid living-room
 ```
 
-This writes `~/.config/hivemind/voice-sat/_identity.json`. `hivemind-voice-sat` reads that file, so you only do this once. Put `--app voice-sat` before `set-identity`. Without it, the command creates no file on a new device.
+This writes `~/.config/hivemind/voice-sat/_identity.json`. `hivemind-voice-sat` reads that file, so you only do this once. Put `--app voice-sat` before `set-identity`. Without it, the command changes the shared identity file of the device, or stops with an error when there is none.
+
+Two different satellite programs on one device, for example `hivemind-voice-sat` and `hivemind-mic-satellite`, can each have their own identity file. For the second program, repeat Steps 4 and 5 to get another access key, because the server refuses an access key that another identity already used. Then run `set-identity` with that key and the `--app` name of the second program, here `mic-satellite`. Two copies of the same program read the same file. For the names and for the shared file, see [Identity file](concepts/security.md#identity-file).
 
 ---
 

@@ -85,13 +85,13 @@ subscribe to different halves of the list. Here's who does what:
 
 ### Satellite (client protocol)
 
-- **Accepts**: `BUS`, `BINARY`, `PROPAGATE`, `BROADCAST`, `QUERY`, `CASCADE`, `INTERCOM`
+- **Accepts**: `BUS`, `BINARY`, `PROPAGATE`, `BROADCAST`, `QUERY`, `CASCADE`, `INTERCOM`, and the reply to a `RENDEZVOUS`
 - **Emits**: `BUS`, `SHARED_BUS`, `BINARY`, `PROPAGATE`, `ESCALATE`, `QUERY`, `CASCADE`, `INTERCOM`, `RENDEZVOUS`, and `BROADCAST` if it is an admin client
 
 Notice the asymmetry: `ESCALATE` always goes up, from a satellite or from a hivemind-core
 with an upstream. `BROADCAST` always goes down. An admin client with `can_broadcast` may
-send one, and hivemind-core relays it to the other clients. hivemind-core disconnects any
-other client that sends `BROADCAST`, with close code `4003`.
+send one, and hivemind-core relays it to the other clients. hivemind-core disconnects a client
+that sends `BROADCAST` without both rights, with close code `4003`.
 
 ---
 
@@ -145,11 +145,46 @@ plugin built on it inherits the isolation automatically.
 `BUS` is a satellite *asking* hivemind-core to do something. `SHARED_BUS` is the
 opposite posture: a satellite letting hivemind-core *watch* its own local OVOS bus,
 read-only. hivemind-core sees the traffic but never injects it into its own bus — think
-one-way mirror, not a shared room. A client can also bind its local bus to the connection,
-and hivemind-core can then send messages to that bus. The [ovos-hivemind-pipeline-plugin](https://github.com/JarbasHiveMind/ovos-hivemind-pipeline-plugin)
-does both when its `slave_mode` setting is enabled.
+one-way mirror, not a shared room. The [ovos-hivemind-pipeline-plugin](https://github.com/JarbasHiveMind/ovos-hivemind-pipeline-plugin)
+sends this mirror when its `slave_mode` setting is enabled.
 
 ![SHARED_BUS mirrors a satellite's local bus up to hivemind-core](https://raw.githubusercontent.com/JarbasHiveMind/HiveMind-core/dev/resources/shared_bus.gif)
+
+### Messages between the two buses
+
+`SHARED_BUS` only watches. Two bus messages send something across the connection instead.
+
+To send a message from a satellite to hivemind-core, emit `hive.send.upstream` on the local
+bus of the satellite, with `msg_type` and `payload`. The client must have that bus bound to
+the connection, and `slave_mode` does this. hivemind-core can then also put messages on that
+bus.
+
+For the other direction, emit `hive.send.downstream` on the OVOS bus of the server. The
+hivemind-ovos-agent-plugin reads it there. What `peer` does depends on `msg_type`:
+
+- With `bus`, `peer` names the destination satellite, which injects the message into its
+  local bus. Without `peer`, nothing is sent and no error is reported. A `peer` that names
+  no connected satellite produces `hive.client.send.error`.
+- With `propagate` or `broadcast`, `peer` is ignored and the message goes to **every**
+  connected client. The payload is then a nested message, `{"msg_type": "bus", "payload":
+  {...}}`. Put `site_id` next to the outer `msg_type`, not in the nested message. A
+  satellite acts on a nested `bus` message only when `site_id` equals its own site. When
+  this event uses `propagate`, a satellite drops a nested `bus` message by default, so use
+  `broadcast` to reach a site. Keep `binarize` at its default, `false`, on each
+  hivemind-core of the route: a binary frame does not carry `site_id`.
+
+This example makes one satellite speak:
+
+```python
+bus.emit(Message("hive.send.downstream", {
+    "msg_type": "bus",
+    "peer": peer,
+    "payload": {"type": "speak", "data": {"utterance": "hello"}, "context": {}},
+}))
+```
+
+Read `peer` from `context["source"]` of a message that the satellite sent. Do not build it.
+In both directions, `payload` is an object. A serialized string is refused.
 
 ---
 
@@ -165,12 +200,12 @@ The sealing is a **hybrid envelope**: a random AES-256-GCM session key is wrappe
 `INTERCOM` is usually the payload of a transport message (`ESCALATE` or `PROPAGATE`) so it reaches its destination through the mesh. Intermediate nodes forward it without being able to read it. The recipient is not hidden from them. The outer `target_pubkey` field is cleartext, and each node reads it to decide whether to consume the frame or pass it on.
 
 !!! warning "Origin verification is fail-closed"
-    The receiving node verifies the sender's RSA signature (PSS over SHA-256) over the raw ciphertext bytes **before** it delivers the message. hivemind-core verifies first and decrypts second. The Python client decrypts first, then verifies. hivemind-core uses the key of the connection that delivered the frame, pinned from its `HELLO`. An `INTERCOM` for the root that a satellite sends through a child therefore fails, because the root holds the key of the child. A satellite uses its `trusted_keys` and the key of its own hivemind-core. A missing signature, a signature that fails to verify, or no pinned key for the sender each drop the frame. A dropped frame stops there: the node does not relay it to peers and does not escalate it upstream, and the sender receives no error.
+    The receiving node verifies the sender's RSA signature (PSS over SHA-256) over the raw ciphertext bytes **before** it delivers the message. For a frame from a client, hivemind-core verifies first and decrypts second. For a frame from its own upstream, it acts as a Python client. The Python client decrypts first, then verifies. For its clients, hivemind-core uses the key of the connection that delivered the frame, pinned from its `HELLO`. An `INTERCOM` for the root that a satellite sends through a child therefore fails, because the root holds the key of the child. A satellite uses its `trusted_keys` and the key of its own hivemind-core. A missing signature, a signature that fails to verify, or no pinned key for the sender each drop the frame. The sender receives no error. hivemind-core does not relay or escalate a frame that it dropped from a client. A `PROPAGATE` or `BROADCAST` from its upstream is different: hivemind-core relays it to its own clients even when it dropped the `INTERCOM` inside.
 
-    hivemind-core also drops an INTERCOM that carries no signed envelope, and logs
-    `dropping unauthenticated message`. This applies to a frame with no `target_pubkey` or
-    with the node's own key. A frame for another node is relayed without a check, and the
-    target node checks it.
+    When a frame from a client has no `target_pubkey`, or has the key of hivemind-core itself,
+    it must carry a signed envelope. If it does not, hivemind-core drops it and logs
+    `dropping unauthenticated message`. A frame for another node is relayed without a check,
+    and the target node checks it.
 
 See [Bootstrapping satellite-to-satellite trust](security.md#bootstrapping-satellite-to-satellite-trust) for the key-pinning rules.
 
@@ -178,9 +213,9 @@ See [Bootstrapping satellite-to-satellite trust](security.md#bootstrapping-satel
 
 ## Request/response — QUERY
 
-The next three types only matter once your hive is more than one server deep — when a
+`QUERY` and `CASCADE` matter most once your hive is more than one server deep — when a
 question might have to travel past the first hivemind-core to find an answer. `QUERY` is
-the first of them.
+the simpler one.
 
 Picture a guest assistant that can't answer "what's on my shared calendar?" on its own,
 so it passes the question up to the household server. `QUERY` is `ESCALATE` with a promise
@@ -197,7 +232,7 @@ definite answer from *one* node somewhere above you.
 **Response envelope:**
 
 The answer needs to find its way back down to the exact node that asked, so the response
-carries a little bookkeeping. A QUERY response is itself a `HiveMessage(HiveMessageType.QUERY, ...)` with `metadata["is_response"] = True`. The payload wraps an inner `BUS` `HiveMessage`, which in turn carries the OVOS reply `Message`. The `metadata` fields are what the return trip routes on:
+carries a little bookkeeping. A QUERY response is itself a `HiveMessage(HiveMessageType.QUERY, ...)` with `metadata["is_response"] = True`. The payload wraps an inner `BUS` `HiveMessage`, which in turn carries the OVOS reply `Message`. The `metadata` fields match the answer to its request. They do not authorize the delivery:
 
 | Field | Value |
 |---|---|
@@ -206,7 +241,12 @@ carries a little bookkeeping. A QUERY response is itself a `HiveMessage(HiveMess
 | `originator_peer` | Peer that issued the original request |
 | `responder_peer` | Peer that produced the answer |
 
-A node that receives a QUERY response with `is_response = True` does not process it as a new request. It sends the response only to the connection on which it saw the request. It drops a response for which it recorded no request, whatever `originator_peer` says.
+hivemind-core does not process a QUERY response (`is_response = True`) as a new request.
+When a request arrives, it records the connection that the `query_id` came from. It
+delivers a response only to that connection, and only when `originator_peer` or `route`
+also leads there. Those fields cannot send it to another connection. A response whose
+`query_id` matches no recorded request is dropped. A satellite does not make this check. It
+accepts each QUERY response that its own hivemind-core sends.
 
 ---
 
@@ -230,10 +270,11 @@ On the client side, `CascadeAggregator` buffers responses for a configurable `ca
 
 **Trust model:**
 
-Here's the catch worth remembering. A `QUERY` answer comes from a known node up your own
-chain; a `CASCADE` answer can come from *anywhere* in the hive, including nodes you have
-no particular reason to trust. So the select callback isn't just picking the prettiest
-reply — it's your one chance to vet who you're listening to before you act on it.
+Here's the catch worth remembering. A `QUERY` goes only up your own chain, so a node above
+you normally answers it. hivemind-core matches the `query_id` of the answer to the request,
+but it does not check which node sent the answer. A `CASCADE` answer can come from *anywhere*
+in the hive, including nodes you have no particular reason to trust. So the select callback
+isn't just picking the prettiest reply — it's your one chance to vet who you're listening to before you act on it.
 
 ---
 

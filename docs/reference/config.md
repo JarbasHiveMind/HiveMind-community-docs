@@ -111,7 +111,7 @@ The `database` block above is selected automatically on first run: a fresh insta
 
 | Key | Default | Description |
 |---|---|---|
-| `binarize` | `false` | Enables the HiveMind binary framing protocol once it has been negotiated with the client. Defaults to `false` to stay compatible with older `hivemind-bus-client` versions that mishandle binary frames. |
+| `binarize` | `false` | Enables the HiveMind binary framing protocol once it has been negotiated with the client. Defaults to `false` to stay compatible with older `hivemind-bus-client` versions that mishandle binary frames. With `true`, a `BROADCAST` for one site [reaches no satellite](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/380) that uses binary framing. |
 
 ### allowed_encodings / allowed_ciphers
 
