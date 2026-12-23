@@ -73,6 +73,10 @@ services:
         condition: service_started
 ```
 
+This block needs the `hivemind_redis` service from [Redis backend](#redis-backend). If you use SQLite,
+remove `depends_on:` from the block, and remove each `hivemind_redis` service from the file. If such a
+service already runs, `docker compose up -d --remove-orphans` removes its container.
+
 `HIVEMIND_SERVER_CONFIG_FOLDER` is a host directory holding your `server.json`;
 edit that file to set hosts, ports, TLS, the agent protocol, and the database
 backend.
@@ -96,8 +100,8 @@ docker compose logs -f hivemind_core
 ```
 
 > The stack uses `network_mode: host`, so the WebSocket (5678) and HTTP (5679)
-> listeners are reachable directly on the host; published `ports:` are cosmetic
-> under host networking.
+> listeners are reachable directly on the host, and `ports:` has no effect
+> for `hivemind_core`. It does have an effect for Redis, which does not use the host network.
 
 ---
 
@@ -114,13 +118,26 @@ It is **not** selected by an environment variable — set it in the `database` b
     "module": "hivemind-redis-db-plugin",
     "hivemind-redis-db-plugin": {
       "host": "127.0.0.1",
-      "port": 6379
+      "port": 6379,
+      "password": "<redis password>"
     }
   }
 }
 ```
 
-and run a Redis container alongside hivemind-core:
+Redis holds the access key and the password of each client, so it needs a password of its own.
+Use only letters and digits in it. Write the password and the port from `server.json` in the `.env`
+file next to `docker-compose.yml`. Do not commit this file:
+
+```text
+HIVEMIND_REDIS_PORT=6379
+HIVEMIND_REDIS_PASSWORD=<redis password>
+```
+
+Then add this Redis service to the compose file, or replace the one that is there. Compose does not
+start it without the password. The `127.0.0.1` in `ports:` publishes Redis only on this host, so a
+hivemind-core on another machine cannot use it. After a change in `.env`, run `docker compose up -d`,
+because `docker compose restart` does not read the file:
 
 ```yaml
 services:
@@ -128,10 +145,10 @@ services:
     image: redis
     container_name: hivemind_redis
     restart: always
+    command: ["redis-server", "--requirepass", "${HIVEMIND_REDIS_PASSWORD:?}"]
     ports:
-      - "${HIVEMIND_REDIS_PORT}:6379"
+      - "127.0.0.1:${HIVEMIND_REDIS_PORT}:6379"
     volumes:
-      - ${HIVEMIND_SERVER_CONFIG_FOLDER}/redis.conf:/usr/local/etc/redis/redis.conf
       - ${DATA_BASE_DIR}/hivemind/redis:/data
 
   hivemind_core:
@@ -150,6 +167,15 @@ services:
       hivemind_redis:
         condition: service_started
 ```
+
+Start the stack with `docker compose up -d`, then try Redis without the password:
+
+```bash
+docker compose exec hivemind_redis redis-cli ping
+```
+
+The correct answer is `NOAUTH Authentication required.` The answer `PONG` means that
+[Redis is open](#troubleshooting).
 
 The default backend is SQLite (stdlib, transactional); switch to Redis only if you
 need it for a multi-instance / shared-store deployment.
@@ -205,9 +231,21 @@ docker compose exec hivemind_core hivemind-core blacklist-skill "skill-homeassis
 **Satellite cannot reach `hivemind-core`**: with `network_mode: host`, check the host's port
 5678 (and 5679) is reachable from the satellite network and not firewalled.
 
-**Cannot connect to Redis**: verify Redis is running
-(`docker compose exec hivemind_redis redis-cli ping`) and that the `database` block in
-`server.json` points at the right host/port.
+**Cannot connect to Redis**: verify Redis is running (`docker compose ps hivemind_redis`) and that the
+`database` block in `server.json` has the right host, and the port and password from `.env`.
+
+**Redis is open**: `docker compose exec hivemind_redis redis-cli ping` prints `PONG`, so Redis has no
+password. Other machines that could connect to it could read the credentials of your clients and add
+clients of their own. `hivemind-core list-clients` does not always show such a client. Do these steps:
+
+1. Set the password in `.env` and in `server.json`.
+2. Replace the Redis service with the one in [Redis backend](#redis-backend).
+3. Run `docker compose up -d hivemind_redis`. The old Redis stays open until this command succeeds.
+4. Do the check again. Continue only when the answer is `NOAUTH Authentication required.`
+5. If other machines could connect, delete all client records:
+   `docker compose exec hivemind_redis redis-cli -a '<redis password>' flushall`
+6. Run `docker compose restart hivemind_core`, because it reads `server.json` only when it starts.
+7. If you deleted the records, add each client again, with a new access key and password.
 
 **Config changes ignored**: confirm your `server.json` is on the host folder mounted at
 `/home/hivemind/.config/hivemind-core`, and restart the container — the persona file

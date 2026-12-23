@@ -268,13 +268,17 @@ The chain is **fail-closed**: an exception raised inside `review` / `review_bina
 
 When a policy denies a message, the originating client is notified on the bus with a `hive.policy.denied` message carrying the `denied_type`, `code`, `reason`, and `data` from the verdict.
 
-**The chain.** Operators configure the chain as an ordered list under `policy.chain` in `~/.config/hivemind-core/server.json`:
+**The chain.** Operators configure the chain as an ordered list under `policy.chain` in `~/.config/hivemind-core/server.json`.
+
+Your list replaces the default chain. With an OVOS agent, keep `hivemind-ovos-agent-policy` in it. Without this entry, the skill and intent blacklists of your clients have no effect, and no message tells you.
+
+In this example, `my-custom-policy` stands for your own plugin. If a plugin in the list is not installed, the chain does not build, also when the entry has `optional: true`. hivemind-core then denies every message to the agent.
 
 ```json
 {
   "policy": {
     "chain": [
-      {"module": "hivemind-intent-quota-policy", "config": {"limit": 100}},
+      {"module": "hivemind-ovos-agent-policy"},
       {"module": "my-custom-policy", "config": {}, "optional": true}
     ]
   }
