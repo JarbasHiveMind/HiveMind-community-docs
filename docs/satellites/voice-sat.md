@@ -84,9 +84,10 @@ Say your wakeword. The satellite transcribes locally and sends the utterance tex
 !!! tip "Pairing by sound (no `--password`)"
     If you start voice-sat **without** a `--password` (and none is stored in the
     identity file), it waits for the credentials to arrive over sound through
-    [hivemind-ggwave](https://github.com/JarbasHiveMind/hivemind-ggwave). This pairing
-    [fails with the current hivemind-core](https://github.com/JarbasHiveMind/hivemind-ggwave/issues/18),
-    so pass `--password` or write the identity file instead.
+    [hivemind-ggwave](https://github.com/JarbasHiveMind/hivemind-ggwave). hivemind-core does
+    not start the pairing: you run a script on the server, and then grant the message types.
+    See [Audio pairing](../concepts/discovery.md#audio-pairing-ggwave) for the steps and the
+    necessary releases. This feature is a proof-of-concept.
 
 ---
 

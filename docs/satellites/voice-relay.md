@@ -37,11 +37,11 @@ This is the difference from voice-sat: a voice-sat can point at any STT/TTS plug
 ## Install
 
 ```bash
-pip install --pre HiveMind-voice-relay ovos-ww-plugin-precise-onnx
+pip install --pre HiveMind-voice-relay
 ```
 
-The package installs a microphone and a VAD plugin, but no wake word plugin. The second
-package above runs the default `hey_mycroft` wake word.
+The package installs a microphone plugin, a VAD plugin, and the plugin of the default
+`hey_mycroft` wake word. It needs Python 3.11 or later.
 
 ---
 

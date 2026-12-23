@@ -79,8 +79,10 @@ ESP32-C3. Requires **ESP-IDF 5.1+** on the build host.
     The component can ship audio three ways, and the example lets you pick per axis:
 
     - **HiveMind binary** — streams raw PCM as `HM_BIN_STT_HANDLE` (binary type `5`)
-      inside an `HM_MSG_BINARY` frame. TTS comes back as `HM_BIN_TTS_AUDIO`. Only the Voice PE
-      build in VAD-only mode sends `HM_BIN_RAW_AUDIO` (type `1`), as the mic satellite does.
+      inside an `HM_MSG_BINARY` frame. Only the Voice PE build in VAD-only mode sends
+      `HM_BIN_RAW_AUDIO` (type `1`), as the mic satellite does. The device waits for TTS as
+      `HM_BIN_TTS_AUDIO`, but [no speech arrives](https://github.com/JarbasHiveMind/hivemind-esp32-client/issues/23):
+      the server sends that audio only after a `speak:synth` message, which the client never sends.
     - **HiveMind base64** — batches a WAV over the bus via `recognizer_loop:b64_transcribe`,
       with TTS via `speak:b64_audio`.
     - **OVOS HTTP** — POST/GET against a standalone OVOS STT/TTS HTTP server, bypassing
@@ -89,6 +91,13 @@ ESP32-C3. Requires **ESP-IDF 5.1+** on the build host.
     For the two HiveMind modes hivemind-core needs
     [`hivemind-audio-binary-protocol`](../server/audio-binary-protocol.md). The
     session is encrypted with ChaCha20-Poly1305 under keys from the Noise handshake.
+
+!!! warning "The ESP32 client does not get answers from the current hivemind-core"
+    The client writes the type of each bus message as `BUS`, and hivemind-core accepts only
+    `bus`. hivemind-core [drops these messages](https://github.com/JarbasHiveMind/hivemind-esp32-client/issues/18),
+    so text and the base64 mode do not work. A received message of more than 8 KB also
+    [ends the session](https://github.com/JarbasHiveMind/hivemind-esp32-client/issues/21).
+    Binary audio does reach the server.
 
 ### Build and flash
 

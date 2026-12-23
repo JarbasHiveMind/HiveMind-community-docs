@@ -52,7 +52,7 @@
     No hardware? Try the [WebSpeech browser satellite](satellites/webspeech.md).
 
 ??? question "Do I need a dedicated machine for hivemind-core?"
-    No. hivemind-core is a Python program that needs Python 3.10 or later. It can share a machine
+    No. hivemind-core is a Python program that needs Python 3.11 or later. It can share a machine
     with other work, or run in a [Docker container](server/docker.md).
 
 ??? question "Can I run it over the internet?"
@@ -174,8 +174,8 @@
     Most satellites fall back to `default_master` in the stored
     identity file when `--host` is omitted, and error out if that's also unset —
     `hivemind-cli` is the exception. It offers to scan the network with mDNS and UPnP. If you
-    accept, it connects to each node that it finds without another question, and sends your
-    access key to it. See [Auto Discovery](concepts/discovery.md).
+    accept, it tries the nodes that it finds, one after the other, without another question. It
+    stops at the first node that connects. Each node that it tries gets your access key. See [Auto Discovery](concepts/discovery.md).
 
 ??? question "Audio is choppy or delayed"
     Prefer wired Ethernet or 5 GHz Wi-Fi; move wakeword detection onto the satellite

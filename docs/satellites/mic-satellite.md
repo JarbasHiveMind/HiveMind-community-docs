@@ -40,7 +40,7 @@ pip install --pre hivemind-mic-satellite ovos-microphone-plugin-alsa ovos-vad-pl
 The package itself depends on no microphone or VAD plugin. Install the ones that your
 `mycroft.conf` names. The two above match the [example](#configuration).
 
-Requires Python ≥ 3.10.
+Requires Python 3.11 or later.
 
 ---
 
