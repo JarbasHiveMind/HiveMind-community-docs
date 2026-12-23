@@ -38,20 +38,46 @@ A member needs the public keys of the peers it addresses. It also needs those ke
 trust store. INTERCOM verifies the sender's signature before delivery. A message from an
 unknown key is dropped.
 
-In a deployment, hivemind-core learns keys from HELLO and PING and can vouch for the
-roster. The demo provisions the same roster directly with `set_roster`.
+hivemind-core does not distribute a roster. Your application must collect the public key of
+each peer and give the complete set to each member with `ChatNode.set_roster`. That call
+sets the addresses and adds the keys to the trust store. The demo runs all members in one
+process, so it reads the keys directly. In a deployment, exchange the keys through a
+channel that you already trust.
 
 If a member never receives a message, check the trust store first.
 
 ## Demo
 
-The project demo uses three members in English, Spanish, and French. It needs a running
-mesh and an OVOS translate server. The [hivetree](https://github.com/JarbasHiveMind/hivetree)
-test mesh provides the mesh. Start the demo from the project checkout with:
+The project demo uses three members in English, Spanish, and French. It connects to the
+hivetree mesh with the test credentials of that mesh.
+
+1. Start the mesh: see [Testing Mesh](../developers/testing-mesh.md#run-the-mesh). If you
+   used the mesh before, for example for its probes,
+   [reset it](../developers/testing-mesh.md#reset-the-mesh) first. The demo and the probes
+   use the same access keys, and a mesh that has seen one refuses the other. After a reset,
+   also delete the `client-config` directory that an earlier demo run made in
+   `hivemind-chatroom`.
+
+2. Start an [OVOS translate server](https://github.com/OpenVoiceOS/ovos-translate-server),
+   and put its address in `TRANSLATE_URL` below.
+
+3. In a directory outside `hivetree`, install the demo and run it:
 
 ```bash
+git clone https://github.com/JarbasHiveMind/hivemind-chatroom
+cd hivemind-chatroom
+uv venv
+source .venv/bin/activate
+uv pip install --prerelease=allow .
+export XDG_CONFIG_HOME="$PWD/client-config"
 TRANSLATE_URL=http://127.0.0.1:9689 python -m hivemind_chatroom.demo
 ```
+
+`XDG_CONFIG_HOME` keeps the identities of the demo in the `client-config` directory. They
+hold the keys of the mesh servers, so delete that directory each time you reset the mesh.
+
+When the translate server does not answer, the messages still arrive. Each one then shows
+the original text after `[untranslated]`.
 
 The [project tutorial](https://github.com/JarbasHiveMind/hivemind-chatroom/blob/HEAD/docs/tutorial.md)
 shows the group and direct-message exchange.

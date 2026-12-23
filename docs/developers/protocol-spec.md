@@ -73,12 +73,39 @@ encrypted session. Field names below are lifted straight from the reference impl
 
 ### Malformed frames
 
-The decoder distinguishes an unreadable frame from a frame that arrives before the session exists.
+hivemind-core closes the connection for some bad frames and drops others. The result depends on whether the Noise session exists:
 
-- A malformed `HELLO` or `HANDSHAKE` frame closes the connection with code `1008` and reason code `malformed_frame`, whether or not the Noise session exists. Any other unreadable frame before the Noise session exists also closes the connection.
-- After the Noise session exists, any other malformed frame is dropped. The server logs the exception class and peer, not the frame contents, because a frame can contain speech or credentials.
-- A non-Noise payload on a protocol v3 session is rejected with code `1008` and reason code `non_noise_frame`. A Noise frame that fails authentication, including a tampered, replayed or out-of-order frame, is rejected with code `1008` and reason code `invalid_noise_frame`.
-- An authenticated frame whose JSON body is not UTF-8 is dropped. A `None` return from the decoder can also mean that a multi-frame message is still being reassembled. The caller must keep receiving.
+| Phase | Frame | Result | Server-side code |
+|---|---|---|---|
+| Before the session | A frame that cannot be read, or a `HELLO` or `HANDSHAKE` whose `payload` is not an object | Closed | `malformed_frame` |
+| Before the session | A cleartext frame of a type other than `HELLO` and `HANDSHAKE` | Closed | `unencrypted_frame` |
+| In the session | A text frame | Closed | `non_noise_frame` |
+| In the session | A binary frame that is not a valid Noise message, for example a tampered, replayed or out-of-order one | Closed | `invalid_noise_frame` |
+| In the session | A JSON `HELLO` or `HANDSHAKE` with a `payload` that is not an object, or with an unknown field | Closed | `malformed_frame` |
+| In the session | Bad JSON, text that is not UTF-8, or a JSON message of another type whose `payload` is a string | Dropped, the session continues | none |
+| In the session | A JSON `BUS`, `SHARED_BUS`, `BROADCAST`, `PROPAGATE`, `ESCALATE`, `QUERY` or `CASCADE` whose `payload` is a list, a number, or an object without its type field. That field is `type` for the first two and `msg_type` for the others | Refused with a `hive.policy.denied` bus message, code `malformed_payload`. The session continues | none |
+
+"Text frame" and "binary frame" are the WebSocket frame types. After the handshake, each message travels in binary Noise frames. The first decrypted byte is a marker, `0x00` for a JSON message that fits in one frame. The JSON text follows it.
+
+A dropped frame gets no reply. These payloads get no reply either:
+
+- An `INTERCOM` whose `payload` is an object but not a signed envelope.
+- With the compact [binary framing](#binary-framing), a `BUS`, `SHARED_BUS`, `BROADCAST`, `PROPAGATE`, `ESCALATE`, `QUERY` or `CASCADE` whose `payload` is a list, a number, a string, `null` or an empty object.
+
+In the same framing, a `payload` for these types that is a non-empty object without its type field is refused with `malformed_payload`, as in the JSON form. A `HELLO` or `HANDSHAKE` whose `payload` is a list, a number, a string or `null` closes the connection.
+
+Over WebSocket, the client sees code `1008` and the reason `invalid message` for each `Closed` row. The reason does not tell the rows apart. The server-side code goes only into the rejection record of the server, and the client never receives it. For a dropped frame, the server logs the exception class and the peer, but not the frame, because a frame can contain speech or credentials.
+
+A `HANDSHAKE` that can be read, but has a bad `noise` object, is a separate case:
+
+| `HANDSHAKE` content | During the handshake | In the session |
+|---|---|---|
+| No `noise` object | Closed: `1008`, `this node requires the v3 Noise handshake` | Closed with the same code and reason |
+| `noise.msg` absent or not hex | Closed: `1008`, `malformed Noise envelope` | Ignored |
+
+Send `route` as a list. An entry that is not an object with a `source` is ignored.
+
+A large message arrives in several Noise frames. A frame that holds only a part of a message is not an error: continue to receive until the message is complete.
 
 ### Connection setup sequence
 
@@ -263,7 +290,7 @@ The metadata block must always hold a valid JSON object. The encoder writes `{}`
 
 The type field is a 5-bit unsigned integer. Codes `0`-`10` and `12` are assigned. Code `11` was `THIRDPRTY`, a type that has been removed; the code stays reserved and must not be given to another type. Code `11` and codes `13`-`31` are unassigned: a sender must not emit them, and a receiver rejects such a frame as malformed instead of mapping it to a type.
 
-`INTERCOM` has no code of its own, so it cannot be binary-framed. The encoder raises rather than relabelling it. Send `INTERCOM` as a text frame.
+`INTERCOM` has no code of its own, so it cannot be binary-framed. The encoder raises rather than relabelling it. Send an `INTERCOM` that is not inside another message as a JSON message.
 
 ### Binary payload type
 

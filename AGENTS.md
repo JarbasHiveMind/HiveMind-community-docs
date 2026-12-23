@@ -8,7 +8,7 @@ The `docs` agent maintains this repo. In a conflict between this file and the `a
 
 | Branch | Role | Page tree |
 | :--- | :--- | :--- |
-| `dev` | Integration branch and default PR base | Numbered pages, for example `docs/01_quickstart.md` |
+| `dev` | Integration branch and the base to select for a PR | Numbered pages, for example `docs/01_quickstart.md` |
 | `master` | Stable branch, GitHub default branch, and the only branch that may deploy the site | Section folders, for example `docs/concepts/` |
 | `gh-pages` | Generated output of `mkdocs gh-deploy` | Never edit it by hand |
 
@@ -20,8 +20,8 @@ git ls-tree -r --name-only origin/dev
 git ls-tree -r --name-only origin/master
 ```
 
-- Cut the feature branch from `dev` and open the PR against `dev`.
-- Exception: a change to a file that `dev` does not have starts from `master` and goes to `master`. The PR body gives this reason.
+- Cut the feature branch from `dev` and open the PR against `dev`. GitHub preselects `master` as the base, because `master` is the default branch. Select `dev` by hand, or use `gh pr create --base dev`.
+- Exception: a change to a file that only `master` has starts from `master` and goes to `master`. The PR body gives this reason.
 - Never push to `dev`, `master` or `gh-pages`. Never force-push. Never create a `main` branch.
 
 ## Setup
@@ -40,7 +40,18 @@ uv run --no-project mkdocs build --strict   # the same build that CI runs
 uv run --no-project mkdocs serve            # live preview at http://127.0.0.1:8000
 ```
 
-The repo has no unit tests and no linter configuration. On `master`, the `validation` block of `mkdocs.yml` makes a dead link, a dead anchor or a page outside the `nav` fail the strict build.
+The repo has no unit tests and no linter configuration. The strict build finds these faults:
+
+| Fault | `dev` | `master` |
+| :--- | :--- | :--- |
+| Link to a missing page, relative path with `.md` | Fails | Fails |
+| Link to a missing page, absolute path or path without `.md` | Passes, with an `INFO` line | Fails |
+| Link to a missing anchor | Passes, with an `INFO` line | Fails |
+| Page outside the `nav` | Passes, with an `INFO` line | Fails |
+
+The `validation` block of `mkdocs.yml` on `master` causes the difference. On `dev`, read the build output for the `INFO` lines. `TODO.md` is always in the list of pages outside the `nav`.
+
+The build does not check raw HTML links or full URLs on either branch. Do not use `--quiet`: it hides the warnings, and the strict build then passes with a dead link.
 
 ## Layout
 
@@ -52,9 +63,9 @@ The repo has no unit tests and no linter configuration. On `master`, the `valida
 
 ## Publish workflow
 
-`build.yml` calls `mkdocs gh-deploy` itself. It does not use a reusable workflow. A pull request builds the site with `--strict` and stops. Only a run on the `master` ref deploys, so each merge to `master` replaces the live site.
+`build.yml` calls `mkdocs gh-deploy` itself. It does not use a reusable workflow, because `OpenVoiceOS/gh-automations` has none that builds or deploys an MkDocs site. A pull request builds the site with `--strict` and stops. Only a run on the `master` ref deploys, so each merge to `master` replaces the live site.
 
-GitHub runs the workflow file of the pushed commit. Before you push a branch, read its copy of `build.yml`. A copy with an unfiltered `on: push` deploys that branch to the live site.
+On a push, GitHub runs the workflow file of the pushed commit. Before you push a branch, read its copy of `build.yml`. A copy with an unfiltered `on: push` deploys that branch to the live site.
 
 ## Page rules
 
@@ -77,7 +88,7 @@ GitHub runs the workflow file of the pushed commit. Before you push a branch, re
     ```
 
 4. Give the source file and line, or the command output, for each changed claim.
-5. End the body with the merge-gate checklist: issue or card, tests, CI, docs, STE lint, compatibility and expert reviews.
+5. An agent ends the body with the merge-gate checklist: issue or card, tests, CI, docs, STE lint, compatibility and expert reviews. The docs line names the reader personas that tested the change and what they found.
 6. Commit no build output, virtual environment or scratch file.
 7. Put later status changes in the PR body. Never edit the text of another person.
 8. Update this file in the same PR when you change the build commands, the branches, the page rules or the workflow.

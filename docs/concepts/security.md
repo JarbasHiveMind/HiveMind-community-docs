@@ -116,7 +116,7 @@ The check runs in **two places**:
 
 ### RSA identity (asymmetric)
 
-Each node maintains an **RSA 2048-bit** key pair, PEM-encoded and stored at `~/.config/hivemind/HiveMindComs.pem`. Encryption uses PKCS#1 OAEP; signatures use PSS with SHA-256. The public key is exchanged in the encrypted `HELLO` after the handshake. The RSA keys are used for:
+Each node maintains an **RSA 2048-bit** key pair, PEM-encoded and stored as `HiveMindComs.pem` in the directory of its [identity file](#identity-file). Encryption uses PKCS#1 OAEP; signatures use PSS with SHA-256. The public key is exchanged in the encrypted `HELLO` after the handshake. The RSA keys are used for:
 
 - **INTERCOM** — encrypting point-to-point messages so intermediate nodes cannot read them
 - **Node authentication** — verifying sender identity on INTERCOM messages via signature
@@ -130,15 +130,19 @@ Reset the RSA key at any time with `hivemind-client reset-pgp` (the command name
 
 #### Bootstrapping satellite-to-satellite trust
 
-For INTERCOM (and the signed trust checks on PROPAGATE / CASCADE), a node only accepts messages from peers whose public key it holds. There are two ways a key gets there.
+For INTERCOM (and the signed trust checks on PROPAGATE / CASCADE), a node only accepts messages from peers whose public key it holds. There are three ways a key gets there.
 
 **Out of band, on the client.** Each node keeps a `trusted_keys` mapping (alias → public-key string) in its identity file. Add a peer's key with `NodeIdentity.add_trusted_key(alias, pubkey)` (and `trusted_keys` / `remove_trusted_key` to read or revoke). After PING discovery has mapped the network, `HiveMapper.mark_trusted_nodes(trusted_keys)` flips each discovered node's `trusted` flag based on that mapping, so later source-trust checks resolve quickly. Exchange these keys through a channel you already trust.
+
+**From its own server, on the client.** A client also accepts an INTERCOM that its own hivemind-core signed. It takes the key from the `HELLO` that the server sends at connection time. This applies to INTERCOM only, and the key is not added to `trusted_keys`.
 
 **Trust on first use, on the server.** hivemind-core reads the public key a client sends in its `HELLO`. It pins that key against the client's access key, in `trusted_pubkeys` (`hivemind_core/protocol.py`). INTERCOM signature checks use the pin. A later `HELLO` presenting a different key does not move an existing pin, and the server logs the mismatch.
 
 A `HELLO` only asserts a public key. It does not prove the sender holds the matching private key. So the first party to connect with an access credential owns its pin. Treat the credential as the thing that must stay secret, and pin keys out of band when you cannot control who connects first.
 
 **Verification is fail-closed.** The target node checks the origin signature on an INTERCOM before it does anything with the content. It rejects the message when the signature does not verify, when the payload carries no signature, and when no pinned key exists for the originator. It no longer processes an unverifiable INTERCOM for the sake of confidentiality alone. A rejected message stops at the node that rejected it. That node does not fan it out to peers and does not escalate it upstream.
+
+On a client, a valid signature proves that the holder of one trusted key signed the message. It does not prove a sender name in the message text, so one trusted peer can write the name of another. The client puts the key that verified in `context["hivemind_verified_source_peer"]` of the delivered message. Use that value to identify the sender.
 
 **Plaintext INTERCOM is always dropped.** An INTERCOM payload that is not a signed, encrypted envelope carries no origin proof at all. Every session on the node is encrypted, so an unsigned or unencrypted INTERCOM message is unconditionally dropped, not relayed and not escalated. There is no opt-out.
 
@@ -148,7 +152,39 @@ A `HELLO` only asserts a public key. It does not prove the sender holds the matc
 
 A node is one application acting as a peer. Each application keeps its own identity, so two applications run by the same user on the same host are separate nodes. An application that passes `app_name` to `NodeIdentity` stores its identity at `~/.config/hivemind/<app_name>/_identity.json`. Without an application name, the client uses the shared file `~/.config/hivemind/_identity.json`.
 
-If the application file is absent and the shared file exists, the client can read the shared file as a fallback. A write still belongs in the application file. The shared file lets a device reconnect after a reboot. `hivemind-client --shared set-identity` writes it deliberately. An application that keeps its own key uses `hivemind-client --app <name> set-identity`, which writes under `~/.config/hivemind/<name>/`. The `--shared` option requires `hivemind-bus-client` 1.3.0a1 or later. Without `--app` or `--shared`, the CLI reads an existing shared file but refuses to create one.
+A node uses one identity in both directions: to serve its own clients, and to connect to a hivemind-core above it. The access key and the password are not part of that identity. They only say how to reach one server. The library reads them from the file when the application passes none, and it does not write passed credentials back.
+
+hivemind-core uses the application name `hivemind-core`, and it makes its RSA key pair the first time it starts. It writes its keys in the directory of the identity file that it uses: `~/.config/hivemind/hivemind-core/`, or `~/.config/hivemind/` when only the shared file exists. If a key is missing and hivemind-core cannot write it there, hivemind-core starts, but no client can connect.
+
+If an application has no file of its own and the shared file exists, the library uses the shared file for reads **and writes**. A server key that the application pins then goes into the shared file. Two applications in this state present one identity.
+
+To give an application its own file, run `set-identity` with `--app` and all the values:
+
+```bash
+hivemind-client --app voice-sat set-identity \
+  --key <access_key> \
+  --password <password> \
+  --host <server_host> \
+  --port 5678 \
+  --siteid living-room
+```
+
+- Use an access key that no other identity uses: make one with `hivemind-core add-client`, and grant its message types with `hivemind-core allow-msg`. The server pins one identity for each access key and refuses a second one.
+- Give all the values. The application reads only its own file when that file exists, so a value that is absent there is not taken from the shared file.
+- The option goes before `set-identity`. To test this identity, run `hivemind-client --app voice-sat test-identity`.
+
+The application name is fixed in the code of the application:
+
+| Application | `--app` name |
+|---|---|
+| HiveMind-voice-sat | `voice-sat` |
+| HiveMind-voice-relay | `voice-relay` |
+| hivemind-mic-satellite | `mic-satellite` |
+| HiveMind-cli | `hivemind-cli` |
+
+With a wrong name, the command reports success but writes a file that no application reads. The satellite continues with the shared file, or has no identity when there is no shared file.
+
+`hivemind-client --shared set-identity` writes the shared file, and creates it when it is absent. The `--shared` option requires `hivemind-bus-client` 1.3.0a1 or later. Without `--app` or `--shared`, `set-identity` changes the shared file when it exists, and refuses to create it when it does not.
 
 Here's what lives in the identity file:
 
@@ -194,7 +230,7 @@ otherwise.
 
 Routing permissions are separate from `allowed_types`: `can_escalate` gates `QUERY` and `ESCALATE`, and `can_propagate` gates `CASCADE` and `PROPAGATE`. `BROADCAST` requires both `is_admin` and `can_broadcast`. The same client record applies over HTTP and WebSocket, including `can_broadcast`, `intent_blacklist`, and `skill_blacklist`.
 
-For `QUERY` and `CASCADE`, the permission check runs before a frame marked `is_response` is routed. A response is delivered only along the return path recorded for its `query_id`; a client-supplied `originator_peer` does not authorize delivery.
+For `QUERY` and `CASCADE`, the permission check runs before a frame marked `is_response` is routed. A response goes only to the connection that the request with the same `query_id` came from. A client-supplied `originator_peer` does not change that.
 
 ### How the policy chain works
 

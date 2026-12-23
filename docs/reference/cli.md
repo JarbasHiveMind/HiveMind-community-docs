@@ -317,7 +317,9 @@ Options:
   --siteid TEXT    Site identifier for context routing
 ```
 
-Writes `~/.config/hivemind/_identity.json`.
+Writes the file that `--app` or `--shared` selects. Without either option, it changes an
+existing `~/.config/hivemind/_identity.json` and refuses to create one. See
+[Identity file](../concepts/security.md#identity-file).
 
 ### test-identity
 
@@ -328,7 +330,8 @@ Options:
   --timeout FLOAT  Seconds to wait for a connection (default: 30.0)
 ```
 
-Connects using the saved identity file and reports success or failure — the quickest way
+Connects using the saved identity file and reports success or failure. It tests the shared
+file, unless you name an application: `hivemind-client --app voice-sat test-identity`. It is the quickest way
 to confirm credentials still work after a server-side change.
 
 ### forget-server
