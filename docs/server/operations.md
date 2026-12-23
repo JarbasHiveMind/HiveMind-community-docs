@@ -151,8 +151,8 @@ cannot offer it` at `WARNING` and
 The second case occurs one time for each start of the satellite. The next attempts of the same
 process give the signs of the first case. In both cases the satellite logs
 `protocol v3 Noise handshake FAILED (wrong password or tampered negotiation)`, so look in its log
-first. `hivemind-client test-identity` ends with `could not reach HiveMind` for a wrong password
-too.
+first. `hivemind-client test-identity` also reports `could not reach HiveMind` for a wrong
+password. After too many failures it reports `too many failed handshakes`.
 
 `hivemind-core` refuses the next handshake after 5 failures of one access key, or 20 from one IP
 address, in 60 seconds. The

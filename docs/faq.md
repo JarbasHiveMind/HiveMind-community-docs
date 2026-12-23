@@ -110,7 +110,8 @@
     Use a [bridge](integrations/index.md): [Home Assistant](integrations/home-assistant.md),
     [Matrix](integrations/matrix.md), [Twitch](integrations/twitch.md),
     [Mattermost](integrations/mattermost.md), [DeltaChat](integrations/deltachat.md),
-    [HackChat](integrations/hackchat.md). Or write your own with the
+    [HackChat](integrations/hackchat.md), [Telegram](integrations/telegram.md),
+    [SIP phone calls](integrations/sip.md). Or write your own with the
     [Client Library](developers/client-library.md).
 
 ??? question "How do I write a custom satellite?"
@@ -126,6 +127,9 @@
     1. Confirm hivemind-core is running and reachable (`ping <server-ip>`).
     2. From the satellite, test the credentials:
        `hivemind-client --app voice-sat test-identity`. Use the identity name of your satellite.
+       The message `could not reach HiveMind` can also mean a wrong password. If the log shows
+       `wrong password or tampered negotiation`, see
+       [Connection errors](server/operations.md#connection-errors-and-observability).
     3. Check the firewall allows port 5678 (WebSocket), or 5679 if you installed the HTTP
        transport.
     4. If you reinstalled the server, its key changed. Run
@@ -136,6 +140,10 @@
     its messages until you grant them:
     `hivemind-core allow-msg ovos.utterance.handle recognizer_loop:utterance <node_id>`
     (see [Security](concepts/security.md#permissions)).
+
+    A satellite that sends audio needs more grants, and the audio plugin on the server. See the
+    quickstart of the [Voice Relay](satellites/voice-relay.md#quickstart) or the
+    [Mic Satellite](satellites/mic-satellite.md#quickstart).
 
 ??? question "INTERCOM messages stopped arriving after an upgrade"
     A node drops an `INTERCOM` it cannot attribute to a sender. Check three things.

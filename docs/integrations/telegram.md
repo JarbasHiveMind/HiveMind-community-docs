@@ -79,6 +79,9 @@ The bridge has this identity of its own since release 0.1.1a1. The port does not
 identity, so pass `--port` when it is not `5678`. `--site-id` only labels the location of the
 bridge.
 
+For a server with a self-signed certificate, add `--self-signed`. `--lang` sets the language of
+the messages (default: `en-us`).
+
 By default the bridge answers in any chat it's part of. Restrict it to specific chats
 with repeated `--allowed-chat <chat_id>` flags.
 

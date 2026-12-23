@@ -186,10 +186,10 @@ voice satellite:
 # Debian/Ubuntu: the ALSA microphone plugin compiles against these
 sudo apt-get install -y build-essential python3-dev libasound2-dev
 
-uv pip install --prerelease=allow "HiveMind-voice-sat[linux]"
+uv pip install --prerelease=allow "HiveMind-voice-sat[linux]" ovos-ww-plugin-precise-onnx
 ```
 
-The `linux` extra installs the ALSA microphone plugin. On macOS, use
+The second package runs the `hey mycroft` wake word. The `linux` extra installs the ALSA microphone plugin. On macOS, use
 `"HiveMind-voice-sat[mac]"` and skip the `apt-get` line. The package without an extra has no
 microphone plugin.
 

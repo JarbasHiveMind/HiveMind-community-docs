@@ -43,14 +43,17 @@ mini PC).
 ## Install
 
 ```bash
-pip install --pre HiveMind-voice-sat
+pip install --pre HiveMind-voice-sat ovos-ww-plugin-precise-onnx
 
 # Linux (with the ALSA microphone plugin)
-pip install --pre "HiveMind-voice-sat[linux]>=2.1.0a1"
+pip install --pre "HiveMind-voice-sat[linux]>=2.1.0a1" ovos-ww-plugin-precise-onnx
 
 # macOS (with the SoundDevice microphone plugin)
-pip install --pre "HiveMind-voice-sat[mac]>=2.1.0a1"
+pip install --pre "HiveMind-voice-sat[mac]>=2.1.0a1" ovos-ww-plugin-precise-onnx
 ```
+
+The second package runs the default `hey_mycroft` wake word. The satellite package does not
+install it. Without it, the satellite uses a fallback whose model does not know the word `mycroft`.
 
 ---
 
@@ -129,7 +132,7 @@ Example:
   },
   "hotwords": {
     "hey_mycroft": {
-      "module": "ovos-ww-plugin-vosk"
+      "module": "ovos-ww-plugin-precise-onnx"
     }
   },
   "stt": {

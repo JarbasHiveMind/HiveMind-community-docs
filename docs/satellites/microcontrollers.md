@@ -4,7 +4,8 @@
     Both clients on this page were written without a device in the loop and have not
     run on physical hardware yet. Treat them as a starting point, not a finished
     product. Test on your own hardware before relying on either, and report what
-    breaks.
+    breaks. The ESP32 client [does not get answers](#esp32-c-esp-idf) from the current
+    hivemind-core.
 
 A chip the size of a postage stamp, costing a few dollars, with kilobytes of memory —
 and yet it can be a full front-end to your assistant. That's the trick these clients
@@ -47,6 +48,10 @@ on-device — you **pre-compute** it on hivemind-core and flash the result:
 ```bash
 hivemind-core derive-psk --password "your-password" --node-id "<hivemind-core-node-id>"
 ```
+
+The node ID here is the public key of the server, not the client number that `add-client` prints.
+It is the full PEM string in `public_key` of `~/.config/hivemind/hivemind-core/_identity.json` on
+the server.
 
 The printed hex string is the same PSK a full peer would derive, so the device
 interoperates with no server-side distinction — and the device never stores the

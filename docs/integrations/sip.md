@@ -38,8 +38,13 @@ You need something that can route a call to baresip:
 ## Install
 
 ```bash
-pip install --pre HiveMind-baresip-bridge
+pip install --pre HiveMind-baresip-bridge ovos-vad-plugin-silero ovos-stt-plugin-server
 ```
+
+The bridge finds the end of each sentence and makes the text itself, so it needs a VAD and an STT
+plugin. It does not install them, and the first call fails without them. The two above match the
+default OVOS configuration. `ovos-stt-plugin-server` sends the voice of the caller to a public
+server. For a different plugin, set `stt.module` in `~/.config/mycroft/mycroft.conf`.
 
 A working `baresip` binary must be on `PATH` (`apt install baresip` on
 Debian/Ubuntu), or build the Dockerfile in the
