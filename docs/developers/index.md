@@ -22,6 +22,7 @@ running it.
 | [Protocol Specification](protocol-spec.md) | Implement HiveMind in another language, or understand the exact wire format byte-for-byte. |
 | [Writing Plugins](writing-plugins.md) | Add a new transport, agent backend, database, or permission policy. |
 | [Testing](testing.md) | Write end-to-end tests for satellites, hivemind-core, or whole mesh topologies. |
+| [Testing Mesh](testing-mesh.md) | Run a three-tier mesh and probe routing, delivery, and relay loss. |
 
 ---
 

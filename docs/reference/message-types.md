@@ -136,7 +136,7 @@ A routed request that expects exactly one response, correlated by a `query_id`. 
 - **Payload**: a nested `HiveMessage` (typically wrapping a `BUS` message)
 - **Permission**: the sending client must have `can_escalate = True`
 - **hivemind-core behaviour (request)**: hivemind-core attempts to answer from its local agent (within a timeout). If the local agent answers, a QUERY response is sent back immediately. If not, the request is forwarded upstream via `query_to_master`. At the top-level master with no upstream, a `hive.query.timeout` error response is returned.
-- **hivemind-core behaviour (response)**: messages with `metadata["is_response"] = True` are routed downstream toward the originator identified by `metadata["originator_peer"]`.
+- **hivemind-core behaviour (response)**: messages with `metadata["is_response"] = True` go only to the connection that the request with the same `query_id` came from, and only when `originator_peer` or `route` also leads there. Those fields cannot send a response to another connection. A response whose `query_id` matches no recorded request is dropped.
 - **Response metadata fields**:
 
 | Field | Description |
@@ -157,7 +157,7 @@ A scatter/gather request: like `PROPAGATE`, but every reachable node may answer.
 - **Payload**: a nested `HiveMessage` (wrapping a `BUS` message)
 - **Permission**: the sending client must have `can_propagate = True`
 - **hivemind-core behaviour (request)**: hivemind-core tries its local agent, then forwards the CASCADE to all other connected peers and upstream. Every node that can answer sends a response.
-- **hivemind-core behaviour (response)**: response messages (`is_response = True`) are routed back toward the originator. At the originator's hivemind-core, a `cascade_select_callback` (if configured) collects all responses and picks a winner. Without a select callback, each response is forwarded individually.
+- **hivemind-core behaviour (response)**: response messages (`is_response = True`) go only to the connection that the request came from, as for QUERY. At the originator's hivemind-core, a `cascade_select_callback` (if configured) collects all responses and picks a winner. Without a select callback, each response is forwarded individually.
 - **Client behaviour**: `CascadeAggregator` on the client side buffers responses for a `cascade_timeout` window (default 5 s). Once the timer expires — or the expected number of responses has arrived — the `cascade_select_callback` picks the best response and delivers it.
 - **Trust**: unlike QUERY responses (which come from a known upstream node), CASCADE responses can originate from any node in the hive. The select callback is responsible for choosing among potentially untrusted responses.
 - **Response metadata fields**: same as QUERY (`query_id`, `originator_peer`, `responder_peer`, `is_response`).
@@ -176,7 +176,7 @@ End-to-end encrypted point-to-point message.
 - **Origin check**: the target verifies the signature against the sender's pinned public key. A bad signature, a missing signature, or an unknown originator means the message is dropped
 - **A dropped message is not relayed**: it goes no further to peers and is not escalated upstream
 - **Plaintext payloads**: every session is encrypted, so a node always drops an `INTERCOM` that is not a signed envelope, with no opt-out
-- **Binary framing**: `INTERCOM` has no 5-bit type code, so it cannot be binary-framed at all. Send it as a text frame.
+- **Binary framing**: `INTERCOM` has no 5-bit type code, so it cannot be binary-framed. Send an `INTERCOM` that is not inside another message as a JSON message.
 
 ---
 
@@ -233,6 +233,8 @@ Three commands, carried in the payload as `cmd`:
 | `collect` | none | `messages`: a list of `{deposit_id, payload}` |
 | `ack` | `deposit_ids` | `removed` |
 
+Every RENDEZVOUS reply from hivemind-core carries `status` (`"ok"` or `"error"`) and `mailbox_node`, refusals included. `mailbox_node` is the public key of the node that answered, or `null` when that node has no identity yet. Mail is held per node. A depositor and a collector can compare this field to see whether they reached the same node. Two `null` values must not compare equal, because they can come from two different nodes. An empty `messages` list alone does not show that the nodes differ.
+
 Only `INTERCOM` may be deposited: it is the one type the relay has no reason to look inside. That is a routing rule, not a confidentiality guarantee — nothing about the message *type* makes a payload encrypted, and the relay does not inspect one to check. Encrypt to the recipient's public key before depositing, which is what `hivemind_rendezvous.client.make_deposit_envelope` does.
 
 **You never name a mailbox.** `collect` and `ack` act on the access key your connection authenticated with, so asking for another node's mail is not something the protocol can express.
@@ -243,7 +245,13 @@ The address is deliberately an access key and **not** a public key. A public key
 
 **Limits.** A deposit is refused with `invalid_ttl` for a non-integer or non-positive `ttl`, `payload_too_large` above 256 KiB, `mailbox_full` at the per-mailbox cap, and `too_many_mailboxes` at the store cap. Messages expire after seven days.
 
-A node that is not a rendezvous point replies `{"status": "error", "reason": "not_a_rendezvous_node"}`, which is deliberately distinct from a successful collect that returns nothing.
+A refusal has `status` `"error"` and a `reason`. A node that is not a rendezvous point replies:
+
+```json
+{"status": "error", "reason": "not_a_rendezvous_node", "mailbox_node": "<public key of the node>"}
+```
+
+A connection with no authenticated access key gets the reason `no_client_identity`. A successful collect that finds no mail is different: it has `status` `"ok"` and an empty `messages` list.
 
 ---
 

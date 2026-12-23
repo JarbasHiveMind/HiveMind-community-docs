@@ -58,6 +58,10 @@ back in the response.
 The HTTP plugin defaults to port `5679` on its own, distinct from the WebSocket
 listener's `5678` default. Enabling both with no `port` set works out of the box.
 
+Every HTTP request, including session open, carries the credential in a URL query parameter named `authorization`. Its value is `base64(useragent + ":" + access_key)`, the same value the WebSocket transport carries. No header or body field carries it.
+
+The access key is an identifier, not a secret by itself. A query parameter can appear in proxy logs or browser history. The WebSocket transport uses the same query parameter, so changing transport does not remove that exposure. Use TLS (`https://` or `wss://`) or a trusted overlay network.
+
 ---
 
 ## MQTT (alpha)

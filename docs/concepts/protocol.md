@@ -78,16 +78,16 @@ subscribe to different halves of the list. Here's who does what:
 
 ### hivemind-core (server side)
 
-- **Accepts**: `BUS`, `SHARED_BUS`, `PROPAGATE`, `ESCALATE`, `QUERY`, `CASCADE`, `INTERCOM`
-- **Emits**: `BUS`, `PROPAGATE`, `BROADCAST`, `QUERY`, `CASCADE`, `INTERCOM`
+- **Accepts**: `BUS`, `SHARED_BUS`, `PROPAGATE`, `ESCALATE`, `QUERY`, `CASCADE`, `INTERCOM`, `RENDEZVOUS`, and `BROADCAST` from an admin client
+- **Emits**: `BUS`, `PROPAGATE`, `BROADCAST`, `QUERY`, `CASCADE`, `INTERCOM`, `RENDEZVOUS`
 
 ### Satellite (client protocol)
 
-- **Accepts**: `BUS`, `PROPAGATE`, `BROADCAST`, `QUERY`, `CASCADE`, `INTERCOM`
-- **Emits**: `BUS`, `SHARED_BUS`, `PROPAGATE`, `ESCALATE`, `QUERY`, `CASCADE`, `INTERCOM`
+- **Accepts**: `BUS`, `PROPAGATE`, `BROADCAST`, `QUERY`, `CASCADE`, `INTERCOM`, `RENDEZVOUS`
+- **Emits**: `BUS`, `SHARED_BUS`, `PROPAGATE`, `ESCALATE`, `QUERY`, `CASCADE`, `INTERCOM`, `RENDEZVOUS`, and `BROADCAST` when it is an admin client
 
 Notice the asymmetry: only a satellite emits `ESCALATE` (it asks upward) and `SHARED_BUS`
-(it mirrors its own bus), and only hivemind-core emits `BROADCAST` (it commands
+(it mirrors its own bus), and `BROADCAST` comes from hivemind-core or an admin client (it commands
 downward). The verb you're allowed to send depends on which end of the connection you
 are.
 
@@ -145,6 +145,36 @@ opposite posture: a satellite letting hivemind-core *watch* its own local OVOS b
 read-only. hivemind-core sees the traffic but never injects it into its own bus — think
 one-way mirror, not a shared room. The [ovos-hivemind-pipeline-plugin](https://github.com/JarbasHiveMind/ovos-hivemind-pipeline-plugin),
 run with its `slave_mode` setting enabled, is the usual reason you'd reach for it.
+With `slave_mode` on, the plugin shares the satellite's local OVOS bus with the
+HiveMind client. The satellite emits `hive.send.upstream` with `msg_type` and `payload`
+to send a local bus message to hivemind-core.
+
+For the other direction, emit `hive.send.downstream` on the OVOS bus of the server. The
+hivemind-ovos-agent-plugin reads it there. What `peer` does depends on `msg_type`:
+
+- With `bus`, `peer` names the destination satellite, which injects the message into its
+  local bus. Without `peer`, nothing is sent and no error is reported. A `peer` that names
+  no connected satellite produces `hive.client.send.error`.
+- With `propagate` or `broadcast`, `peer` is ignored and the message goes to **every**
+  connected client. The payload is then a nested message, `{"msg_type": "bus", "payload":
+  {...}}`. Put `site_id` next to the outer `msg_type`, not in the nested message. A
+  satellite acts on a nested `bus` message only when `site_id` equals its own site. When
+  this event uses `propagate`, a satellite drops a nested `bus` message by default, so use
+  `broadcast` to reach a site. Keep `binarize` at its default, `false`, on the server: a
+  binary frame does not carry `site_id`.
+
+This example makes one satellite speak:
+
+```python
+bus.emit(Message("hive.send.downstream", {
+    "msg_type": "bus",
+    "peer": peer,
+    "payload": {"type": "speak", "data": {"utterance": "hello"}, "context": {}},
+}))
+```
+
+Read `peer` from `context["source"]` of a message that the satellite sent. Do not build it.
+In both directions, `payload` is an object. A serialized string is refused.
 
 ![SHARED_BUS mirrors a satellite's local bus up to hivemind-core](https://raw.githubusercontent.com/JarbasHiveMind/HiveMind-core/dev/resources/shared_bus.gif)
 
@@ -194,7 +224,7 @@ definite answer from *one* node somewhere above you.
 **Response envelope:**
 
 The answer needs to find its way back down to the exact node that asked, so the response
-carries a little bookkeeping. A QUERY response is itself a `HiveMessage(HiveMessageType.QUERY, ...)` with `metadata["is_response"] = True`. The payload wraps an inner `BUS` `HiveMessage`, which in turn carries the OVOS reply `Message`. The `metadata` fields are what the return trip routes on:
+carries a little bookkeeping. A QUERY response is itself a `HiveMessage(HiveMessageType.QUERY, ...)` with `metadata["is_response"] = True`. The payload wraps an inner `BUS` `HiveMessage`, which in turn carries the OVOS reply `Message`. The `metadata` fields match the answer to its request. They do not authorize the delivery:
 
 | Field | Value |
 |---|---|
@@ -203,7 +233,12 @@ carries a little bookkeeping. A QUERY response is itself a `HiveMessage(HiveMess
 | `originator_peer` | Peer that issued the original request |
 | `responder_peer` | Peer that produced the answer |
 
-A node that receives a QUERY response with `is_response = True` routes it toward `originator_peer` without re-processing it as a new request.
+hivemind-core does not process a QUERY response (`is_response = True`) as a new request.
+When a request arrives, it records the connection that the `query_id` came from. It
+delivers a response only to that connection, and only when `originator_peer` or `route`
+also leads there. Those fields cannot send it to another connection. A response whose `query_id` matches no recorded request is dropped. A
+satellite does not make this check. It accepts each QUERY response that its own
+hivemind-core sends.
 
 ---
 
