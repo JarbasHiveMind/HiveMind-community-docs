@@ -7,7 +7,7 @@ out, plus the satellite identity file and the ports everything listens on.
 
 !!! abstract "In a nutshell"
     - `hivemind-core` reads `~/.config/hivemind-core/server.json` at startup; `hivemind-core listen` takes no flags. A few settings can also come from [environment variables](#environment-variables).
-    - Configurable blocks: `binarize`, `allowed_encodings`/`allowed_ciphers`, the password-strength keys, `agent_protocol`, `binary_protocol`, `presence`, `network_protocol`, `policy.chain`, `last_seen_update_interval`, `database`, `rendezvous`, `upstream`, `utterance_transformers`, `metadata_transformers`, `dialog_transformers`, `ping_flood_interval`, and the `handshake_failure*` limits.
+    - Configurable blocks: `binarize`, `allowed_encodings`/`allowed_ciphers`, the password-strength keys, `agent_protocol`, `binary_protocol`, `presence`, `network_protocol`, `policy.chain`, `last_seen_update_interval`, `database`, `rendezvous`, `upstream`, `utterance_transformers`, `metadata_transformers`, `dialog_transformers`, `ping_flood_interval`, `max_flood_hops`, and the `handshake_failure*` limits.
     - The database backend is selected on first run. With `ssl` on, a self-signed certificate is generated when `cert_dir` has none.
     - Satellites store credentials in `~/.config/hivemind/<app>/_identity.json`, written by `hivemind-client --app <app> set-identity`.
 
@@ -99,6 +99,7 @@ here:
   "metadata_transformers": {},
   "dialog_transformers": {},
   "ping_flood_interval": 30,
+  "max_flood_hops": 0,
   "handshake_failures_per_key": 5,
   "handshake_failures_per_ip": 20,
   "handshake_failure_window": 60
@@ -111,7 +112,7 @@ The `database` block above is selected automatically on first run: a fresh insta
 
 | Key | Default | Description |
 |---|---|---|
-| `binarize` | `false` | Enables the HiveMind binary framing protocol once it has been negotiated with the client. Defaults to `false` to stay compatible with older `hivemind-bus-client` versions that mishandle binary frames. With `true`, a `BROADCAST` for one site [reaches no satellite](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/380) that uses binary framing. |
+| `binarize` | `false` | Enables the HiveMind binary framing protocol once it has been negotiated with the client. Defaults to `false` to stay compatible with older `hivemind-bus-client` versions that mishandle binary frames. With `true`, a `BROADCAST` for one site [reaches no satellite](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/380) that uses binary framing. The answer to a `QUERY` also [closes the connection](https://github.com/JarbasHiveMind/HiveMind-core/issues/463) with code `1011`. |
 
 ### allowed_encodings / allowed_ciphers
 
@@ -276,6 +277,12 @@ Per-plugin settings are nested under the plugin name key. See [Database Backends
 |---|---|---|
 | `ping_flood_interval` | `30` | Minimum seconds between two mesh-wide `PING` answers from this node. Inside that time the node answers only the peer that asked. |
 
+### max_flood_hops
+
+| Key | Default | Description |
+|---|---|---|
+| `max_flood_hops` | `0` | The server stops the forwarding of a `PROPAGATE` or `CASCADE` whose `route` has more hops than this number. It still handles the message locally. `0` sets no limit, which is correct for one server and its satellites. Set a limit on a large mesh or on a mesh with many cross-connections. |
+
 ### handshake_failures_per_key / handshake_failures_per_ip / handshake_failure_window
 
 | Key | Default | Description |
@@ -315,7 +322,7 @@ With `--shared` in place of `--app <app>`, the file is `~/.config/hivemind/_iden
 | `public_key` | RSA public key string |
 | `secret_key` | Path to the RSA private key (PEM) file |
 | `noise_key` | Path to the protocol v3 Noise handshake's X25519 static private key, generated on first use |
-| `pinned_noise_keys` | TOFU-pinned Noise static keys for known servers, keyed by `host:port`. The async and HTTP clients key them by the server's `node_id` |
+| `pinned_noise_keys` | TOFU-pinned Noise static keys for known servers, keyed by `host:port`. Only the HTTP client keys them by the server's `node_id` |
 | `trusted_keys` | Alias → public-key mapping for INTERCOM origin verification |
 
 ---

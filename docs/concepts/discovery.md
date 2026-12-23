@@ -12,7 +12,7 @@ fine with an address typed in by hand — but when you want it, it's here.
 !!! abstract "In a nutshell"
     - Discovery is optional and provided by the separate [HiveMind-presence](https://github.com/JarbasHiveMind/HiveMind-presence) package; `hivemind-core` runs fine with a manually configured host.
     - mDNS/Zeroconf is the default network transport; UPnP/SSDP is supported but off by default.
-    - GGWave audio pairing, which exchanges credentials through sound, is experimental and [does not complete with the current hivemind-core](#audio-pairing-ggwave).
+    - GGWave audio pairing, which exchanges credentials through sound, is experimental. hivemind-core [does not start it](#audio-pairing-ggwave): you run a short script on the server.
 
 > **Auto-discovery is optional.** `hivemind-core` works fine with a manually configured `--host` (or a `default_master` in the identity file) — satellites connect straight to a known address with no discovery layer. Install [HiveMind-presence](https://github.com/JarbasHiveMind/HiveMind-presence) only if you want satellites to find hivemind-core automatically.
 
@@ -118,25 +118,51 @@ Options:
 
 ## Audio pairing (GGWave)
 
-> **Note**: This feature is a proof-of-concept. Pairing [fails with the current hivemind-core](https://github.com/JarbasHiveMind/hivemind-ggwave/issues/18): the server cannot add the client, so the satellite gets no identity. Use `hivemind-core add-client` and `hivemind-client --app NAME set-identity` instead, as in the [Quick Start](../quickstart.md).
+> **Note**: This feature is a proof-of-concept. It needs `hivemind-ggwave` 0.0.5a1 or later on the server and on the satellite: earlier releases cannot add the client. For a dependable setup, use `hivemind-core add-client` and `hivemind-client --app NAME set-identity`, as in the [Quick Start](../quickstart.md).
 
 GGWave encodes data as audio tones. The design lets hivemind-core and a satellite exchange pairing credentials when they are in audible range of each other.
 
 **Prerequisites:**
 - hivemind-core device with microphone and speaker
 - Satellite device with microphone and speaker
-- The native `ggwave-rx` binary on each device that listens
-- A GGWave transmitter to start the exchange — the [browser GGWave tool](https://jarbashivemind.github.io/hivemind-ggwave/) **or** the native `ggwave-cli` binary
+- The native `ggwave-rx` and `ggwave-cli` programs of [GGWave](https://github.com/ggerganov/ggwave) on the `PATH` of each device. Without one of them, pairing does not start
+- Optional: the [browser GGWave tool](https://jarbashivemind.github.io/hivemind-ggwave/), which plays the password in place of the server
 - All devices within audible range of each other
 
-**Intended workflow:** The exchange uses three opcodes — `HMPSWD` (password), `HMKEY` (access key), and `HMHOST` (host address):
+**Workflow:** The exchange uses three opcodes — `HMPSWD` (password), `HMKEY` (access key), and `HMHOST` (host address):
 
 1. A password is broadcast as audio (`HMPSWD`), e.g. via the [browser GGWave tool](https://jarbashivemind.github.io/hivemind-ggwave/)
 2. The satellite decodes the password, generates an access key, and sends it back as audio (`HMKEY`)
 3. hivemind-core receives the key, adds the client, and sends an acknowledgement containing the host address as audio (`HMHOST`)
 4. The satellite decodes the acknowledgement and stores the credentials in its identity file
 
-The exchange stops at step 3, where hivemind-core fails to add the client.
+**Start the pairing on the server.** hivemind-core does not start it. Install the package in the Python environment of hivemind-core:
+
+```bash
+pip install --pre "hivemind-ggwave>=0.0.5a1"
+```
+
+Save this script as `pair.py`. Run it as the user that runs hivemind-core, so that both use the same client database:
+
+```python
+from ovos_utils import wait_for_exit_signal
+from hivemind_ggwave import GGWaveMaster
+
+master = GGWaveMaster()  # plays the password again and again
+master.start()
+wait_for_exit_signal()
+master.stop()
+```
+
+With `GGWaveMaster(silent_mode=True)`, the server plays no password. It logs a code that starts with `HMPSWD:`, and you play that code with the browser tool.
+
+**Grant access after the pairing.** The new client can send no message until you grant message types. The script logs the command with the id of the client:
+
+```bash
+hivemind-core allow-msg ovos.utterance.handle recognizer_loop:utterance <id>
+```
+
+Pairing sends no port. When the server does not use port 5678, give the port to the satellite, for example `hivemind-voice-sat --port <port>`.
 
 ---
 

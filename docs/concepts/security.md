@@ -112,7 +112,7 @@ The check runs in **two places**:
 
 ### RSA identity (asymmetric)
 
-Each node maintains an **RSA 2048-bit** key pair, PEM-encoded and stored as `HiveMindComs.pem` in the directory of its [identity file](#identity-file), for example `~/.config/hivemind/voice-sat/HiveMindComs.pem`. Encryption uses PKCS#1 OAEP; signatures use PSS with SHA-256. The public key is exchanged in the encrypted `HELLO` after the handshake. The RSA keys are used for:
+Each node maintains an **RSA 2048-bit** key pair, PEM-encoded and stored as `HiveMindComs.pem` in the directory of its [identity file](#identity-file), for example `~/.config/hivemind/voice-sat/HiveMindComs.pem`. Encryption uses PKCS#1 OAEP; signatures use PSS with SHA-256. The server sends its public key in its first `HELLO`, which is cleartext. The client sends its public key in the encrypted `HELLO` after the handshake. The RSA keys are used for:
 
 - **INTERCOM** — encrypting point-to-point messages so intermediate nodes cannot read them
 - **Node authentication** — verifying sender identity on INTERCOM messages via signature
@@ -138,7 +138,7 @@ A `HELLO` only asserts a public key. It does not prove the sender holds the matc
 
 On a client, a valid signature proves that the holder of one trusted key signed the message. It does not prove a sender name in the message text, so one trusted peer can write the name of another. The client puts the key that verified in `context["hivemind_verified_source_peer"]` of the delivered message. Use that value to identify the sender.
 
-**The target always drops a plaintext INTERCOM.** An INTERCOM payload that is not a signed, encrypted envelope carries no origin proof at all, so the target node drops it. There is no opt-out. hivemind-core also drops such a frame from a client when it has no `target_pubkey`. A node that is not the target relays the frame without a check, because only the target verifies it.
+**The target always drops a plaintext INTERCOM.** An INTERCOM payload that is not a signed, encrypted envelope carries no origin proof at all, so the target node drops it. There is no opt-out. hivemind-core also drops such a frame from a client when it has no `target_pubkey`. A node that is not the target relays the frame without a check, because only the target verifies it. This applies to an INTERCOM inside an `ESCALATE` or a `PROPAGATE`. hivemind-core does not relay a bare INTERCOM for another node.
 
 ---
 
@@ -171,7 +171,7 @@ hivemind-client --app voice-sat set-identity \
 - Give all the values. The application reads only its own file when that file exists, so a value that is absent there is not taken from the shared file.
 - The option goes before `set-identity`. To test this identity, run `hivemind-client --app voice-sat test-identity`.
 
-The application name is fixed in the code of the application:
+The application name is fixed in the code of the application. These are examples:
 
 | Application | `--app` name |
 |---|---|
@@ -179,6 +179,10 @@ The application name is fixed in the code of the application:
 | HiveMind-voice-relay | `voice-relay` |
 | hivemind-mic-satellite | `mic-satellite` |
 | HiveMind-cli | `hivemind-cli` |
+| HiveMind-matrix-bridge | `matrix-bridge` |
+| hivemind-telegram-bridge | `telegram-bridge` |
+
+The page of each satellite and integration gives its name.
 
 With a wrong name, the command reports success but writes a file that no application reads. The satellite continues with the shared file, or has no identity when there is no shared file.
 

@@ -41,9 +41,8 @@ The second package adds the HTTP transport. `hivemind-core` itself depends only 
 All server configuration lives at `~/.config/hivemind-core/server.json`. `hivemind-core listen` takes no command-line flags — edit the file to change any setting. Run `hivemind-core print-config` to dump the effective configuration.
 
 Don't be daunted by the block below — for a standard OVOS server you barely touch it. It
-shows the keys relevant to a standard setup (`hivemind-core print-config` shows the rest —
-protocol-version floor, password policy, presence, rendezvous, upstream, transformers,
-timing — all at their own defaults). The one line that matters for this setup is the
+shows the keys relevant to a standard setup. `hivemind-core print-config` shows the rest at
+their own defaults: password policy, presence, rendezvous, upstream, transformers and timing. The one line that matters for this setup is the
 `agent_protocol` block pointing at your OVOS messagebus. Everything else already does the
 right thing:
 

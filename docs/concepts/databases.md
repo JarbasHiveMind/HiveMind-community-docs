@@ -61,7 +61,7 @@ The command does not change `server.json`. After the migration, set `database.mo
 
 `migrate-db` ignores the `database` block, so it uses no custom host, port, password or encryption key. Redis works as a source or target only at `127.0.0.1:6379` without a password.
 
-A migration to the JSON backend stores nothing. The command stops with an error if `clients.json` does not exist, and otherwise it reports success. See [HiveMind-core issue 427](https://github.com/JarbasHiveMind/HiveMind-core/issues/427).
+When the target already holds a different client with the same id, the command copies nothing and names the ids. To replace those clients, repeat the command with `--replace`.
 
 ---
 

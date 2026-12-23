@@ -145,8 +145,10 @@ plugin built on it inherits the isolation automatically.
 `BUS` is a satellite *asking* hivemind-core to do something. `SHARED_BUS` is the
 opposite posture: a satellite letting hivemind-core *watch* its own local OVOS bus,
 read-only. hivemind-core sees the traffic but never injects it into its own bus — think
-one-way mirror, not a shared room. The [ovos-hivemind-pipeline-plugin](https://github.com/JarbasHiveMind/ovos-hivemind-pipeline-plugin)
-sends this mirror when its `slave_mode` setting is enabled.
+one-way mirror, not a shared room. The `slave_mode` setting of the
+[ovos-hivemind-pipeline-plugin](https://github.com/JarbasHiveMind/ovos-hivemind-pipeline-plugin)
+is made to send this mirror. It sends nothing, because the client library
+[loses the setting](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/368).
 
 ![SHARED_BUS mirrors a satellite's local bus up to hivemind-core](https://raw.githubusercontent.com/JarbasHiveMind/HiveMind-core/dev/resources/shared_bus.gif)
 
@@ -203,9 +205,14 @@ The sealing is a **hybrid envelope**: a random AES-256-GCM session key is wrappe
     The receiving node verifies the sender's RSA signature (PSS over SHA-256) over the raw ciphertext bytes **before** it delivers the message. For a frame from a client, hivemind-core verifies first and decrypts second. For a frame from its own upstream, it acts as a Python client. The Python client decrypts first, then verifies. For its clients, hivemind-core uses the key of the connection that delivered the frame, pinned from its `HELLO`. An `INTERCOM` for the root that a satellite sends through a child therefore fails, because the root holds the key of the child. A satellite uses its `trusted_keys` and the key of its own hivemind-core. A missing signature, a signature that fails to verify, or no pinned key for the sender each drop the frame. The sender receives no error. hivemind-core does not relay or escalate a frame that it dropped from a client. A `PROPAGATE` or `BROADCAST` from its upstream is different: hivemind-core relays it to its own clients even when it dropped the `INTERCOM` inside.
 
     When a frame from a client has no `target_pubkey`, or has the key of hivemind-core itself,
-    it must carry a signed envelope. If it does not, hivemind-core drops it and logs
-    `dropping unauthenticated message`. A frame for another node is relayed without a check,
-    and the target node checks it.
+    it must carry a signed envelope. If it does not, hivemind-core drops it and logs a warning.
+    A plaintext payload gives `dropping unauthenticated message`. An envelope without a
+    signature gives `dropping unverifiable origin`.
+
+    An `INTERCOM` for another node must travel inside an `ESCALATE` or a `PROPAGATE`.
+    hivemind-core then relays it without a check, and the target node checks it. hivemind-core
+    does not relay a bare `INTERCOM`. Do not put an `INTERCOM` in a `QUERY` or a `CASCADE`:
+    those types do not use the `INTERCOM` check.
 
 See [Bootstrapping satellite-to-satellite trust](security.md#bootstrapping-satellite-to-satellite-trust) for the key-pinning rules.
 
@@ -297,7 +304,9 @@ hive.
 The `flood_id` rule is specific to `PING`. Underneath it sits a generic rule that covers
 `PROPAGATE`, `ESCALATE`, `CASCADE` and `PING` alike: every relaying node appends a `route`
 hop naming its own public key, and a node does not forward a message whose `route` already
-lists that key. It still handles the message locally. There is no hop counter and no TTL. A client that relays without appending its
+lists that key. It still handles the message locally. There is no TTL. By default there is no
+hop limit. The [`max_flood_hops`](../reference/config.md#max_flood_hops) key of hivemind-core sets one
+for `PROPAGATE` and `CASCADE`. A client that relays without appending its
 own hop gives its peers nothing to suppress, so write that hop. See
 [ESCALATE](../reference/message-types.md#escalate) for the field detail.
 
@@ -339,8 +348,9 @@ forward-secret session from an access key and a password. There is no negotiable
 older versions to fall back to, and no legacy plaintext or pre-shared-key path. A client
 that cannot complete the v3 Noise handshake is refused: the server closes the connection
 with code `1008` and a reason. A connection that cannot offer v3, for example because it has
-no password, gets `this node requires protocol v3 (the Noise handshake)`. A wrong password
-gets a handshake failure reason. See
+no password, gets `this node requires protocol v3 (the Noise handshake)`. With a wrong password,
+the client finds the fault and closes the connection itself, so it gets no reason from the
+server. After too many failures the reason is `too many failed handshakes`. See
 [Security → There is no legacy path](security.md#there-is-no-legacy-path).
 
 The `ProtocolVersion` enum still enumerates `ZERO`/`ONE`/`TWO`/`THREE` on the wire for

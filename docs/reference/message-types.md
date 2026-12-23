@@ -65,7 +65,7 @@ Passive monitoring of the satellite's local OVOS bus.
 
 - **Direction**: satellite → hivemind-core
 - **hivemind-core behaviour**: observes without injecting into the local bus
-- **Use**: typically via [ovos-hivemind-pipeline-plugin](https://github.com/JarbasHiveMind/ovos-hivemind-pipeline-plugin)'s `slave_mode` setting
+- **Use**: a client that sets the `share_bus` flag of its internal protocol. The `slave_mode` setting of [ovos-hivemind-pipeline-plugin](https://github.com/JarbasHiveMind/ovos-hivemind-pipeline-plugin) is made for this, but it [sends no mirror](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/368)
 
 ---
 
@@ -133,7 +133,7 @@ Wraps another `HiveMessage` and floods it in all directions.
 
 ## QUERY
 
-A routed request that exactly one node answers, correlated by a `query_id`. The answer is a stream: one `QUERY` message for each `speak` chunk, then one that wraps `hive.query.complete`. Read until that last message. When no node answers, the only message is `hive.query.timeout`. Like `ESCALATE`, but the response travels back to the originator.
+A routed request that exactly one node answers, correlated by a `query_id`. The answer is a stream: one `QUERY` message for each `speak` chunk, then one that wraps `hive.query.complete`. Read until that last message. When no node answers, the only message is `hive.query.timeout`. When a policy denies the request, no `QUERY` message arrives: hivemind-core sends a `BUS` message `hive.policy.denied`. Like `ESCALATE`, but the response travels back to the originator.
 
 - **Payload**: a nested `HiveMessage` (typically wrapping a `BUS` message)
 - **Permission**: the sending client must have `can_escalate = True`
@@ -173,11 +173,11 @@ End-to-end encrypted point-to-point message.
 - **Payload**: a hybrid envelope — a random AES-256-GCM session key wrapped with the target node's RSA public key (PKCS#1 OAEP), with the body encrypted under AES-256-GCM. Base64 fields: `encrypted_key`, `ciphertext`, `tag`, `nonce`, `signature`. Only the target node (holding the RSA private key) can unwrap the session key and decrypt.
 - **hivemind-core accepts both envelope shapes**: when `encrypted_key` is present it unwraps the hybrid envelope; otherwise it falls back to decrypting `ciphertext` directly with RSA. The signature always covers `ciphertext`, so verification is unchanged either way. The plain-RSA shape stays accepted for compatibility, but a raw RSA block caps the payload at roughly 214 bytes with a 2048-bit key, too small for a serialized bus message — only the hybrid shape can carry a real message. All three clients (sync, async, HTTP) send the hybrid shape.
 - **Signature**: REQUIRED. The sender signs the raw ciphertext bytes, meaning the base64-decoded `ciphertext`, with PSS over SHA-256. hivemind-core checks it *before* decryption for a frame from a client. The client library, which hivemind-core also uses for its upstream, decrypts first, and checks the signature before it delivers the message.
-- **Routing**: typically wrapped in ESCALATE or PROPAGATE to reach the target
+- **Routing**: wrap it in `ESCALATE` or `PROPAGATE` to reach another node. hivemind-core does not relay a bare `INTERCOM`, and `QUERY` and `CASCADE` do not use the `INTERCOM` check
 - **Intermediate nodes**: cannot read the content, but they do see the recipient. The outer `target_pubkey` field is cleartext, and a relay reads it to decide whether to consume the frame or forward it.
 - **Origin check**: when a client sends a frame that is for hivemind-core itself, hivemind-core verifies the signature against the RSA key pinned for the connection that delivered the frame, so an `INTERCOM` for the server that comes through a relay fails. A client verifies against its `trusted_keys` and the key of its own hivemind-core. A bad signature, a missing signature, or an unknown originator means the message is dropped
 - **After a drop**: hivemind-core does not relay or escalate a message that it dropped from a client. It relays a `PROPAGATE` or `BROADCAST` from its own upstream even when it dropped the `INTERCOM` inside
-- **Plaintext payloads**: the target node always drops an `INTERCOM` that is not a signed envelope, with no opt-out. Other nodes relay it without a check
+- **Plaintext payloads**: the target node always drops an `INTERCOM` that is not a signed envelope, with no opt-out. Other nodes relay it without a check when it is inside an `ESCALATE` or a `PROPAGATE`
 - **Binary framing**: `INTERCOM` has no 5-bit type code, so it cannot be binary-framed. Send an `INTERCOM` that is not inside another message as a JSON message.
 
 ---
