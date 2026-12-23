@@ -69,7 +69,7 @@ details. Redis, for instance:
     "hivemind-redis-db-plugin": {
       "host": "127.0.0.1",
       "port": 6379,
-      "password": null,
+      "password": "<redis password>",
       "username": null,
       "db": 0
     }
