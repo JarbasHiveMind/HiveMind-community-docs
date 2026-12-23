@@ -190,7 +190,7 @@ hivemind-client --shared set-identity \
 
 Without `--shared`, the command overwrites the values in an existing shared file, and refuses to create one.
 
-Two satellites on one device can also have one identity each. Each one then needs its own access key and its own file: see [Identity file](concepts/security.md#identity-file).
+Two satellites on one device can also have one identity each. The first one can stay on the shared file. The second one needs its own access key and its own file: see [Identity file](concepts/security.md#identity-file).
 
 ---
 

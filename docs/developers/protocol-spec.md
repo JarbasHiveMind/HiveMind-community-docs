@@ -82,10 +82,15 @@ hivemind-core closes the connection for some bad frames and drops others. The re
 | In the session | A text frame | Closed | `non_noise_frame` |
 | In the session | A binary frame that is not a valid Noise message, for example a tampered, replayed or out-of-order one | Closed | `invalid_noise_frame` |
 | In the session | A `HELLO` or `HANDSHAKE` that cannot be read, or whose `payload` is not an object | Closed | `malformed_frame` |
-| In the session | Any other message that cannot be read, for example bad JSON or text that is not UTF-8 | Dropped, the session continues | none |
-| In the session | A message that can be read, with the wrong `payload` shape for its type, for example a `BUS` with an empty object | Refused with a `hive.policy.denied` bus message, code `malformed_payload`. The session continues | none |
+| In the session | Any other message that cannot be read. Examples: bad JSON, text that is not UTF-8, a JSON message whose `payload` is a string | Dropped, the session continues | none |
+| In the session | A JSON message whose `payload` must be a nested message, but is neither a string nor a valid nested message. Example: a `BUS` with an empty object | Refused with a `hive.policy.denied` bus message, code `malformed_payload`. The session continues | none |
 
 "Text frame" and "binary frame" are the WebSocket frame types. After the handshake, each message travels in binary Noise frames, and a JSON message is the decrypted content of such a frame.
+
+Two bad payloads get no reply:
+
+- An `INTERCOM` whose `payload` is an object but not a signed envelope.
+- An empty object in place of a nested message, when the message uses the compact [binary framing](#binary-framing).
 
 Over WebSocket, the client sees code `1008` and the reason `invalid message` for each `Closed` row. The reason does not tell the rows apart. The server-side code goes only into the rejection record of the server, and the client never receives it. For a dropped frame, the server logs the exception class and the peer, but not the frame, because a frame can contain speech or credentials.
 
@@ -283,7 +288,7 @@ The metadata block must always hold a valid JSON object. The encoder writes `{}`
 
 The type field is a 5-bit unsigned integer. Codes `0`-`10` and `12` are assigned. Code `11` was `THIRDPRTY`, a type that has been removed; the code stays reserved and must not be given to another type. Code `11` and codes `13`-`31` are unassigned: a sender must not emit them, and a receiver rejects such a frame as malformed instead of mapping it to a type.
 
-`INTERCOM` has no code of its own, so it cannot be binary-framed. The encoder raises rather than relabelling it. Send `INTERCOM` as a text frame.
+`INTERCOM` has no code of its own, so it cannot be binary-framed. The encoder raises rather than relabelling it. Send `INTERCOM` as a JSON message.
 
 ### Binary payload type
 
