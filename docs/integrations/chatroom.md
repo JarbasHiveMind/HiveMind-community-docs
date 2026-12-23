@@ -55,7 +55,8 @@ hivetree mesh with the test credentials of that mesh.
    used the mesh before, for example for its probes,
    [reset it](../developers/testing-mesh.md#reset-the-mesh) first. The demo and the probes
    use the same access keys, and a mesh that has seen one refuses the other. After a reset,
-   also delete the `client-config` directory of an earlier demo run.
+   also delete the `client-config` directory that an earlier demo run made in
+   `hivemind-chatroom`.
 
 2. Start an [OVOS translate server](https://github.com/OpenVoiceOS/ovos-translate-server),
    and put its address in `TRANSLATE_URL` below.

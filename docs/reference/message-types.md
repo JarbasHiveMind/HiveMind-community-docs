@@ -176,7 +176,7 @@ End-to-end encrypted point-to-point message.
 - **Origin check**: the target verifies the signature against the sender's pinned public key. A bad signature, a missing signature, or an unknown originator means the message is dropped
 - **A dropped message is not relayed**: it goes no further to peers and is not escalated upstream
 - **Plaintext payloads**: every session is encrypted, so a node always drops an `INTERCOM` that is not a signed envelope, with no opt-out
-- **Binary framing**: `INTERCOM` has no 5-bit type code, so it cannot be binary-framed at all. Send it as a JSON message.
+- **Binary framing**: `INTERCOM` has no 5-bit type code, so it cannot be binary-framed. Send an `INTERCOM` that is not inside another message as a JSON message.
 
 ---
 
