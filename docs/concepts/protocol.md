@@ -159,7 +159,7 @@ hivemind-ovos-agent-plugin reads it there. What `peer` does depends on `msg_type
   connected client. The payload is then a nested message, `{"msg_type": "bus", "payload":
   {...}}`. Put `site_id` next to the outer `msg_type`, not in the nested message. A
   satellite acts on a nested `bus` message only when `site_id` equals its own site. When
-  this event uses `propagate`, a satellite always drops a nested `bus` message, so use
+  this event uses `propagate`, a satellite drops a nested `bus` message by default, so use
   `broadcast` to reach a site. Keep `binarize` at its default, `false`, on the server: a
   binary frame does not carry `site_id`.
 

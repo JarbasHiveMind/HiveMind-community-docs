@@ -90,7 +90,9 @@ hivemind-core closes the connection for some bad frames and drops others. The re
 A dropped frame gets no reply. These payloads get no reply either:
 
 - An `INTERCOM` whose `payload` is an object but not a signed envelope.
-- A `payload` that is not an object, or an empty object in place of a nested message, when the message uses the compact [binary framing](#binary-framing).
+- With the compact [binary framing](#binary-framing), a `BUS`, `SHARED_BUS`, `BROADCAST`, `PROPAGATE`, `ESCALATE`, `QUERY` or `CASCADE` whose `payload` is a list, a number, a string or an empty object.
+
+A binary-framed `HELLO` or `HANDSHAKE` whose `payload` is a list, a number or a string closes the connection, as in the JSON form.
 
 Over WebSocket, the client sees code `1008` and the reason `invalid message` for each `Closed` row. The reason does not tell the rows apart. The server-side code goes only into the rejection record of the server, and the client never receives it. For a dropped frame, the server logs the exception class and the peer, but not the frame, because a frame can contain speech or credentials.
 

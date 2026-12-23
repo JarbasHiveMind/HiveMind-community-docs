@@ -154,7 +154,7 @@ A node is one application acting as a peer. Each application keeps its own ident
 
 A node uses one identity in both directions: to serve its own clients, and to connect to a hivemind-core above it. The access key and the password are not part of that identity. They only say how to reach one server. The library reads them from the file when the application passes none, and it does not write passed credentials back.
 
-hivemind-core uses the application name `hivemind-core`, and it makes its RSA key pair the first time it starts. The directory of its identity file, `~/.config/hivemind/hivemind-core/`, must be writable. If hivemind-core cannot write its keys there, it starts, but no client can connect.
+hivemind-core uses the application name `hivemind-core`, and it makes its RSA key pair the first time it starts. It writes its keys in the directory of the identity file that it uses: `~/.config/hivemind/hivemind-core/`, or `~/.config/hivemind/` when only the shared file exists. If a key is missing and hivemind-core cannot write it there, hivemind-core starts, but no client can connect.
 
 If an application has no file of its own and the shared file exists, the library uses the shared file for reads **and writes**. A server key that the application pins then goes into the shared file. Two applications in this state present one identity.
 
