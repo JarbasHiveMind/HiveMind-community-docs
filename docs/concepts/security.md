@@ -268,7 +268,11 @@ The chain is **fail-closed**: an exception raised inside `review` / `review_bina
 
 When a policy denies a message, the originating client is notified on the bus with a `hive.policy.denied` message carrying the `denied_type`, `code`, `reason`, and `data` from the verdict.
 
-**The chain.** Operators configure the chain as an ordered list under `policy.chain` in `~/.config/hivemind-core/server.json`:
+**The chain.** Operators configure the chain as an ordered list under `policy.chain` in `~/.config/hivemind-core/server.json`.
+
+Your list replaces the default chain. With an OVOS agent, keep `hivemind-ovos-agent-policy` in it. Without this entry, the skill and intent blacklists of your clients have no effect, and no message tells you.
+
+In this example, `my-custom-policy` stands for your own plugin. If a plugin in the list is not installed, the chain does not build, also when the entry has `optional: true`.
 
 ```json
 {
@@ -280,8 +284,6 @@ When a policy denies a message, the originating client is notified on the bus wi
   }
 }
 ```
-
-This list replaces the default chain. With an OVOS agent, keep `hivemind-ovos-agent-policy` in it: without this entry, the skill and intent blacklists of your clients have no effect, and no message tells you. `my-custom-policy` stands for the name of your own plugin. If a plugin in the list is not installed, the chain does not build, also when the entry has `optional: true`.
 
 Each entry names a `module` (the entry-point name), an optional `config` dict passed to the plugin, and an optional `optional` flag. An `optional: true` policy that raises is logged and skipped (the chain continues); a mandatory policy that raises fails the chain closed. The built-in `MessageTypeACLPolicy` (the `allowed_types` ACL) is **always force-prepended** to the chain and is mandatory — it cannot be removed, made optional, or reordered, even if you list it explicitly. If the chain fails to build at startup, hivemind-core installs a `DenyAllPolicy` fallback that rejects everything until the config is fixed.
 
