@@ -98,7 +98,7 @@ Set `module` to the desired plugin (`hivemind-sqlite-db-plugin`, `hivemind-json-
 - SQLite uses SQLCipher AES-256. It needs the `libsqlcipher` system library and `pip install --pre "hivemind-sqlite-database[cipher]"`. Without them, every command stops with an `ImportError`.
 - JSON uses `EncryptedJsonStorageXDG`. The password must be exactly 16 characters. The encrypted store is a separate file, `clients.ejson`. An existing `clients.json` is not read, and it stays on disk in clear text.
 
-**Redis**: Configure Redis authentication (`requirepass` in `redis.conf`, mirrored by the `password` key in the config sub-block). Bind Redis to `127.0.0.1` or a trusted interface; do not expose it to the internet.
+**Redis**: Set a password with `requirepass`, in `redis.conf` or on the command line of Redis. Put the same one in the `password` key of the config sub-block. A password from `CONFIG SET` is lost when Redis restarts. [Redis backend](../server/docker.md#redis-backend) has an example for Docker. Bind Redis to `127.0.0.1` or a trusted interface; do not expose it to the internet.
 
 ??? note "Advanced: full Redis connection and TLS keys"
     The Redis plugin's config sub-block accepts more than just `password`:
