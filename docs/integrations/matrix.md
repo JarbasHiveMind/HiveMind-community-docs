@@ -20,13 +20,16 @@ Matrix is a federated chat protocol with optional end-to-end encryption per room
     [identity](../reference/glossary.md#node) you set once with `hivemind-client --app matrix-bridge set-identity`.
 
 Before this page, register a client with [`hivemind-core add-client`](../reference/cli.md)
-(Quick Start Step 4). Then store its credentials on the machine that runs the bridge:
+(Quick Start Step 4). Then [install the bridge](#install), and store the credentials of the client on
+the machine that runs the bridge:
 
 ```bash
 hivemind-client --app matrix-bridge set-identity --key KEY --password PASSWORD --host HOST
 ```
 
 The bridge has its own identity since release 0.3.2a1. Without it, the bridge uses the shared one.
+If the bridge used the shared identity before with the same access key, hivemind-core refuses the
+new one. Run `hivemind-core reset-noise-pin <id>` on the server.
 
 ---
 
@@ -71,7 +74,7 @@ HiveMind-matrix run \
   --botname thehivebot \
   --matrixtoken syt_dGhl..... \
   --matrixhost https://matrix.org \
-  --room "#hivemind-bots:matrix.org"
+  --room "#your-room:matrix.org"
 ```
 
 ---

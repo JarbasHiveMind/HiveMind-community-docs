@@ -158,8 +158,15 @@ Options:
 
 `NODE_ID` is a positional argument; omit it to pick from a prompt. Deleting a client
 permanently revokes its credentials, so the command confirms interactively unless `--yes`
-is passed. If the client is connected, hivemind-core closes the connection at the next message
-of that client. On a WebSocket it can also do this at the next keepalive.
+is passed.
+
+The command does not disconnect a connected client at once. hivemind-core can accept its messages
+for up to 5 seconds more, and closes the connection at the first message after that time. A client
+that sends nothing stays connected for longer, and still receives relayed messages. On a WebSocket,
+a keepalive check closes it, which can take more than a minute. MQTT closes a silent client after
+`idle_timeout`, 300 seconds or more by default. HTTP
+[has no such check](https://github.com/JarbasHiveMind/HiveMind-core/issues/445). To disconnect the
+client at once, restart hivemind-core.
 
 ### allow-msg / blacklist-msg
 
@@ -300,7 +307,9 @@ Derives the 32-byte v3 Noise pre-shared key for a microcontroller client that ca
 argon2id. The client still does the full Noise handshake, with this key in place of the
 password. The node ID of the server is its RSA public key, the full PEM string in
 `public_key` of `~/.config/hivemind/hivemind-core/_identity.json`. Any other value gives a
-wrong key.
+wrong key and no error. Do not copy the text from the JSON file, which shows each line break as
+`\n`. Use the command in
+[Provisioned PSK](../satellites/microcontrollers.md#provisioned-psk).
 
 ### reset-noise-pin
 
@@ -387,7 +396,9 @@ Options:
 
 Connects using the saved identity file and reports success or failure. It tests the shared
 file, unless you name an application: `hivemind-client --app voice-sat test-identity`. It is the quickest way
-to confirm credentials still work after a server-side change.
+to confirm credentials still work after a server-side change. It can
+[report success](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/376) when the server
+refuses a reinstalled satellite, so look in the server log for `contradicts the pinned key`.
 
 ### forget-server
 

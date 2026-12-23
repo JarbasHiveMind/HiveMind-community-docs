@@ -78,7 +78,7 @@ a direction of travel. Watch them move:
 
 ### PROPAGATE — all-directions flood
 
-`PROPAGATE` delivers a message to all connected nodes, both up and down the tree simultaneously. It carries topology discovery (PING is always wrapped in PROPAGATE) and `INTERCOM` between nodes. A satellite acts on a propagated `BUS` message only when `target_site_id` matches its site and the source key is in its `trusted_keys`. For an announcement, use `BROADCAST` with `target_site_id`.
+`PROPAGATE` delivers a message to all connected nodes, both up and down the tree simultaneously. It carries topology discovery (PING is always wrapped in PROPAGATE) and `INTERCOM` between nodes. A satellite acts on a propagated `BUS` message only when `target_site_id` matches its site and its `route` names a node with a trusted key. This check [does not prove the sender](security.md#bootstrapping-satellite-to-satellite-trust). For an announcement, use `BROADCAST` with `target_site_id`.
 
 ![PROPAGATE floods the whole mesh](https://raw.githubusercontent.com/JarbasHiveMind/HiveMind-core/dev/resources/propagate.gif)
 
@@ -174,6 +174,7 @@ hivemind-core blacklist-propagate <node_id>
 ```
 
 hivemind-core disconnects a client that sends an `ESCALATE` or `PROPAGATE` without the flag.
+The guest [still receives relayed messages](security.md#per-client-defaults).
 
 ??? note "Advanced: which check runs where"
     `MessageTypeACLPolicy` (`HiveMind-core/hivemind_core/policy.py`) checks `allowed_types` when a message enters the agent of *that* node. This covers a `BUS` message and the utterance in a `QUERY` or `CASCADE`. A binary frame needs a list that is not empty.

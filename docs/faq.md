@@ -127,13 +127,20 @@
     1. Confirm hivemind-core is running and reachable (`ping <server-ip>`).
     2. From the satellite, test the credentials:
        `hivemind-client --app voice-sat test-identity`. Use the identity name of your satellite.
-       The message `could not reach HiveMind` can also mean a wrong password. If the log shows
+       The messages `could not reach HiveMind` and `too many failed handshakes` can also mean a
+       wrong password. If the log shows
        `wrong password or tampered negotiation`, see
        [Connection errors](server/operations.md#connection-errors-and-observability).
     3. Check the firewall allows port 5678 (WebSocket), or 5679 if you installed the HTTP
        transport.
     4. If you reinstalled the server, its key changed. Run
        `hivemind-client --app voice-sat forget-server` on the satellite.
+    5. If you reinstalled the satellite, its credentials are gone and its Noise key changed. The
+       access key and the password stay the same. On the satellite, run
+       `hivemind-client --app voice-sat set-identity --key KEY --password PASSWORD --host HOST`.
+       On the server, run `hivemind-core reset-noise-pin <id>`. `hivemind-core list-clients` shows
+       the ID, the access key and the password. Without the reset, `test-identity` can report
+       success, but the server log has `contradicts the pinned key`.
 
 ??? question "A satellite connects but gives no answer"
     Make sure the client is **allowed**. A new client connects, but the assistant gets none of

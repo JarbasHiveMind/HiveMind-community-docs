@@ -118,14 +118,15 @@ Options:
 
 ## Audio pairing (GGWave)
 
-> **Note**: This feature is a proof-of-concept. It needs `hivemind-ggwave` 0.0.5a1 or later on the server and on the satellite: earlier releases cannot add the client. For a dependable setup, use `hivemind-core add-client` and `hivemind-client --app NAME set-identity`, as in the [Quick Start](../quickstart.md).
+> **Note**: This feature is a proof-of-concept. It needs `hivemind-ggwave` 0.0.6a1 or later on the server and on the satellite, and `HiveMind-voice-sat` 2.3.2a1 or later. Check a device that is already installed with `pip show hivemind-ggwave`: when `ggwave-cli` is missing, an earlier `hivemind-ggwave` sends the pairing password and the access key to a public web service. For a dependable setup, use `hivemind-core add-client` and `hivemind-client --app NAME set-identity`, as in the [Quick Start](../quickstart.md).
 
 GGWave encodes data as audio tones. The design lets hivemind-core and a satellite exchange pairing credentials when they are in audible range of each other.
 
 **Prerequisites:**
+
 - hivemind-core device with microphone and speaker
 - Satellite device with microphone and speaker
-- The native `ggwave-rx` and `ggwave-cli` programs of [GGWave](https://github.com/ggerganov/ggwave) on the `PATH` of each device. Without one of them, pairing does not start
+- The native `ggwave-rx` and `ggwave-cli` programs of [GGWave](https://github.com/ggerganov/ggwave) on the `PATH` of each device. Without one of them, `hivemind-ggwave` 0.0.6a1 does not start the pairing. Do not set `remote` in its `config`: that setting sends the credentials to the public web service
 - Optional: the [browser GGWave tool](https://jarbashivemind.github.io/hivemind-ggwave/), which plays the password in place of the server
 - All devices within audible range of each other
 
@@ -139,10 +140,16 @@ GGWave encodes data as audio tones. The design lets hivemind-core and a satellit
 **Start the pairing on the server.** hivemind-core does not start it. Install the package in the Python environment of hivemind-core:
 
 ```bash
-pip install --pre "hivemind-ggwave>=0.0.5a1"
+pip install --pre "hivemind-ggwave>=0.0.6a1"
 ```
 
-Save this script as `pair.py`. Run it as the user that runs hivemind-core, so that both use the same client database:
+On the satellite, install or update both packages:
+
+```bash
+pip install --pre "HiveMind-voice-sat>=2.3.2a1" "hivemind-ggwave>=0.0.6a1"
+```
+
+On the server, save this script as `pair.py`. Run it as the user that runs hivemind-core, so that both use the same client database:
 
 ```python
 from ovos_utils import wait_for_exit_signal

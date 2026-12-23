@@ -49,7 +49,7 @@ a plain object. Read the Direction column as the shape of the journey:
 | **`PROPAGATE`** | Flood in all directions — reaches all reachable nodes | Bidirectional |
 | **`QUERY`** | Routed request that one node answers, as a stream of responses | Bidirectional |
 | **`CASCADE`** | Scatter/gather — every node may answer; originator picks best | Bidirectional |
-| **`INTERCOM`** | End-to-end encrypted point-to-point tunnel | Between any two nodes |
+| **`INTERCOM`** | End-to-end encrypted point-to-point tunnel | To one node, within the [limits below](#intercom-end-to-end-encrypted-peer-to-peer) |
 | **`PING`** | Topology probe — always wrapped inside PROPAGATE | Bidirectional (via PROPAGATE) |
 | **`RENDEZVOUS`** | Store-and-forward mail for a peer that is offline | Bidirectional |
 
@@ -133,8 +133,10 @@ chain or the bus ever sees it. The namespace is derived from the client's durabl
 identity, `sha256(hub_salt:client_id)[:16]`, not from the live connection, so it stays the
 same across a reconnect. It falls back to a per-connection nonce only when no durable
 identity can be resolved. On the way out, `HiveMindClientConnection.send()` strips this
-client's own namespace prefix back off, so the client only ever sees the plain session id
-it originally declared. The session id of an admin client passes unchanged. The internal namespace never crosses the wire in either direction.
+client's own namespace prefix back off a `BUS` message, so there the client sees the plain
+session id that it declared. The session id of an admin client passes unchanged. A relayed
+message can carry the internal id, for example a `CASCADE` with an utterance, so other clients can
+see it.
 This is symmetric and lives entirely in `hivemind-core`, so every agent and binary-protocol
 plugin built on it inherits the isolation automatically.
 
@@ -199,7 +201,7 @@ but only the addressee can open it.
 
 The sealing is a **hybrid envelope**: a random AES-256-GCM session key is wrapped with the **recipient node's RSA public key** (PKCS#1 OAEP) and the payload is encrypted with AES-256-GCM. The envelope carries base64 fields `encrypted_key`, `ciphertext`, `tag`, `nonce`, and `signature`. Intermediate nodes — including hivemind-core — cannot read the payload. Only the target node, which holds the corresponding RSA private key, can unwrap the session key and decrypt it. hivemind-core also accepts a plain-RSA envelope with no `encrypted_key`. The [message-types reference](../reference/message-types.md#intercom) describes both shapes.
 
-`INTERCOM` is usually the payload of a transport message (`ESCALATE` or `PROPAGATE`) so it reaches its destination through the mesh. Intermediate nodes forward it without being able to read it. The recipient is not hidden from them. The outer `target_pubkey` field is cleartext, and each node reads it to decide whether to consume the frame or pass it on.
+`INTERCOM` is usually the payload of a `PROPAGATE`, so it reaches its destination through the mesh. Intermediate nodes forward it without being able to read it. The recipient is not hidden from them. The outer `target_pubkey` field is cleartext, and each node reads it to decide whether to consume the frame or pass it on.
 
 !!! warning "Origin verification is fail-closed"
     The receiving node verifies the sender's RSA signature (PSS over SHA-256) over the raw ciphertext bytes **before** it delivers the message. For a frame from a client, hivemind-core verifies first and decrypts second. For a frame from its own upstream, it acts as a Python client. The Python client decrypts first, then verifies. For its clients, hivemind-core uses the key of the connection that delivered the frame, pinned from its `HELLO`. An `INTERCOM` for the root that a satellite sends through a child therefore fails, because the root holds the key of the child. A satellite uses its `trusted_keys` and the key of its own hivemind-core. A missing signature, a signature that fails to verify, or no pinned key for the sender each drop the frame. The sender receives no error. hivemind-core does not relay or escalate a frame that it dropped from a client. A `PROPAGATE` or `BROADCAST` from its upstream is different: hivemind-core relays it to its own clients even when it dropped the `INTERCOM` inside.
@@ -209,9 +211,12 @@ The sealing is a **hybrid envelope**: a random AES-256-GCM session key is wrappe
     A plaintext payload gives `dropping unauthenticated message`. An envelope without a
     signature gives `dropping unverifiable origin`.
 
-    An `INTERCOM` for another node must travel inside a `PROPAGATE`, or inside an `ESCALATE`
-    when the target is above the sender. hivemind-core then relays it without a check, and the
-    target node checks it. hivemind-core does not relay a bare `INTERCOM`. Do not put an `INTERCOM` in a `QUERY` or a `CASCADE`:
+    To reach another satellite, put the `INTERCOM` in a `PROPAGATE`. An admin client can also use
+    a `BROADCAST`, for the satellites of its own server and of the servers below it. hivemind-core
+    relays it without a check, and the target node checks it. hivemind-core does not relay a bare `INTERCOM`.
+
+    A satellite can also send an `INTERCOM` to its own hivemind-core, but not to a server above
+    it, because the check there fails. Do not put an `INTERCOM` in a `QUERY` or a `CASCADE`:
     those types do not use the `INTERCOM` check.
 
 See [Bootstrapping satellite-to-satellite trust](security.md#bootstrapping-satellite-to-satellite-trust) for the key-pinning rules.

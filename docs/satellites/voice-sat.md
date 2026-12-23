@@ -90,7 +90,8 @@ Say your wakeword. The satellite transcribes locally and sends the utterance tex
     [hivemind-ggwave](https://github.com/JarbasHiveMind/hivemind-ggwave). hivemind-core does
     not start the pairing: you run a script on the server, and then grant the message types.
     See [Audio pairing](../concepts/discovery.md#audio-pairing-ggwave) for the steps and the
-    necessary releases. This feature is a proof-of-concept.
+    minimum releases. An older release can send the credentials to a public web service. This
+    feature is a proof-of-concept.
 
 ---
 

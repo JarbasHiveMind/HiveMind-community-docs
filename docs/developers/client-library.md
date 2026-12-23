@@ -99,7 +99,8 @@ client.emit(msg)
 `emit()` sends nothing before the handshake is complete. It waits for a maximum of 10 seconds,
 and then raises `HandshakeNotComplete`. When the connection is lost, `emit()` raises
 `RuntimeError`, which is also a base class of `HandshakeNotComplete`. Before `connect()` and after
-`close()`, it raises `ValueError`. A return without an exception does not prove the delivery.
+`close()`, it raises `ValueError`. These are the errors of the synchronous client. The HTTP client
+raises `ConnectionAbortedError` before `connect()`. A return without an exception does not prove the delivery.
 
 ---
 
@@ -449,7 +450,7 @@ ciphertext is signed with this node's private key. The envelope is a dict with
 base64 fields `encrypted_key`, `ciphertext`, `tag`, `nonce`, and `signature`,
 wrapped in a `HiveMessageType.INTERCOM` message. That message travels inside a `PROPAGATE`,
 so the sender needs `can_propagate`, which is on for a new client. Pass `pubkey` as a PEM
-string. With bytes or an `RsaKey`, the message carries no address, and the recipient drops it.
+string. With bytes or an `RsaKey`, the message carries no address, and a satellite drops it by default.
 
 ```python
 recipient_pubkey = client.identity.trusted_keys["living-room-satellite"]
@@ -460,8 +461,9 @@ client.emit_intercom(
 )
 ```
 
-The recipient must make its key pair first, with `identity.create_keys()` and `identity.save()`.
-Before that, its `public_key` is `None`. An accepted message does not reach the handlers of
+The recipient needs a key pair. `hivemind-client set-identity` makes it. If `identity.public_key` is
+`None`, call `identity.create_keys()` and `identity.save()` one time. Another call replaces the key,
+and the copies that the peers hold are then wrong. An accepted message does not reach the handlers of
 `client.on()` or `client.on_mycroft()`. The client emits it on its internal bus, so give that bus
 to the client with `client.connect(bus=my_bus)` and add the handler there.
 
@@ -600,7 +602,8 @@ application its own file, or `identity_file=` for a file of your choice. Beyond 
 from hivemind_bus_client.identity import NodeIdentity
 
 identity = NodeIdentity(app_name="my-app")
-identity.create_keys()                       # generate + store an RSA keypair
+if not identity.public_key:
+    identity.create_keys()                   # a second call replaces the RSA key pair
 identity.add_trusted_key("living-room-satellite",  # alias -> public key
                          peer_public_key)     # True if added, False if alias exists
 identity.save()                              # persist to the identity file
@@ -609,7 +612,8 @@ print(identity.trusted_keys)                 # {alias: pubkey, ...}
 ```
 
 `trusted_keys` is the alias→public-key mapping used to verify peers. The client injects a
-`PROPAGATE` that wraps a `BUS` message only when the key of the sender is in it. It injects an
+`PROPAGATE` that wraps a `BUS` message only when its `route` names a node with a key in it. That check
+[does not prove the sender](../concepts/security.md#bootstrapping-satellite-to-satellite-trust). It injects an
 `INTERCOM` when the signature verifies against a key in it, or against the key of its own
 hivemind-core. It makes no trust check on `CASCADE` responses, so check them in your
 `cascade_select_callback`. Related helpers:

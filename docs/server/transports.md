@@ -4,13 +4,13 @@ Think of a transport as the road the message drives on, not the message itself. 
 satellite and hivemind-core have to agree on *a* road — a WebSocket, an HTTP request, an
 MQTT broker — but the cargo riding on it is the same encrypted HiveMind protocol no
 matter which they pick. Swap the road and the [encryption](../concepts/security.md) and
-message format don't change a bit; the carrier only ever sees sealed envelopes. Which is
+message format don't change a bit; the carrier cannot read the messages inside. Which is
 why, for almost everyone, this page ends at one word: WebSocket.
 
 !!! abstract "In a nutshell"
     - Transports register under the `hivemind.network.protocol` plugin entry-point group; the carrier is swappable without touching encryption or the message format.
     - WebSocket (port `5678`) is the reference and default; HTTP is request/response.
-    - MQTT is broker-mediated (alpha) and Usenet is store-and-forward (experimental) — in both the carrier only ever sees ciphertext.
+    - MQTT is broker-mediated (alpha) and Usenet is store-and-forward (experimental) — in both the carrier cannot read your messages. An MQTT broker [does see the handshake and the access key](#mqtt-alpha).
 
 !!! tip "You rarely need to change this"
     If you don't know which transport you want, you want WebSocket — it's the
@@ -30,7 +30,7 @@ about." All four register under the same `hivemind.network.protocol`
 |---|---|---|---|---|
 | WebSocket | `hivemind-websocket-protocol` | `hivemind-websocket-plugin` | published | Reference / default. Port **5678**. TLS via `ssl` / `cert_dir` / `cert_name`. |
 | HTTP | `hivemind-http-protocol` | `hivemind-http-plugin` | published (install with `--pre`) | Request/response, with polling for replies. Defaults to port **5679**, distinct from WebSocket's `5678`. |
-| MQTT | `hivemind-mqtt-protocol` | `hivemind-mqtt-plugin` | alpha only | Broker-mediated (good for IoT). The broker only ever sees ciphertext. |
+| MQTT | `hivemind-mqtt-protocol` | `hivemind-mqtt-plugin` | alpha only | Broker-mediated (good for IoT). The broker cannot read your messages, but it sees the handshake and the access key. |
 | Usenet | `hivemind-usenet` | `hivemind-usenet-wormhole` (class `UsenetWormhole`) | alpha only | Experimental, store-and-forward, censorship-resistant. |
 
 !!! warning "Maturity matters"
@@ -70,8 +70,9 @@ The access key is an identifier, not a secret by itself. A query parameter can a
 ??? note "Advanced: broker-mediated transport for IoT"
     MQTT routes HiveMind traffic through an MQTT broker instead of a direct socket —
     handy in IoT fleets that already run a broker. Because HiveMind encrypts at the
-    application layer, **the broker only ever sees ciphertext**: it relays messages
-    but cannot read them.
+    application layer, **the broker cannot read your messages**. It does see the
+    handshake, the time of each message, and the access key, which is part of the topic.
+    The access key is an identifier, not a secret.
 
     Configuration keys (under the plugin's block in `server.json`):
 

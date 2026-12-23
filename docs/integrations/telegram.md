@@ -26,8 +26,8 @@ spoken reply back as a text message in the same chat.
 
 !!! warning "Treat the token like a password"
     Anyone who has it can send messages as your bot and read what's sent to it. Don't
-    commit it to a repo, paste it into a public issue, or pass it on a shared shell's
-    command line — use an environment variable instead.
+    commit it to a repo, or paste it into a public issue. The bridge takes the token only from
+    `--token`, so other users of the same machine can see it in the process list.
 
 ---
 
@@ -68,14 +68,16 @@ hivemind-telegram-bridge \
   --site-id telegram-bridge
 ```
 
-To keep the credentials out of the command, store them once and omit `--access-key`,
-`--password` and `--host`:
+To keep the HiveMind credentials out of the command, store them once on the machine that runs the
+bridge, and omit `--access-key`, `--password` and `--host`:
 
 ```bash
 hivemind-client --app telegram-bridge set-identity --key KEY --password PASSWORD --host HOST
 ```
 
-The bridge has this identity of its own since release 0.1.1a1. The port does not come from the
+The bridge has this identity of its own since release 0.1.1a1. If the bridge used the shared
+identity before with the same access key, hivemind-core refuses the new one. Run
+`hivemind-core reset-noise-pin <id>` on the server. The port does not come from the
 identity, so pass `--port` when it is not `5678`. `--site-id` only labels the location of the
 bridge.
 

@@ -148,10 +148,16 @@ cannot offer it` at `WARNING` and
 | It connected before, so both sides hold a pinned key | `ERROR`: `FAILED: handshake failure: InvalidTag` | `protocol v3 handshake failed` | `1008`, `handshake failure: InvalidTag` |
 | Too many failures | `ERROR`: `FAILED: too many failed handshakes` | `protocol v3 handshake failed` | `1008`, `too many failed handshakes` |
 
-The second case occurs one time for each start of the satellite. The next attempts of the same
-process give the signs of the first case. In both cases the satellite logs
-`protocol v3 Noise handshake FAILED (wrong password or tampered negotiation)`, so look in its log
-first. `hivemind-client test-identity` also reports `could not reach HiveMind` for a wrong
+The second row has another cause when the server log also has the line `client Noise static key
+contradicts the pinned key`. Then the password is correct, but the Noise key is not the
+pinned one. If you reinstalled or replaced the satellite, run `hivemind-core reset-noise-pin <id>`
+on the server. If you did not, another device has its credentials. Do not reset the pin: delete the
+client and add a new one.
+
+With a wrong password, the signs of the second row occur one time for each start of the satellite. The next attempts of the same
+process give the signs of the first row. In both rows the satellite logs
+`protocol v3 Noise handshake FAILED (wrong password or tampered negotiation)`, so look in the log of
+the satellite first. `hivemind-client test-identity` also reports `could not reach HiveMind` for a wrong
 password. After too many failures it reports `too many failed handshakes`.
 
 `hivemind-core` refuses the next handshake after 5 failures of one access key, or 20 from one IP
@@ -165,18 +171,26 @@ satellite and restart the satellite:
 hivemind-client --app voice-sat set-identity --password <password>
 ```
 
+For a satellite that uses the shared identity file, put `--shared` in place of `--app voice-sat`.
+
 An operator can observe rejected connections in two ways:
 
 1. **Watch the messagebus.** Listen for `hive.client.connection.error` on the OVOS
    messagebus `hivemind-core` publishes to (for an OVOS skills server, the `ovos-messagebus` the agent
    protocol connects to) and inspect the `error`/`peer` fields. This is the structured,
-   real-time signal. Wire it into your monitoring to alert on repeated events from a single
-   peer. `invalid access key` shows an unknown or deleted key. `protocol v3 handshake failed`
-   shows a wrong password or a guessing attempt. The first attempts of an unknown device cause
-   no event.
+   real-time signal. `invalid access key` shows an unknown or deleted key, and its `peer` does not
+   identify the client. `protocol v3 handshake failed` shows only that a handshake failed. To count
+   these events for one client, use the part of `peer` before the last `::`, because the last part is
+   different for each connection. The cause can be a wrong password or a Noise key that changed.
+   Look at the `FAILED:` line of the server log and at the log of the satellite. If you
+   reinstalled the server, run [`forget-server`](../reference/cli.md#forget-server) on the
+   satellite. A new satellite with a
+   wrong password can fail with no event.
 2. **Read the logs.** Each `hive.client.connection.error` event also has an `ERROR` line in
-   `journalctl -u hivemind-core`. Two rejections log only a `WARNING` and emit no event: a
-   malformed `authorization` value, and a stored password below the strength policy.
+   `journalctl -u hivemind-core`. To follow these lines, use
+   `journalctl -fu hivemind-core | grep ERROR`. Some rejections log only a `WARNING` and emit no event, for
+   example a malformed `authorization` value, a stored password below the strength policy, or an
+   unreadable frame before the handshake.
 
 Normal `hive.client.connect` / `hive.client.disconnect` events on the same bus give you a
 running picture of which satellites are attached.
@@ -210,7 +224,8 @@ The WebSocket listener has a small health endpoint for local probes. The other c
 practical rather than built-in:
 
 - **Does the listener answer?** `GET /_healthz` on the WebSocket port (`5678` by default)
-  returns `204`. It answers only loopback callers and returns `404` to all others.
+  returns `204`. It answers loopback callers and returns `404` to others. Behind a reverse proxy
+  on the same host, each caller is a loopback caller, so block the path in the proxy.
 - **Is the WebSocket port accepting handshakes?** From another machine, the most direct probe is a TCP
   connect to the configured port (`5678` by default) — if the socket accepts the
   connection the listener is up. A fuller check is to attempt a real client handshake

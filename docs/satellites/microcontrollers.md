@@ -4,8 +4,8 @@
     Both clients on this page were written without a device in the loop and have not
     run on physical hardware yet. Treat them as a starting point, not a finished
     product. Test on your own hardware before relying on either, and report what
-    breaks. The ESP32 client [does not get answers](#esp32-c-esp-idf) from the current
-    hivemind-core.
+    breaks. The ESP32 client gets [no answers to text and base64 audio, and no
+    speech from hivemind-core](#esp32-c-esp-idf).
 
 A chip the size of a postage stamp, costing a few dollars, with kilobytes of memory —
 and yet it can be a full front-end to your assistant. That's the trick these clients
@@ -46,12 +46,16 @@ too heavy to run on a microcontroller, so constrained clients never derive it
 on-device — you **pre-compute** it on hivemind-core and flash the result:
 
 ```bash
-hivemind-core derive-psk --password "your-password" --node-id "<hivemind-core-node-id>"
+NODE_ID=$(python3 -c 'import json, pathlib; print(json.loads((pathlib.Path.home() / ".config/hivemind/hivemind-core/_identity.json").read_text())["public_key"])') &&
+hivemind-core derive-psk --password "your-password" --node-id "$NODE_ID"
 ```
 
 The node ID here is the public key of the server, not the client number that `add-client` prints.
-It is the full PEM string in `public_key` of `~/.config/hivemind/hivemind-core/_identity.json` on
-the server.
+It is the full PEM string in `public_key` of the identity file on the server. Do not copy it from
+the file by hand: the file shows each line break as `\n`, and that text gives a wrong key with no
+error. Start hivemind-core one time first, and run the commands as the user that runs it. When the
+server has only the [shared identity file](../concepts/security.md#identity-file), use
+`.config/hivemind/_identity.json` in the command. Use the same password as in `add-client`.
 
 The printed hex string is the same PSK a full peer would derive, so the device
 interoperates with no server-side distinction — and the device never stores the
@@ -97,12 +101,12 @@ ESP32-C3. Requires **ESP-IDF 5.1+** on the build host.
     [`hivemind-audio-binary-protocol`](../server/audio-binary-protocol.md). The
     session is encrypted with ChaCha20-Poly1305 under keys from the Noise handshake.
 
-!!! warning "The ESP32 client does not get answers from the current hivemind-core"
+!!! warning "The ESP32 client gets no answers to text and base64 audio"
     The client writes the type of each bus message as `BUS`, and hivemind-core accepts only
     `bus`. hivemind-core [drops these messages](https://github.com/JarbasHiveMind/hivemind-esp32-client/issues/18),
     so text and the base64 mode do not work. A received message of more than 8 KB also
     [ends the session](https://github.com/JarbasHiveMind/hivemind-esp32-client/issues/21).
-    Binary audio does reach the server.
+    Binary audio does reach the server, and the answer can come back as text, without speech.
 
 ### Build and flash
 

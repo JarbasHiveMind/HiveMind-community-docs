@@ -18,8 +18,9 @@ out, plus the satellite identity file and the ports everything listens on.
 `hivemind-core` reads `~/.config/hivemind-core/server.json` at startup. `hivemind-core listen` takes no command-line flags; edit this file to change any setting.
 
 Rather than describe the blocks in the abstract, here's the entire default file first.
-A fresh install has everything except the `hivemind-http-plugin` block, which needs the
-optional `hivemind-http-protocol` package. Read it once top to bottom to see the shape, then the
+The `server.json` that the first start makes does not contain `utterance_transformers`, `metadata_transformers`,
+`dialog_transformers` and `max_flood_hops`. The values below are their defaults. It also omits the
+`hivemind-http-plugin` block, which needs the optional `hivemind-http-protocol` package. Read it once top to bottom to see the shape, then the
 sections after it unpack each block key by key. Everything you can tune lives somewhere in
 here:
 
@@ -281,7 +282,7 @@ Per-plugin settings are nested under the plugin name key. See [Database Backends
 
 | Key | Default | Description |
 |---|---|---|
-| `max_flood_hops` | `0` | The server stops the forwarding of a `PROPAGATE` or `CASCADE` whose `route` has more hops than this number. It still handles the message locally. `0` sets no limit, which is correct for one server and its satellites. Set a limit on a large mesh or on a mesh with many cross-connections. |
+| `max_flood_hops` | `0` | The server stops the forwarding of a `PROPAGATE` or `CASCADE` whose `route` has more hops than this number. A server can add more than one hop, so this is not the number of servers: `2N - 1` is enough for a path through `N` servers. It still handles the message locally. `0` sets no limit, which is correct for one server and its satellites. Set a limit on a large mesh or on a mesh with many cross-connections. |
 
 ### handshake_failures_per_key / handshake_failures_per_ip / handshake_failure_window
 

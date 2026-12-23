@@ -66,13 +66,9 @@ v3-capable client (Noise primitive available, password configured) actually nego
   code `1008`.
 
 !!! info "Constrained devices use a provisioned PSK"
-    Microcontrollers (ESP32, MicroPython) cannot run argon2id on-device. Instead you **pre-compute** the 32-byte PSK on the server and flash it onto the device:
+    Microcontrollers (ESP32, MicroPython) cannot run argon2id on-device. Instead you **pre-compute** the 32-byte PSK on the server with `hivemind-core derive-psk`, and flash it onto the device. [Provisioned PSK](../satellites/microcontrollers.md#provisioned-psk) gives the commands.
 
-    ```bash
-    hivemind-core derive-psk --password <site_password> --node-id <server_node_id>
-    ```
-
-    This prints the hex PSK, which equals `argon2id(password, SHA-256(node_id))` — identical to what a capable peer derives at connect time, so a provisioned device and a password-deriving device interoperate with no server-side distinction. The device never sees the password itself.
+    The result is the hex PSK, which equals `argon2id(password, SHA-256(node_id))` — identical to what a capable peer derives at connect time, so a provisioned device and a password-deriving device interoperate with no server-side distinction. The device never sees the password itself.
 
 !!! note "Browser caveat"
     Browsers are **not** constrained: with `@noble` loaded (a five-line ESM shim exposing `chacha20poly1305` + `argon2id` on `globalThis.HiveMindNoble`) a HiveMind-js client negotiates the default ChaChaPoly suite and derives the argon2id PSK on-device, exactly like a Python client. Only a **minimal** browser bundle shipped *without* `@noble` degrades to the AES-GCM suite, and then needs a provisioned `psk`.
@@ -124,7 +120,7 @@ Reset the RSA key at any time with `hivemind-client --app <app> reset-pgp`. The 
 
 #### Bootstrapping satellite-to-satellite trust
 
-A node accepts an INTERCOM only from a peer whose public key it holds. A client applies the same rule to a `BUS` message inside a `PROPAGATE`. There are three ways a key gets there.
+A node accepts an INTERCOM only from a peer whose public key it holds. There are three ways a key gets there.
 
 **Out of band, on the client.** Each node keeps a `trusted_keys` mapping (alias → public-key string) in its identity file. Add a peer's key with `NodeIdentity.add_trusted_key(alias, pubkey)`, then call `NodeIdentity.save()` to write the file. Use `trusted_keys` and `remove_trusted_key` to read or revoke. After PING discovery has mapped the network, `HiveMapper.mark_trusted_nodes(trusted_keys)` flips each discovered node's `trusted` flag based on that mapping, so later source-trust checks resolve quickly. Exchange these keys through a channel you already trust.
 
@@ -138,7 +134,9 @@ A `HELLO` only asserts a public key. It does not prove the sender holds the matc
 
 On a client, a valid signature proves that the holder of one trusted key signed the message. It does not prove a sender name in the message text, so one trusted peer can write the name of another. The client puts the key that verified in `context["hivemind_verified_source_peer"]` of the delivered message. Use that value to identify the sender.
 
-**The target always drops a plaintext INTERCOM.** An INTERCOM payload that is not a signed, encrypted envelope carries no origin proof at all, so the target node drops it. There is no opt-out. hivemind-core also drops such a frame from a client when it has no `target_pubkey`. A node that is not the target relays the frame without a check, because only the target verifies it. This applies to an INTERCOM inside an `ESCALATE` or a `PROPAGATE`. hivemind-core does not relay a bare INTERCOM for another node.
+**The target always drops a plaintext INTERCOM.** An INTERCOM payload that is not a signed, encrypted envelope carries no origin proof at all, so the target node drops it. There is no opt-out. hivemind-core also drops such a frame from a client when it has no `target_pubkey`. A node that is not the target relays the frame without a check, because only the target verifies it. This applies, for example, to an INTERCOM inside an `ESCALATE`, a `PROPAGATE`, or a `BROADCAST` from an admin client. hivemind-core does not relay a bare INTERCOM for another node.
+
+**A `BUS` message inside a `PROPAGATE` does not prove its sender.** A client accepts it when the message names the site of the client, and its `route` names a node that the PING map links to a trusted key. The `route` and the PING data have no signature, so an untrusted client can forge them. Use an INTERCOM when the sender matters.
 
 ---
 
@@ -278,12 +276,14 @@ When a policy denies a message, the originating client is notified on the bus wi
 {
   "policy": {
     "chain": [
-      {"module": "hivemind-intent-quota-policy", "config": {"limit": 100}},
-      {"module": "my-custom-policy", "config": {}, "optional": true}
+      {"module": "hivemind-ovos-agent-policy"},
+      {"module": "my-custom-policy", "config": {"limit": 100}, "optional": true}
     ]
   }
 }
 ```
+
+Your list replaces the default one. Keep `hivemind-ovos-agent-policy` in it for an OVOS agent. Without it, the skill and intent blacklists of a client have no effect on its `BUS` messages, and hivemind-core reports nothing. `my-custom-policy` is an example name. When a module is not installed, also with `optional: true`, hivemind-core rejects every message for the agent. `hivemind-core policy list` shows the error.
 
 Each entry names a `module` (the entry-point name), an optional `config` dict passed to the plugin, and an optional `optional` flag. When the hook of an `optional: true` policy raises, hivemind-core logs the error, skips that policy and continues the chain. An error in the `apply` of a mutation denies the message, also for an optional policy. A mandatory policy that raises fails the chain closed. The built-in `MessageTypeACLPolicy` (the `allowed_types` ACL) is **always force-prepended** to the chain and is mandatory — it cannot be removed, made optional, or reordered, even if you list it explicitly. If the chain fails to build at startup, hivemind-core installs a `DenyAllPolicy` fallback that rejects everything until the config is fixed.
 
@@ -365,6 +365,8 @@ When a client is added via `add-client`, its `allowed_types` whitelist is **empt
 hivemind-core blacklist-propagate <node_id>
 hivemind-core blacklist-escalate <node_id>
 ```
+
+This stops only what the client sends. The client still receives the relayed messages of other clients, for example each `PROPAGATE` and `BROADCAST`, and the text of a `CASCADE` question. When it answers a `PING`, which is a `PROPAGATE`, hivemind-core disconnects it. Not every client library [connects again](../developers/client-library.md#reconnection).
 
 ---
 

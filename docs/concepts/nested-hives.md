@@ -60,14 +60,17 @@ hivemind-core blacklist-propagate <node_id>
 hivemind-core blacklist-escalate <node_id>
 ```
 
-Bob then gets a useful assistant in your home, and his traffic stops at George.
+Bob then gets a useful assistant in your home, and he can send no relayed messages. He still
+[receives those of other clients](security.md#per-client-defaults). An ordinary request to George
+is not relayed. If a satellite of Bob sends a relayed message, George disconnects Bob's server.
 
 ![A guest assistant with limited permissions](https://github.com/JarbasHiveMind/HiveMind-community-docs/assets/33701864/ae8530d6-a465-4ae6-b556-b3f50562d810)
 
 The same trick makes a safe assistant for kids: a nested hive with a tailored,
 limited permission set — the skills and content that suit them, and nothing else.
 Every participant gets an experience shaped to them. George enforces the boundary for
-messages to its assistant, and the two commands above close the relay path.
+messages to its assistant, and the two commands above stop the relayed messages that a guest
+sends.
 
 ![A tailored nested assistant for children](https://github.com/JarbasHiveMind/HiveMind-community-docs/assets/33701864/217b4185-7e1b-46f0-af83-b3c097ff2b5f)
 

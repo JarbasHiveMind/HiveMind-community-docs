@@ -116,13 +116,23 @@ It is **not** selected by an environment variable — set it in the `database` b
     "module": "hivemind-redis-db-plugin",
     "hivemind-redis-db-plugin": {
       "host": "127.0.0.1",
-      "port": 6379
+      "port": 6379,
+      "password": "<redis-password>"
     }
   }
 }
 ```
 
-and run a Redis container alongside hivemind-core:
+The database holds the passwords of all clients, so protect it. Create `redis.conf` in
+`HIVEMIND_SERVER_CONFIG_FOLDER` with this line:
+
+```
+requirepass <redis-password>
+```
+
+Then run a Redis container alongside hivemind-core. It loads that file, and it publishes its port
+only on the loopback address of the host. `HIVEMIND_REDIS_PORT` must equal `port` in `server.json`,
+and `DATA_BASE_DIR` is the host folder for the Redis data:
 
 ```yaml
 services:
@@ -130,8 +140,9 @@ services:
     image: redis
     container_name: hivemind_redis
     restart: always
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
     ports:
-      - "${HIVEMIND_REDIS_PORT}:6379"
+      - "127.0.0.1:${HIVEMIND_REDIS_PORT}:6379"
     volumes:
       - ${HIVEMIND_SERVER_CONFIG_FOLDER}/redis.conf:/usr/local/etc/redis/redis.conf
       - ${DATA_BASE_DIR}/hivemind/redis:/data
@@ -208,7 +219,7 @@ docker compose exec hivemind_core hivemind-core blacklist-skill "skill-homeassis
 5678 (and 5679) is reachable from the satellite network and not firewalled.
 
 **Cannot connect to Redis**: verify Redis is running
-(`docker compose exec hivemind_redis redis-cli ping`) and that the `database` block in
+(`docker compose exec hivemind_redis redis-cli ping` answers `NOAUTH` when it needs the password) and that the `database` block in
 `server.json` points at the right host/port.
 
 **Config changes ignored**: confirm your `server.json` is on the host folder mounted at
