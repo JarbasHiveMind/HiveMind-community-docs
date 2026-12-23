@@ -81,9 +81,9 @@ hivemind-core closes the connection for some bad frames and drops others. The re
 | Before the session | A cleartext frame of a type other than `HELLO` and `HANDSHAKE` | Closed | `unencrypted_frame` |
 | In the session | A text frame | Closed | `non_noise_frame` |
 | In the session | A binary frame that is not a valid Noise message, for example a tampered, replayed or out-of-order one | Closed | `invalid_noise_frame` |
-| In the session | A `HELLO` or `HANDSHAKE` with a valid `msg_type`, but another field that is not valid. Example: a `payload` that is not an object | Closed | `malformed_frame` |
-| In the session | Any other message that cannot be read. Examples: bad JSON of any type, text that is not UTF-8, a JSON message whose `payload` is a string | Dropped, the session continues | none |
-| In the session | A JSON message whose `payload` is a list, a number, or an object that is not the nested message that its type requires. Example: a `BUS` with an empty object | Refused with a `hive.policy.denied` bus message, code `malformed_payload`. The session continues | none |
+| In the session | A JSON `HELLO` or `HANDSHAKE` with a `payload` that is not an object, or with an unknown field | Closed | `malformed_frame` |
+| In the session | Bad JSON, text that is not UTF-8, or a JSON message of another type whose `payload` is a string | Dropped, the session continues | none |
+| In the session | A JSON `BUS`, `SHARED_BUS`, `BROADCAST`, `PROPAGATE`, `ESCALATE`, `QUERY` or `CASCADE` whose `payload` is a list, a number, or an object without its type field. That field is `type` for the first two and `msg_type` for the others | Refused with a `hive.policy.denied` bus message, code `malformed_payload`. The session continues | none |
 
 "Text frame" and "binary frame" are the WebSocket frame types. After the handshake, each message travels in binary Noise frames. The first decrypted byte is a marker, `0x00` for a JSON message that fits in one frame. The JSON text follows it.
 
