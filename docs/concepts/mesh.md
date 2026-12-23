@@ -78,7 +78,7 @@ a direction of travel. Watch them move:
 
 ### PROPAGATE — all-directions flood
 
-`PROPAGATE` delivers a message to all connected nodes, both up and down the tree simultaneously. It carries topology discovery (PING is always wrapped in PROPAGATE) and `INTERCOM` between nodes. A satellite acts on a propagated `BUS` message only when `target_site_id` matches its site and its `route` names a node with a trusted key. This check [does not prove the sender](security.md#bootstrapping-satellite-to-satellite-trust). For an announcement, use `BROADCAST` with `target_site_id`.
+`PROPAGATE` delivers a message to all connected nodes, both up and down the tree simultaneously. It carries topology discovery (PING is always wrapped in PROPAGATE) and `INTERCOM` between nodes. By default, a satellite [drops a propagated `BUS` message](security.md#bootstrapping-satellite-to-satellite-trust) from another client. For an announcement, use `BROADCAST` with `target_site_id`.
 
 ![PROPAGATE floods the whole mesh](https://raw.githubusercontent.com/JarbasHiveMind/HiveMind-core/dev/resources/propagate.gif)
 

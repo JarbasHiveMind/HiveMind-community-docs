@@ -612,11 +612,13 @@ print(identity.trusted_keys)                 # {alias: pubkey, ...}
 ```
 
 `trusted_keys` is the alias→public-key mapping used to verify peers. The client injects a
-`PROPAGATE` that wraps a `BUS` message only when its `route` names a node with a key in it. That check
+`PROPAGATE` that wraps a `BUS` message only when your application fills its `HiveMapper`, and the map
+links the `route` to a key in it. That check
 [does not prove the sender](../concepts/security.md#bootstrapping-satellite-to-satellite-trust). It injects an
 `INTERCOM` when the signature verifies against a key in it, or against the key of its own
-hivemind-core. It makes no trust check on `CASCADE` responses, so check them in your
-`cascade_select_callback`. Related helpers:
+hivemind-core. It makes no trust check on a `CASCADE`. Your `cascade_select_callback` sees the responses, and
+also [the requests of other clients](../concepts/security.md#per-client-defaults), so check both there.
+Related helpers:
 `remove_trusted_key(alias)`, `is_trusted_key(pubkey)`,
 `get_trusted_alias(pubkey)`.
 

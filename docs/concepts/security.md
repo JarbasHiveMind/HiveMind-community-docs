@@ -136,7 +136,7 @@ On a client, a valid signature proves that the holder of one trusted key signed 
 
 **The target always drops a plaintext INTERCOM.** An INTERCOM payload that is not a signed, encrypted envelope carries no origin proof at all, so the target node drops it. There is no opt-out. hivemind-core also drops such a frame from a client when it has no `target_pubkey`. A node that is not the target relays the frame without a check, because only the target verifies it. This applies, for example, to an INTERCOM inside an `ESCALATE`, a `PROPAGATE`, or a `BROADCAST` from an admin client. hivemind-core does not relay a bare INTERCOM for another node.
 
-**A `BUS` message inside a `PROPAGATE` does not prove its sender.** A client accepts it when the message names the site of the client, and its `route` names a node that the PING map links to a trusted key. The `route` and the PING data have no signature, so an untrusted client can forge them. Use an INTERCOM when the sender matters.
+**A `BUS` message inside a `PROPAGATE` does not prove its sender.** By default, a satellite drops such a message from another client. It accepts one for its site only when two points are true: its application fills the hive map from `PING` messages, and that map links the `route` to a trusted key. The map is no proof, because [any client can claim that key](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/407) in a `PING`. Use an INTERCOM when the sender matters.
 
 ---
 
@@ -361,7 +361,7 @@ other replies with no grant.
 
 ### Per-client defaults
 
-When a client is added via `add-client`, its `allowed_types` whitelist is **empty** — the agent refuses its messages until you explicitly `allow-msg` each message type it needs. This applies to admin clients too: the admin flag does **not** exempt a client from the `allowed_types` ACL (see *How the policy chain works* above). `can_propagate` and `can_escalate` are **on** for a new client, so stolen credentials still let an attacker relay frames to other nodes. For a client that needs no relay, turn both off:
+When a client is added via `add-client`, its `allowed_types` whitelist is **empty** — the agent refuses its messages until you explicitly `allow-msg` each message type it needs. This applies to admin clients too: the admin flag does **not** exempt a client from the `allowed_types` ACL (see *How the policy chain works* above). `can_propagate` and `can_escalate` are **on** for a new client, so stolen credentials still let an attacker relay frames to other nodes. With `can_propagate`, a client can also [put a message on the bus of a satellite](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/406) through a `CASCADE`, also when its own `allowed_types` list is empty. For a client that needs no relay, turn both off:
 
 ```bash
 hivemind-core blacklist-propagate <node_id>

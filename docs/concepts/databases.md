@@ -59,7 +59,7 @@ Records are copied with their full credentials and metadata. The source database
 
 The command does not change `server.json`. After the migration, set `database.module` to `hivemind-sqlite-db-plugin` and restart hivemind-core.
 
-`migrate-db` ignores the `database` block, so it uses no custom host, port, password or encryption key. Redis works as a source or target only at `127.0.0.1:6379` without a password.
+`migrate-db` ignores the `database` block, so it uses no custom host, port, password or encryption key. Redis works as a source or target only at `127.0.0.1:6379` without a password. Do not remove the password from a Redis that other machines can reach: add the clients again with `add-client`.
 
 When the target already holds a different client with the same id, the command copies nothing and names the ids. To replace those clients, repeat the command with `--replace`. A deleted client in the target counts as a different client. With `--replace`, the access key that you deleted can work again.
 

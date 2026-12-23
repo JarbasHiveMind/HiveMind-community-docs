@@ -28,9 +28,10 @@ can:
   with **QR pairing** for one-tap onboarding.
 - **Per-client ACLs** — allow message types, blacklist skills/intents, toggle the
   admin / escalate / propagate flags, and apply reusable ACL templates.
-- **Test Chat** — an in-browser chat that impersonates any client and talks through the
+- **Test Chat** — an in-browser chat that connects with the credentials of a client and talks through the
   server to the real agent, **enforcing that client's real ACLs** — so you test the actual
-  permission path, not a bypass.
+  permission path, not a bypass. Make a separate client for the test: hivemind-core pins one key
+  for each client, so the chat and a satellite cannot use the same one.
 - **Personas & agents** — manage personas and the agent backend, with a memory-aware
   test chat and pre-activation validation.
 - **Plugins** — install, upgrade, and uninstall plugins (with an active-module guard),

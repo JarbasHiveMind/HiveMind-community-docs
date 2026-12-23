@@ -209,7 +209,8 @@ more than one instance against the same state:
   Point multiple `hivemind-core` instances at the same Redis and they share client
   records and permissions, so you can run several instances (behind a load balancer, or for
   redundancy) without each maintaining its own client list. Add a client once and every
-  instance sees it.
+  instance sees it. A satellite pins the key of its server, so it refuses an instance that has a
+  different server identity.
 
 Select the backend in `server.json` under the `database` block; the same configuration is
 read by `listen` and by every client-management command, so they all operate on the same
