@@ -34,9 +34,7 @@ spoken reply back as a text message in the same chat.
 ## Install
 
 ```bash
-git clone https://github.com/JarbasHiveMind/hivemind-telegram-bridge
-cd hivemind-telegram-bridge
-pip install .
+pip install --pre hivemind-telegram-bridge
 ```
 
 Or with Docker — see the repository README for the full `docker run` /
@@ -60,14 +58,7 @@ the bridge doesn't currently surface that error to the chat, so it looks silent.
 
 ## Run
 
-The bridge uses the shared HiveMind identity file, even when you pass the credentials as
-flags. On a machine without that file the first connection fails, so create it first:
-
-```bash
-hivemind-client --shared set-identity --key KEY --password PASSWORD --host HOST
-```
-
-Then start the bridge:
+Start the bridge with the credentials as flags:
 
 ```bash
 hivemind-telegram-bridge \
@@ -77,9 +68,16 @@ hivemind-telegram-bridge \
   --site-id telegram-bridge
 ```
 
-`--site-id` only labels the location of the bridge. To keep its identity apart from other
-HiveMind clients on the same host, run it as another user or with its own `XDG_CONFIG_HOME`.
-Set the same variable when you run `set-identity`.
+To keep the credentials out of the command, store them once and omit `--access-key`,
+`--password` and `--host`:
+
+```bash
+hivemind-client --app telegram-bridge set-identity --key KEY --password PASSWORD --host HOST
+```
+
+The bridge has this identity of its own since release 0.1.1a1. The port does not come from the
+identity, so pass `--port` when it is not `5678`. `--site-id` only labels the location of the
+bridge.
 
 By default the bridge answers in any chat it's part of. Restrict it to specific chats
 with repeated `--allowed-chat <chat_id>` flags.

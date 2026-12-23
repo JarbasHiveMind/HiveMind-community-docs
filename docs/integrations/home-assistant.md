@@ -28,17 +28,11 @@ repository (category *Integration*) and install **HiveMind** instead of step 1.
     cp -r custom_components/hivemind /config/custom_components/
     ```
 
-2. Install the pre-release client library in the Home Assistant environment, or inside its
-    container. Home Assistant does not resolve pre-releases by itself. Without this step
-    it reports `RequirementsNotFound`:
+2. Restart Home Assistant.
 
-    ```bash
-    pip install --pre "hivemind_bus_client>=1.0.16a1"
-    ```
+3. Add the integration via **Settings → Devices & Services → Add Integration → HiveMind**.
 
-3. Restart Home Assistant.
-
-4. Add the integration via **Settings → Devices & Services → Add Integration → HiveMind**.
+Home Assistant installs the required client library when you add the integration.
 
 ---
 

@@ -2,14 +2,14 @@
 
 Drop your assistant into a group chat and let anyone in the room talk to it. The Matrix
 bridge logs into a [Matrix](https://matrix.org/) room as a bot, listens to what's said,
-and relays it to your hive — the reply lands back in the room as an ordinary message. To
+and relays it to your hive. The reply lands back in the room as an ordinary message. To
 everyone chatting, it's just another member who happens to know the weather and can set
 timers. Behind the scenes it's a HiveMind satellite like any other, holding an access
 key and forwarding utterances to hivemind-core.
 
 !!! abstract "In a nutshell"
     - Logs into Matrix as a bot with an access token and relays room messages to `hivemind-core`.
-    - HiveMind credentials come from the stored node identity (`hivemind-client --shared set-identity`); the `run` command takes no HiveMind flags.
+    - HiveMind credentials come from flags of the `run` command, or from the stored identity of the bridge (`hivemind-client --app matrix-bridge set-identity`).
     - The bridge client needs `allow-msg "recognizer_loop:utterance"`.
 
 Matrix is a federated chat protocol with optional end-to-end encryption per room. You register a bot account at any Matrix provider and the bridge logs in as that bot. The bridge reads only unencrypted messages, so use a room without encryption.
@@ -17,16 +17,16 @@ Matrix is a federated chat protocol with optional end-to-end encryption per room
 !!! tip "Beginner's mental model"
     The bridge logs into Matrix as a bot using an access token, joins a room, and
     relays whatever is said there to `hivemind-core`. Its HiveMind credentials come from the
-    [identity](../reference/glossary.md#node) you set once with `hivemind-client --shared set-identity`.
+    [identity](../reference/glossary.md#node) you set once with `hivemind-client --app matrix-bridge set-identity`.
 
 Before this page, register a client with [`hivemind-core add-client`](../reference/cli.md)
 (Quick Start Step 4). Then store its credentials on the machine that runs the bridge:
 
 ```bash
-hivemind-client --shared set-identity --key KEY --password PASSWORD --host HOST
+hivemind-client --app matrix-bridge set-identity --key KEY --password PASSWORD --host HOST
 ```
 
-The bridge reads only this shared identity. It has no HiveMind flags of its own.
+The bridge has its own identity since release 0.3.2a1. Without it, the bridge uses the shared one.
 
 ---
 
@@ -48,16 +48,21 @@ Usage: HiveMind-matrix run [OPTIONS]
 Options:
   --botname TEXT      Bot username (default: none — respond-to-every-message mode; set it
                       to switch to mention-only mode)
-  --matrixtoken TEXT  Matrix access token
+  --matrixtoken TEXT  Matrix access token (or the variable MATRIX_TOKEN)
   --matrixhost TEXT   Matrix homeserver URL (default: https://matrix.org)
   --room TEXT         Matrix room alias (default: #hivemind-bots:matrix.org)
+  --key TEXT          HiveMind access key (default: from the identity file)
+  --password TEXT     HiveMind password (default: from the identity file)
+  --host TEXT         HiveMind host, e.g. ws://127.0.0.1 (default: from the identity file)
+  --port INTEGER      HiveMind port (default: from the identity file, or 5678)
+  --self-signed       Accept a self-signed TLS certificate of the HiveMind server
+  --lang TEXT         Language of the messages in the room (default: en-us)
 ```
 
 Always pass `--room`. Without it, the bot joins the public default room.
 
-The `run` command takes no HiveMind credential flags. HiveMind credentials are
-read from the stored node identity (set once with `hivemind-client --shared set-identity`),
-which the bridge loads internally by constructing `HiveMindSolver` with `autoconnect: True` in its config.
+To keep the secrets out of the process list, set the variables `MATRIX_TOKEN`,
+`HIVEMIND_ACCESS_KEY` and `HIVEMIND_PASSWORD` in place of the flags.
 
 Example:
 
@@ -86,7 +91,9 @@ hivemind-core allow-msg "recognizer_loop:utterance" <id>
 ```
 
 Skipping this grant is the most common reason the bridge joins the room fine but posts
-"Error" back on every message instead of a reply. The bridge receives `speak` without a grant. Add further permissions if your use case
+"Error" back on every message instead of a reply. The bridge receives `speak` without a grant.
+
+Add further permissions if your use case
 requires access to specific skills or message types.
 
 ---

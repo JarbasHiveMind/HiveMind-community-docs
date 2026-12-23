@@ -50,7 +50,8 @@ Usage: hivemind-mattermost-bridge [OPTIONS]
 Mattermost (required):
   --mail TEXT      Mattermost bot account email / login id
   --pswd TEXT      Mattermost bot account password
-  --url TEXT       Mattermost server host (no scheme, e.g. chat.example.com)
+  --url TEXT       Mattermost server: a host name (https on port 443), or a URL
+                   such as https://chat.example.com:8443
 
 Mattermost (optional):
   --tag TEXT       Tag that triggers the bot in a channel (repeatable,
