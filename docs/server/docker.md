@@ -117,22 +117,23 @@ It is **not** selected by an environment variable — set it in the `database` b
     "hivemind-redis-db-plugin": {
       "host": "127.0.0.1",
       "port": 6379,
-      "password": "<redis-password>"
+      "password": "<redis password>"
     }
   }
 }
 ```
 
-The database holds the passwords of all clients, so protect it. Create `redis.conf` in
-`HIVEMIND_SERVER_CONFIG_FOLDER` with this line:
+Redis holds the access key and the password of each client, so it needs a password of its own.
+Before you start the container, make the file `redis.conf` in the folder
+`HIVEMIND_SERVER_CONFIG_FOLDER`. Write this line in it, with the password from `server.json`:
 
-```
-requirepass <redis-password>
+```text
+requirepass <redis password>
 ```
 
-Then run a Redis container alongside hivemind-core. It loads that file, and it publishes its port
-only on the loopback address of the host. `HIVEMIND_REDIS_PORT` must equal `port` in `server.json`,
-and `DATA_BASE_DIR` is the host folder for the Redis data:
+Then add a Redis container to the compose file. The `command:` line makes Redis read the file.
+The `127.0.0.1` in `ports:` publishes Redis only on this host, so a hivemind-core on another
+machine cannot use it. Set `HIVEMIND_REDIS_PORT` to the `port` from `server.json`:
 
 ```yaml
 services:
@@ -219,8 +220,12 @@ docker compose exec hivemind_core hivemind-core blacklist-skill "skill-homeassis
 5678 (and 5679) is reachable from the satellite network and not firewalled.
 
 **Cannot connect to Redis**: verify Redis is running
-(`docker compose exec hivemind_redis redis-cli ping` answers `NOAUTH` when it needs the password) and that the `database` block in
-`server.json` points at the right host/port.
+(`docker compose exec hivemind_redis redis-cli -a '<redis password>' ping`) and that the `database` block in
+`server.json` has the right host, port and password. The command prints `PONG`.
+
+**Redis answers without a password**: if `docker compose exec hivemind_redis redis-cli ping` prints
+`PONG`, Redis has no password. Correct the container as in [Redis backend](#redis-backend). If other
+machines could connect to it, also replace the access key and the password of each client.
 
 **Config changes ignored**: confirm your `server.json` is on the host folder mounted at
 `/home/hivemind/.config/hivemind-core`, and restart the container after each

@@ -270,20 +270,22 @@ The chain is **fail-closed**: an exception raised inside `review` / `review_bina
 
 When a policy denies a message, the originating client is notified on the bus with a `hive.policy.denied` message carrying the `denied_type`, `code`, `reason`, and `data` from the verdict.
 
-**The chain.** Operators configure the chain as an ordered list under `policy.chain` in `~/.config/hivemind-core/server.json`:
+**The chain.** Operators configure the chain as an ordered list under `policy.chain` in `~/.config/hivemind-core/server.json`.
+
+Your list replaces the default chain. With an OVOS agent, keep `hivemind-ovos-agent-policy` in it. Without this entry, the skill and intent blacklists of your clients have no effect, and no message tells you.
+
+In this example, `my-custom-policy` stands for your own plugin. If a plugin in the list is not installed, the chain does not build, also when the entry has `optional: true`. hivemind-core then denies every message.
 
 ```json
 {
   "policy": {
     "chain": [
       {"module": "hivemind-ovos-agent-policy"},
-      {"module": "my-custom-policy", "config": {"limit": 100}, "optional": true}
+      {"module": "my-custom-policy", "config": {}, "optional": true}
     ]
   }
 }
 ```
-
-Your list replaces the default one. Keep `hivemind-ovos-agent-policy` in it for an OVOS agent. Without it, the skill and intent blacklists of a client have no effect on its `BUS` messages, and hivemind-core reports nothing. `my-custom-policy` is an example name. When a module is not installed, also with `optional: true`, hivemind-core rejects every message for the agent. `hivemind-core policy list` shows the error.
 
 Each entry names a `module` (the entry-point name), an optional `config` dict passed to the plugin, and an optional `optional` flag. When the hook of an `optional: true` policy raises, hivemind-core logs the error, skips that policy and continues the chain. An error in the `apply` of a mutation denies the message, also for an optional policy. A mandatory policy that raises fails the chain closed. The built-in `MessageTypeACLPolicy` (the `allowed_types` ACL) is **always force-prepended** to the chain and is mandatory — it cannot be removed, made optional, or reordered, even if you list it explicitly. If the chain fails to build at startup, hivemind-core installs a `DenyAllPolicy` fallback that rejects everything until the config is fixed.
 
