@@ -11,9 +11,8 @@ Read the published site at [jarbashivemind.github.io/HiveMind-community-docs](ht
 Open an [issue](https://github.com/JarbasHiveMind/HiveMind-community-docs/issues) to report a wrong page, or a draft pull request to fix it.
 
 - `dev` is the integration branch. Start your branch from `dev`. Then select `dev` by hand as the base of your pull request, because GitHub preselects `master`.
-- `master` is the stable branch. Only this branch may deploy the published site.
-- The two branches have different page trees. If only `master` has the file, start from `master` and use it as the base.
-- The end of a page address gives its file. For example, `01_quickstart/` is `docs/01_quickstart.md`. The landing page of a section is the `index.md` in its folder: `concepts/` is `docs/concepts/index.md`. Use the branch menu on GitHub to find the branch that has the file.
+- `master` is the stable branch. Only this branch may deploy the published site, so a change on `dev` is not on the site until it also reaches `master`.
+- The end of a page address gives its file. For example, `quickstart/` is `docs/quickstart.md` and `concepts/mesh/` is `docs/concepts/mesh.md`. The landing page of a section is the `index.md` in its folder: `satellites/` is `docs/satellites/index.md`. Edit the file on `dev`: use the branch menu on GitHub to change from `master` to `dev`.
 - Without write access, [fork the repository](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/fork-a-repo) and open the pull request from your fork. When you create the fork, clear the option that copies only the default branch. The fork then has `dev` too.
 
 An AI agent maintains these pages. A separate review agent checks each pull request before the merge. [AGENTS.md](AGENTS.md) has the build commands, the page rules and the review rules.
