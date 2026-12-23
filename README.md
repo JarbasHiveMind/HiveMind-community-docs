@@ -8,7 +8,7 @@ Read the published site at [jarbashivemind.github.io/HiveMind-community-docs](ht
 
 ## Contribute
 
-Open an [issue](https://github.com/JarbasHiveMind/HiveMind-community-docs/issues) to report a wrong page, or a draft pull request to fix it.
+Open an [issue](https://github.com/JarbasHiveMind/HiveMind-community-docs/issues) to report a wrong page, or a draft pull request to fix it. An issue needs a GitHub account, but no Git. Give the address of the page, the wrong text and the correct text if you know it.
 
 - `dev` is the integration branch. Start your branch from `dev`. Then select `dev` by hand as the base of your pull request, because GitHub preselects `master`.
 - `master` is the stable branch. Only this branch may deploy the published site, so a change on `dev` is not on the site until the maintainer brings it to `master`.
