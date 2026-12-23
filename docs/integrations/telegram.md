@@ -77,7 +77,9 @@ hivemind-client --app telegram-bridge set-identity --key KEY --password PASSWORD
 
 The bridge has this identity of its own since release 0.1.1a1. If the bridge used the shared
 identity before with the same access key, hivemind-core refuses the new one. Run
-`hivemind-core reset-noise-pin <id>` on the server. The port does not come from the
+`hivemind-core reset-noise-pin <id>` on the server.
+
+The port does not come from the
 identity, so pass `--port` when it is not `5678`. `--site-id` only labels the location of the
 bridge.
 
