@@ -114,7 +114,7 @@ mode this is `ovos-messagebus`):
 | `hive.client.disconnect`       | A client disconnects (payload carries `key`, `peer`).                        |
 | `hive.client.connection.error` | `hivemind-core` rejects an invalid access key, a connection that cannot offer the v3 Noise handshake, or a handshake that it ends itself. A [wrong password](#connection-errors-and-observability) does not always cause this event. |
 
-`key` names the CLIENT and `peer` names the CONNECTION. Two satellites can hold the same
+`key` names the CLIENT and `peer` names the CONNECTION. Two connections can use the same
 access key, so a consumer that keys on `key` alone cannot tell their connect and disconnect
 events apart.
 
@@ -148,11 +148,15 @@ cannot offer it` at `WARNING` and
 | It connected before, so both sides hold a pinned key | `ERROR`: `FAILED: handshake failure: InvalidTag` | `protocol v3 handshake failed` | `1008`, `handshake failure: InvalidTag` |
 | Too many failures | `ERROR`: `FAILED: too many failed handshakes` | `protocol v3 handshake failed` | `1008`, `too many failed handshakes` |
 
-The second row has another cause when the server log also has the line `client Noise static key
-contradicts the pinned key`. Then the password is correct, but the Noise key is not the
-pinned one. If you reinstalled or replaced the satellite, run `hivemind-core reset-noise-pin <id>`
-on the server. If you did not, another device has its credentials. Do not reset the pin: delete the
-client and add a new one.
+When the server log also has the line `client Noise static key contradicts the pinned key`, the
+password is correct, but the Noise key is not the pinned one:
+
+- You reinstalled or replaced the satellite, or gave its application an
+  [identity of its own](../concepts/security.md#identity-file): run `hivemind-core reset-noise-pin <id>`
+  on the server.
+- Two applications use the access key: add a client for each one.
+- None of these: another device can have the credentials. Do not reset the pin. Delete the client
+  and add a new one.
 
 With a wrong password, the signs of the second row occur one time for each start of the satellite. The next attempts of the same
 process give the signs of the first row. In both rows the satellite logs
@@ -184,7 +188,7 @@ An operator can observe rejected connections in two ways:
    different for each connection. The cause can be a wrong password or a Noise key that changed.
    Look at the `FAILED:` line of the server log and at the log of the satellite. If you
    reinstalled the server, run [`forget-server`](../reference/cli.md#forget-server) on the
-   satellite. A new satellite with a
+   satellite, and restart the satellite. A new satellite with a
    wrong password can fail with no event.
 2. **Read the logs.** Each `hive.client.connection.error` event also has an `ERROR` line in
    `journalctl -u hivemind-core`. To follow these lines, use

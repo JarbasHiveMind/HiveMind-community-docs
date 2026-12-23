@@ -134,12 +134,12 @@
     3. Check the firewall allows port 5678 (WebSocket), or 5679 if you installed the HTTP
        transport.
     4. If you reinstalled the server, its key changed. Run
-       `hivemind-client --app voice-sat forget-server` on the satellite.
+       `hivemind-client --app voice-sat forget-server` on the satellite, and restart the satellite.
     5. If you reinstalled the satellite, its credentials are gone and its Noise key changed. The
        access key and the password stay the same. On the satellite, run
        `hivemind-client --app voice-sat set-identity --key KEY --password PASSWORD --host HOST`.
-       On the server, run `hivemind-core reset-noise-pin <id>`. `hivemind-core list-clients` shows
-       the ID, the access key and the password. Without the reset, `test-identity` can report
+       On the server, run `hivemind-core reset-noise-pin <id>`. `hivemind-core export-clients`
+       shows the ID, the access key and the password. Without the reset, `test-identity` can report
        success, but the server log has `contradicts the pinned key`.
 
 ??? question "A satellite connects but gives no answer"
