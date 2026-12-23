@@ -182,7 +182,7 @@ The application name is fixed in the code of the application. These are examples
 | HiveMind-matrix-bridge | `matrix-bridge` |
 | hivemind-telegram-bridge | `telegram-bridge` |
 
-The page of each satellite and integration gives its name.
+The page of each bridge gives its name.
 
 With a wrong name, the command reports success but writes a file that no application reads. The satellite continues with the shared file, or has no identity when there is no shared file.
 

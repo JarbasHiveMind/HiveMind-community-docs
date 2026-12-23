@@ -158,8 +158,8 @@ Options:
 
 `NODE_ID` is a positional argument; omit it to pick from a prompt. Deleting a client
 permanently revokes its credentials, so the command confirms interactively unless `--yes`
-is passed. If the client is connected, hivemind-core closes the connection when the next
-message of that client arrives.
+is passed. If the client is connected, hivemind-core closes the connection at the next message
+of that client. On a WebSocket it can also do this at the next keepalive.
 
 ### allow-msg / blacklist-msg
 

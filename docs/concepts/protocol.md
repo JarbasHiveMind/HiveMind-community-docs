@@ -158,8 +158,8 @@ is made to send this mirror. It sends nothing, because the client library
 
 To send a message from a satellite to hivemind-core, emit `hive.send.upstream` on the local
 bus of the satellite, with `msg_type` and `payload`. The client must have that bus bound to
-the connection, and `slave_mode` does this. This part of `slave_mode` works. hivemind-core can then also put messages on that
-bus.
+the connection, and `slave_mode` does this. This part of `slave_mode` works.
+hivemind-core can then also put messages on that bus.
 
 For the other direction, emit `hive.send.downstream` on the OVOS bus of the server. The
 hivemind-ovos-agent-plugin reads it there. What `peer` does depends on `msg_type`:
@@ -210,8 +210,8 @@ The sealing is a **hybrid envelope**: a random AES-256-GCM session key is wrappe
     signature gives `dropping unverifiable origin`.
 
     An `INTERCOM` for another node must travel inside a `PROPAGATE`, or inside an `ESCALATE`
-    when the target is above the sender. hivemind-core then relays it without a check, and the target node checks it. hivemind-core
-    does not relay a bare `INTERCOM`. Do not put an `INTERCOM` in a `QUERY` or a `CASCADE`:
+    when the target is above the sender. hivemind-core then relays it without a check, and the
+    target node checks it. hivemind-core does not relay a bare `INTERCOM`. Do not put an `INTERCOM` in a `QUERY` or a `CASCADE`:
     those types do not use the `INTERCOM` check.
 
 See [Bootstrapping satellite-to-satellite trust](security.md#bootstrapping-satellite-to-satellite-trust) for the key-pinning rules.
