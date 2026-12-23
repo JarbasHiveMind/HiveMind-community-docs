@@ -214,6 +214,8 @@ them. Why bother? Because it lets two processes on one host talk over the HiveMi
 protocol as if they were across the room. For example, one OVOS instance can pass the
 utterances that it does not handle to a second one through
 [ovos-hivemind-pipeline-plugin](https://github.com/JarbasHiveMind/ovos-hivemind-pipeline-plugin).
+Store the credentials of that plugin with
+`hivemind-client --app ovos-hivemind-pipeline-plugin set-identity`.
 
 ---
 

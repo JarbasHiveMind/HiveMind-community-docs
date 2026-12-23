@@ -94,7 +94,7 @@ The access key is an identifier, not a secret by itself. A query parameter can a
     The Usenet transport (`hivemind-usenet`, class `UsenetWormhole`, entry point
     `hivemind-usenet-wormhole`) relays HiveMind traffic over Usenet — a
     store-and-forward, censorship-resistant carrier. It is **experimental**. Install
-    it with `pip install --pre hivemind-usenet`, on Python 3.10 to 3.12.
+    it with `pip install --pre hivemind-usenet`, on Python 3.11 or 3.12.
 
 ---
 

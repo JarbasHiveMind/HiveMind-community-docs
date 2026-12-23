@@ -86,7 +86,7 @@
 | Term | Definition |
 |---|---|
 | **HiveBeacon** | A proof of concept for UDP-broadcast discovery. It is not a package, and hivemind-core does not use it. The default LAN discovery transport is mDNS/Zeroconf (with UPnP/SSDP as an off-by-default legacy option). See [Auto Discovery](../concepts/discovery.md). |
-| **GGWave pairing** | An audio-based pairing mechanism that exchanges connection details over sound. Proof-of-concept. See [Auto Discovery](../concepts/discovery.md). |
+| **GGWave pairing** | An audio-based pairing mechanism that exchanges connection details over sound. Proof-of-concept. hivemind-core does not start it. See [Auto Discovery](../concepts/discovery.md). |
 
 ---
 

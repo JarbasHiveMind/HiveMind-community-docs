@@ -70,6 +70,11 @@ pip install ovos-stt-plugin-server     # or any other STT plugin
 pip install ovos-tts-plugin-server     # or any other TTS plugin
 ```
 
+The optional key `tts_prefetch` (default `false`) starts the synthesis of a reply when the server
+sends the reply text, for a client that has a grant for `speak:synth`. The audio then arrives
+earlier. While one synthesis runs, a request for a different sentence waits, and so does each bus
+message for all satellites.
+
 ---
 
 ## Audio flow

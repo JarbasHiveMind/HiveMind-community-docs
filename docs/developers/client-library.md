@@ -96,6 +96,10 @@ msg = HiveMessage(
 client.emit(msg)
 ```
 
+`emit()` sends nothing before the handshake is complete. It waits for a maximum of 10 seconds,
+and then raises `HandshakeNotComplete`. When the connection is down, `emit()` raises a
+`RuntimeError`. `HandshakeNotComplete` is also a `RuntimeError`, so one `except` handles both.
+
 ---
 
 ## Handling responses
@@ -151,7 +155,11 @@ client.emit(HiveMessage(HiveMessageType.QUERY, HiveMessage(HiveMessageType.BUS, 
 ```
 
 The last message is `hive.query.complete` after an answer, or `hive.query.timeout` when no node
-answers. The client needs the same `recognizer_loop:utterance` grant as for a `BUS` message. It
+answers. When a policy denies the request, no `QUERY` message arrives. hivemind-core sends a
+`BUS` message `hive.policy.denied`, which
+`client.on_mycroft("hive.policy.denied", handler)` receives.
+
+The client needs the same `recognizer_loop:utterance` grant as for a `BUS` message. It
 also needs `can_escalate`, which is on by default.
 
 Send, listen, react — that's the entire loop. Everything below is refinement on top of

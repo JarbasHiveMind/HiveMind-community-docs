@@ -56,6 +56,8 @@ Commands:
 ```
 
 > `NODE_ID` (and `MSG_TYPE` / `SKILL_ID` / `INTENT_ID`) are **positional** arguments, not options. `NODE_ID` can be the numeric ID or the access key of the client. If you omit it and there are two or more clients, the command shows a list and asks for one. With one client, it selects that client without a question. With no client, it prints `No clients found!`.
+>
+> A deleted client keeps its row, so it counts as a client here. When only a deleted client is left, a command without `NODE_ID` selects that row and reports success, but no device gets the grant.
 
 ### print-config
 
@@ -130,7 +132,8 @@ is `false`.
 ### list-clients
 
 Lists all registered clients with their node IDs, names, access keys and passwords. The
-passwords are in clear text. For the grants of a client, see `policy test`.
+passwords are in clear text. A deleted client stays in the list with the access key `revoked`.
+For the grants of a client, see `policy test`.
 
 ### export-clients
 
@@ -154,7 +157,8 @@ Options:
 
 `NODE_ID` is a positional argument; omit it to pick from a prompt. Deleting a client
 permanently revokes its credentials, so the command confirms interactively unless `--yes`
-is passed.
+is passed. If the client is connected, hivemind-core closes the connection when the next
+message of that client arrives.
 
 ### allow-msg / blacklist-msg
 
@@ -249,14 +253,18 @@ Usage: hivemind-core migrate-db [OPTIONS]
 Options:
   --from MODULE  Source database backend module (default: hivemind-json-db-plugin)
   --to MODULE    Target database backend module (default: hivemind-sqlite-db-plugin)
+  --replace      Replace the clients of the target that have the id of another client
+                 in the source
 ```
 
 `--from` and `--to` take full plugin module names (e.g. `hivemind-json-db-plugin`, `hivemind-sqlite-db-plugin`, `hivemind-redis-db-plugin`).
 
 The command ignores the `database` block of `server.json`: it always uses the name `clients`,
 the subfolder `hivemind-core` and the default Redis address. It also does not change
-`database.module`, so set that yourself afterwards. A migration to the JSON backend stores
-nothing, see [HiveMind-core issue 427](https://github.com/JarbasHiveMind/HiveMind-core/issues/427).
+`database.module`, so set that yourself afterwards.
+
+When the target holds a different client with the same id, the command copies nothing and names
+the ids. Repeat it with `--replace` to overwrite those clients.
 
 ### policy
 
@@ -384,13 +392,19 @@ to confirm credentials still work after a server-side change.
 Usage: hivemind-client forget-server [OPTIONS]
 
 Options:
-  --host TEXT     Server host
-  --port INTEGER  Server port
+  --host TEXT        Server host (default: from the identity file)
+  --port INTEGER     Server port (default: from the identity file)
+  --pinned-key TEXT  Drop the pin with this key that is stored under a server node_id,
+                     not under host:port
 ```
 
 Drops the pinned Noise static key for a master server. Reinstalling the master or
 restoring it from a backup gives it a new key, so the satellite stops connecting until its
 old pin is cleared with this command.
+
+The HTTP client stores its pin under the `node_id` of the server. The command also drops that pin
+when it has the same key as the `host:port` pin. Otherwise it prints the remaining pins, each with
+the `--pinned-key` option that drops it. Do not use `--pinned-key` with `--host` or `--port`.
 
 ### terminal
 

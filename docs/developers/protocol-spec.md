@@ -221,9 +221,12 @@ text frame. The first byte of the plaintext is a marker, and the body follows it
 | `0x04` | A middle chunk |
 | `0x05` | The last chunk |
 
-Split a body of more than 65000 bytes into chunks of 65000 bytes. Send the chunks of one
-message in order, with no other message between them. The receiver drops a message of more than
-32 MiB.
+Split a body of more than 65000 bytes into chunks of 65000 bytes or less. Send the chunks of one
+message in order, with no other message between them. A receiver must accept chunks of any size.
+The Python library starts a binary message on a WebSocket with a chunk of 8192 bytes, and doubles
+the size up to 65000.
+
+The server closes the connection with code `1008` when a message has more than 32 MiB.
 
 ### `SupportedEncodings` (from `encryption.py`)
 

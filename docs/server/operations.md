@@ -151,6 +151,7 @@ address, in 60 seconds, it refuses the next handshake. It closes that connection
 `too many failed handshakes`. Only then do the `ERROR` line and the event
 `protocol v3 handshake failed` appear. The
 [`handshake_failure*` keys](../reference/config.md#handshake_failures_per_key-handshake_failures_per_ip-handshake_failure_window) set these limits.
+Wait until that time has passed before you test a corrected password.
 
 An operator can observe rejected connections in two ways:
 
