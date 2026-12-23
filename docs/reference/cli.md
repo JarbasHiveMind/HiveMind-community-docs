@@ -317,7 +317,9 @@ Options:
   --siteid TEXT    Site identifier for context routing
 ```
 
-Writes `~/.config/hivemind/_identity.json`.
+Writes the file that `--app` or `--shared` selects. Without either option, it changes an
+existing `~/.config/hivemind/_identity.json` and refuses to create one. See
+[Identity file](../concepts/security.md#identity-file).
 
 ### test-identity
 

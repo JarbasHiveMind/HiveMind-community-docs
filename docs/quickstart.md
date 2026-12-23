@@ -186,9 +186,9 @@ hivemind-client --shared set-identity \
   --siteid living-room
 ```
 
-`--shared` writes `~/.config/hivemind/_identity.json` and creates it when absent. It requires `hivemind-bus-client` 1.3.0a1 or later; install the prerelease with `uv pip install --prerelease=allow "hivemind-bus-client>=1.3.0a1"`. Every satellite command reads the shared file by default, so you only do this once.
+`--shared` writes `~/.config/hivemind/_identity.json` and creates it when absent. It requires `hivemind-bus-client` 1.3.0a1 or later; install the prerelease with `uv pip install --prerelease=allow "hivemind-bus-client>=1.3.0a1"`. A satellite that has no identity file of its own uses the shared file, so you only do this once for each device.
 
-An application that keeps its own identity uses `hivemind-client --app <name> set-identity` instead. The option goes before the subcommand and stores the identity under `~/.config/hivemind/<name>/`. Without `--app` or `--shared`, the CLI reads an existing shared file but refuses to create one.
+To give one satellite its own identity, use `hivemind-client --app <name> set-identity` instead. The option goes before the subcommand and stores the identity under `~/.config/hivemind/<name>/`. That file then wins over the shared one. The satellite fixes the name: `voice-sat` for `HiveMind-voice-sat`. The other names are in [Identity file](concepts/security.md#identity-file). Without `--app` or `--shared`, `set-identity` overwrites the values in an existing shared file, and refuses to create one.
 
 ---
 

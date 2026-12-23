@@ -157,7 +157,7 @@ A scatter/gather request: like `PROPAGATE`, but every reachable node may answer.
 - **Payload**: a nested `HiveMessage` (wrapping a `BUS` message)
 - **Permission**: the sending client must have `can_propagate = True`
 - **hivemind-core behaviour (request)**: hivemind-core tries its local agent, then forwards the CASCADE to all other connected peers and upstream. Every node that can answer sends a response.
-- **hivemind-core behaviour (response)**: response messages (`is_response = True`) are routed back toward the originator. At the originator's hivemind-core, a `cascade_select_callback` (if configured) collects all responses and picks a winner. Without a select callback, each response is forwarded individually.
+- **hivemind-core behaviour (response)**: response messages (`is_response = True`) are delivered only along the return path recorded for their `query_id`, as for QUERY. At the originator's hivemind-core, a `cascade_select_callback` (if configured) collects all responses and picks a winner. Without a select callback, each response is forwarded individually.
 - **Client behaviour**: `CascadeAggregator` on the client side buffers responses for a `cascade_timeout` window (default 5 s). Once the timer expires — or the expected number of responses has arrived — the `cascade_select_callback` picks the best response and delivers it.
 - **Trust**: unlike QUERY responses (which come from a known upstream node), CASCADE responses can originate from any node in the hive. The select callback is responsible for choosing among potentially untrusted responses.
 - **Response metadata fields**: same as QUERY (`query_id`, `originator_peer`, `responder_peer`, `is_response`).
@@ -233,7 +233,7 @@ Three commands, carried in the payload as `cmd`:
 | `collect` | none | `messages`: a list of `{deposit_id, payload}` |
 | `ack` | `deposit_ids` | `removed` |
 
-Every RENDEZVOUS reply from hivemind-core carries `mailbox_node`, including refusals. It names the node that answered, or is `null` when that node has no identity yet. Mail is held per node. A depositor and a collector attached to different nodes can compare this field and see that they did not meet. An empty `messages` list alone does not show that case.
+Every RENDEZVOUS reply from hivemind-core carries `status` (`"ok"` or `"error"`) and `mailbox_node`, refusals included. `mailbox_node` is the public key of the node that answered, or `null` when that node has no identity yet. Mail is held per node. A depositor and a collector can compare this field to see whether they reached the same node. Two `null` values must not compare equal, because they can come from two different nodes. An empty `messages` list alone does not show that the nodes differ.
 
 Only `INTERCOM` may be deposited: it is the one type the relay has no reason to look inside. That is a routing rule, not a confidentiality guarantee — nothing about the message *type* makes a payload encrypted, and the relay does not inspect one to check. Encrypt to the recipient's public key before depositing, which is what `hivemind_rendezvous.client.make_deposit_envelope` does.
 
@@ -245,7 +245,13 @@ The address is deliberately an access key and **not** a public key. A public key
 
 **Limits.** A deposit is refused with `invalid_ttl` for a non-integer or non-positive `ttl`, `payload_too_large` above 256 KiB, `mailbox_full` at the per-mailbox cap, and `too_many_mailboxes` at the store cap. Messages expire after seven days.
 
-A node that is not a rendezvous point returns an error with reason `not_a_rendezvous_node`. A connection with no authenticated access key returns `no_client_identity`. These errors are distinct from a successful collect that returns no messages.
+A refusal has `status` `"error"` and a `reason`. A node that is not a rendezvous point replies:
+
+```json
+{"status": "error", "reason": "not_a_rendezvous_node", "mailbox_node": "<public key of the node>"}
+```
+
+A connection with no authenticated access key gets the reason `no_client_identity`. A successful collect that finds no mail is different: it has `status` `"ok"` and an empty `messages` list.
 
 ---
 

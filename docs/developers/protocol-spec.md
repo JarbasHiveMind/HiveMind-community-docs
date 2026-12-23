@@ -73,12 +73,35 @@ encrypted session. Field names below are lifted straight from the reference impl
 
 ### Malformed frames
 
-The decoder distinguishes an unreadable frame from a frame that arrives before the session exists.
+hivemind-core closes the connection for some bad frames and drops others. The result depends on whether the Noise session exists.
 
-- A malformed `HELLO` or `HANDSHAKE` frame closes the connection with code `1008` and reason code `malformed_frame`, whether or not the Noise session exists. Any other unreadable frame before the Noise session exists also closes the connection.
-- After the Noise session exists, any other malformed frame is dropped. The server logs the exception class and peer, not the frame contents, because a frame can contain speech or credentials.
-- A non-Noise payload on a protocol v3 session is rejected with code `1008` and reason code `non_noise_frame`. A Noise frame that fails authentication, including a tampered, replayed or out-of-order frame, is rejected with code `1008` and reason code `invalid_noise_frame`.
-- An authenticated frame whose JSON body is not UTF-8 is dropped. A `None` return from the decoder can also mean that a multi-frame message is still being reassembled. The caller must keep receiving.
+Before the Noise session exists, it closes the connection for:
+
+- a frame that it cannot read
+- a readable cleartext frame of any type other than `HELLO` and `HANDSHAKE`
+
+In the Noise session, it closes the connection for:
+
+- a text frame
+- a binary frame that is not a valid Noise message, which includes a tampered, replayed or out-of-order one
+- a `HELLO` or `HANDSHAKE` whose frame or payload object it cannot read
+
+It drops any other message that it cannot read, and the session continues. A message whose JSON is not UTF-8 is one example. The server logs the exception class and the peer, but not the frame, because a frame can contain speech or credentials.
+
+Over WebSocket, the client sees code `1008` and the reason `invalid message` in all these cases. The reason does not tell them apart. The server keeps a more exact code in its own rejection record, which the client never receives:
+
+| Server-side code | Cause |
+|---|---|
+| `malformed_frame` | A frame, or a `HELLO` or `HANDSHAKE` payload, that it cannot read |
+| `unencrypted_frame` | A cleartext frame before the session that is not `HELLO` or `HANDSHAKE` |
+| `non_noise_frame` | A text frame in the session |
+| `invalid_noise_frame` | A binary frame in the session that fails Noise decryption |
+
+A readable `HANDSHAKE` whose `noise.msg` is absent or is not hex is a separate case. During the handshake it closes the connection with code `1008` and the reason `malformed Noise envelope`. In an established session it is ignored.
+
+A `route` entry that is not an object with a `source` is ignored.
+
+A large message arrives in several Noise frames. A frame that holds only a part of a message is not an error: continue to receive until the message is complete.
 
 ### Connection setup sequence
 
