@@ -274,12 +274,14 @@ When a policy denies a message, the originating client is notified on the bus wi
 {
   "policy": {
     "chain": [
-      {"module": "hivemind-intent-quota-policy", "config": {"limit": 100}},
+      {"module": "hivemind-ovos-agent-policy"},
       {"module": "my-custom-policy", "config": {}, "optional": true}
     ]
   }
 }
 ```
+
+This list replaces the default chain. With an OVOS agent, keep `hivemind-ovos-agent-policy` in it: without this entry, the skill and intent blacklists of your clients have no effect, and no message tells you. `my-custom-policy` stands for the name of your own plugin. If a plugin in the list is not installed, the chain does not build, also when the entry has `optional: true`.
 
 Each entry names a `module` (the entry-point name), an optional `config` dict passed to the plugin, and an optional `optional` flag. An `optional: true` policy that raises is logged and skipped (the chain continues); a mandatory policy that raises fails the chain closed. The built-in `MessageTypeACLPolicy` (the `allowed_types` ACL) is **always force-prepended** to the chain and is mandatory — it cannot be removed, made optional, or reordered, even if you list it explicitly. If the chain fails to build at startup, hivemind-core installs a `DenyAllPolicy` fallback that rejects everything until the config is fixed.
 
