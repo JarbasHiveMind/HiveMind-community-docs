@@ -52,21 +52,27 @@ directory:
 uv venv
 source .venv/bin/activate
 uv pip install --prerelease=allow hivemind-bus-client
+export XDG_CONFIG_HOME="$PWD/client-config"
 python -u probes/tree_probe.py all
 ```
 
+`XDG_CONFIG_HOME` puts the client identities in the `client-config` directory, so your own
+files in `~/.config/hivemind` do not change. Use the same terminal for the rest of this
+page.
+
 To run one probe, give its name instead of `all`. Each probe prints a `VERDICT` line
-between the client logs:
+between the client logs. `ERROR` in that line means that a leaf could not connect:
 
 | Probe | What it does | Good result |
 |---|---|---|
 | `escalate` | `sat-1a` sends an utterance up the tree in an `ESCALATE` | `SENT` (see below) |
 | `propagate` | `sat-1a` sends a message that must reach `sat-2b` through the root | `PASS` |
 | `intercom` | `sat-1a` sends an encrypted, signed message to `sat-2b`. `sat-2a` must not get it | `PASS` |
-| `query` | `sat-2b` sends a forged QUERY response that names `sat-1a`. The mesh must drop it | `SAFE` |
+| `query` | `sat-2b` sends a forged QUERY response that names `sat-1a`. The mesh must drop it | `query-forgery: SAFE` |
 
-`ESCALATE` is one-way, so no answer returns to the leaf. The `escalate` probe prints
-`SENT` without a check of the delivery. Look for the message in the log of the root:
+`ESCALATE` is one-way, so no answer returns to the leaf. The `escalate` probe always prints
+`SENT` and "delivery confirmed", but it does not check the delivery. Look for the message
+in the log of the root:
 
 ```bash
 docker compose logs m0 | grep "Received escalate message"
@@ -78,7 +84,8 @@ The `query` probe sends no real query. It tests only that a forged response is d
 
 This check stops `r1` and shows that a leaf of `r2` still gets answers. The probe script
 cannot do it, because each probe starts `sat-1a`, a leaf of `r1`. Use the `ping` command
-of the client library on a [fresh mesh](#reset-the-mesh):
+of the client library instead. If you ran the probes, [reset the mesh](#reset-the-mesh)
+first:
 
 ```bash
 docker stop hivetree-r1
@@ -87,7 +94,8 @@ hivemind-client --app hivetree-check ping --host 127.0.0.1 --port 6702 \
 ```
 
 The key and the password are the `SAT2A` values in `.env`. The command ends after about
-five seconds and prints a `== Hive Map ==` with at least one node.
+five seconds and prints a `== Hive Map ==` with at least one node below `[self]`. The map
+does not show which relays run.
 
 ## Reset the mesh
 
@@ -101,14 +109,19 @@ Start a fresh mesh before you change from one to another:
 
 ```bash
 docker compose down -v
-rm -rf ~/.config/hivemind/hivetree-check ~/.config/hivemind/_chat_*.json
+rm -rf client-config
 docker compose --env-file .env up -d
 ```
 
-The `rm` command deletes the identities of the `ping` command and of the chatroom demo,
-which hold the keys of the old servers. The probe script deletes its own.
+The `rm` command deletes the client identities, which hold the keys of the old servers.
+Wait until both relays have connected again.
 
-To remove the mesh, run only `docker compose down -v`.
+To remove the mesh and its image:
+
+```bash
+docker compose down -v
+docker image rm hivetree-node
+```
 
 ## Configuration notes
 

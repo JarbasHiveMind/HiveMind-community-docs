@@ -59,7 +59,7 @@ hivetree mesh with the test credentials of that mesh.
 2. Start an [OVOS translate server](https://github.com/OpenVoiceOS/ovos-translate-server),
    and put its address in `TRANSLATE_URL` below.
 
-3. Install the demo and run it:
+3. In a directory outside `hivetree`, install the demo and run it:
 
 ```bash
 git clone https://github.com/JarbasHiveMind/hivemind-chatroom
@@ -67,8 +67,12 @@ cd hivemind-chatroom
 uv venv
 source .venv/bin/activate
 uv pip install --prerelease=allow .
+export XDG_CONFIG_HOME="$PWD/client-config"
 TRANSLATE_URL=http://127.0.0.1:9689 python -m hivemind_chatroom.demo
 ```
+
+`XDG_CONFIG_HOME` keeps the identities of the demo in the `client-config` directory. They
+hold the keys of the mesh servers, so delete that directory each time you reset the mesh.
 
 When the translate server does not answer, the messages still arrive. Each one then shows
 the original text after `[untranslated]`.

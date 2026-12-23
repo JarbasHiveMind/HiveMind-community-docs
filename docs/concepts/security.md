@@ -116,7 +116,7 @@ The check runs in **two places**:
 
 ### RSA identity (asymmetric)
 
-Each node maintains an **RSA 2048-bit** key pair, PEM-encoded and stored at `~/.config/hivemind/HiveMindComs.pem`. Encryption uses PKCS#1 OAEP; signatures use PSS with SHA-256. The public key is exchanged in the encrypted `HELLO` after the handshake. The RSA keys are used for:
+Each node maintains an **RSA 2048-bit** key pair, PEM-encoded and stored as `HiveMindComs.pem` in the directory of its [identity file](#identity-file). Encryption uses PKCS#1 OAEP; signatures use PSS with SHA-256. The public key is exchanged in the encrypted `HELLO` after the handshake. The RSA keys are used for:
 
 - **INTERCOM** — encrypting point-to-point messages so intermediate nodes cannot read them
 - **Node authentication** — verifying sender identity on INTERCOM messages via signature
@@ -169,7 +169,7 @@ hivemind-client --app voice-sat set-identity \
   --siteid living-room
 ```
 
-- Use an access key that no other identity uses: make one with `hivemind-core add-client`. The server pins one identity for each access key and refuses a second one.
+- Use an access key that no other identity uses: make one with `hivemind-core add-client`, and grant its message types with `hivemind-core allow-msg`. The server pins one identity for each access key and refuses a second one.
 - Give all the values. The application reads only its own file when that file exists, so a value that is absent there is not taken from the shared file.
 - The option goes before `set-identity`. To test this identity, run `hivemind-client --app voice-sat test-identity`.
 

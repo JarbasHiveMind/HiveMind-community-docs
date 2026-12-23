@@ -136,7 +136,7 @@ A routed request that expects exactly one response, correlated by a `query_id`. 
 - **Payload**: a nested `HiveMessage` (typically wrapping a `BUS` message)
 - **Permission**: the sending client must have `can_escalate = True`
 - **hivemind-core behaviour (request)**: hivemind-core attempts to answer from its local agent (within a timeout). If the local agent answers, a QUERY response is sent back immediately. If not, the request is forwarded upstream via `query_to_master`. At the top-level master with no upstream, a `hive.query.timeout` error response is returned.
-- **hivemind-core behaviour (response)**: messages with `metadata["is_response"] = True` go only to the connection that the request with the same `query_id` came from, whatever `originator_peer` or `route` they contain. A response whose `query_id` matches no recorded request is dropped.
+- **hivemind-core behaviour (response)**: messages with `metadata["is_response"] = True` go only to the connection that the request with the same `query_id` came from, and only when `originator_peer` or `route` also leads there. Those fields cannot send a response to another connection. A response whose `query_id` matches no recorded request is dropped.
 - **Response metadata fields**:
 
 | Field | Description |

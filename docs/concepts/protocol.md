@@ -78,16 +78,16 @@ subscribe to different halves of the list. Here's who does what:
 
 ### hivemind-core (server side)
 
-- **Accepts**: `BUS`, `SHARED_BUS`, `PROPAGATE`, `ESCALATE`, `QUERY`, `CASCADE`, `INTERCOM`, `RENDEZVOUS`
+- **Accepts**: `BUS`, `SHARED_BUS`, `PROPAGATE`, `ESCALATE`, `QUERY`, `CASCADE`, `INTERCOM`, `RENDEZVOUS`, and `BROADCAST` from an admin client
 - **Emits**: `BUS`, `PROPAGATE`, `BROADCAST`, `QUERY`, `CASCADE`, `INTERCOM`, `RENDEZVOUS`
 
 ### Satellite (client protocol)
 
 - **Accepts**: `BUS`, `PROPAGATE`, `BROADCAST`, `QUERY`, `CASCADE`, `INTERCOM`, `RENDEZVOUS`
-- **Emits**: `BUS`, `SHARED_BUS`, `PROPAGATE`, `ESCALATE`, `QUERY`, `CASCADE`, `INTERCOM`, `RENDEZVOUS`
+- **Emits**: `BUS`, `SHARED_BUS`, `PROPAGATE`, `ESCALATE`, `QUERY`, `CASCADE`, `INTERCOM`, `RENDEZVOUS`, and `BROADCAST` when it is an admin client
 
 Notice the asymmetry: only a satellite emits `ESCALATE` (it asks upward) and `SHARED_BUS`
-(it mirrors its own bus), and only hivemind-core emits `BROADCAST` (it commands
+(it mirrors its own bus), and `BROADCAST` comes from hivemind-core or an admin client (it commands
 downward). The verb you're allowed to send depends on which end of the connection you
 are.
 
@@ -156,7 +156,9 @@ hivemind-ovos-agent-plugin reads it there. What `peer` does depends on `msg_type
   local bus. Without `peer`, nothing is sent and no error is reported. A `peer` that names
   no connected satellite produces `hive.client.send.error`.
 - With `propagate` or `broadcast`, `peer` is ignored and the message goes to **every**
-  connected client.
+  connected client. The payload is then a nested message, `{"msg_type": "bus", "payload":
+  {...}}`. A satellite acts on it only when `site_id` equals its own site. For
+  `propagate`, the satellite must also trust the source.
 
 This example makes one satellite speak:
 
@@ -230,8 +232,8 @@ carries a little bookkeeping. A QUERY response is itself a `HiveMessage(HiveMess
 
 hivemind-core does not process a QUERY response (`is_response = True`) as a new request.
 When a request arrives, it records the connection that the `query_id` came from. It
-delivers a response only to that connection, whatever `originator_peer` or `route` the
-response contains. A response whose `query_id` matches no recorded request is dropped. A
+delivers a response only to that connection, and only when `originator_peer` or `route`
+also leads there. Those fields cannot send it to another connection. A response whose `query_id` matches no recorded request is dropped. A
 satellite does not make this check. It accepts each QUERY response that its own
 hivemind-core sends.
 

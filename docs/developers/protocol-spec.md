@@ -85,6 +85,8 @@ hivemind-core closes the connection for some bad frames and drops others. The re
 | In the session | Any other message that cannot be read, for example bad JSON or text that is not UTF-8 | Dropped, the session continues | none |
 | In the session | A message that can be read, with the wrong `payload` shape for its type, for example a `BUS` with an empty object | Refused with a `hive.policy.denied` bus message, code `malformed_payload`. The session continues | none |
 
+"Text frame" and "binary frame" are the WebSocket frame types. After the handshake, each message travels in binary Noise frames, and a JSON message is the decrypted content of such a frame.
+
 Over WebSocket, the client sees code `1008` and the reason `invalid message` for each `Closed` row. The reason does not tell the rows apart. The server-side code goes only into the rejection record of the server, and the client never receives it. For a dropped frame, the server logs the exception class and the peer, but not the frame, because a frame can contain speech or credentials.
 
 A `HANDSHAKE` that can be read, but has a bad `noise` object, is a separate case:
