@@ -26,6 +26,7 @@ it holds an access key and relays messages to `hivemind-core`.
 | [Telegram](telegram.md) | A Telegram bot chat | Telegram bot token (@BotFather) |
 | [SIP / baresip](sip.md) | Ordinary phone calls | A SIP account (self-hosted or a provider) |
 | [HackChat](hackchat.md) | An anonymous hack.chat channel | HiveMind only |
+| [Chatroom & Translator](chatroom.md) | Encrypted node-to-node text chat, with optional receiver-side translation | HiveMind only |
 
 !!! tip "Start with the simplest"
     [HackChat](hackchat.md) and the [Media Player](media-player.md) need no platform

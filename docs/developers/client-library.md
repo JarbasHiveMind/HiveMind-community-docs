@@ -163,8 +163,8 @@ client.connect()
 ## Identity management
 
 ```bash
-# Write the identity file
-hivemind-client set-identity \
+# Write the shared identity file
+hivemind-client --shared set-identity \
   --host 192.168.1.10 \
   --port 5678 \
   --key "my-key" \
@@ -175,7 +175,9 @@ hivemind-client set-identity \
 hivemind-client test-identity
 ```
 
-The identity file is at `~/.config/hivemind/_identity.json`.
+The identity file is at `~/.config/hivemind/_identity.json` when you use the shared file. For an identity that only one application uses, put `--app <name>` before the subcommand, in both commands. The identity is then stored under `~/.config/hivemind/<name>/`. An application selects it with `NodeIdentity(app_name="<name>")`.
+
+`--shared` creates the shared file when it does not exist and requires `hivemind-bus-client` 1.3.0a1 or later. Without `--app` or `--shared`, `set-identity` changes an existing shared file but refuses to create one. When both options are given, `--app` wins.
 
 ---
 
