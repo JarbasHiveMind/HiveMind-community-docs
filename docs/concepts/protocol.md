@@ -158,6 +158,19 @@ hivemind-ovos-agent-plugin reads it there. What `peer` does depends on `msg_type
 - With `propagate` or `broadcast`, `peer` is ignored and the message goes to **every**
   connected client.
 
+This example makes one satellite speak:
+
+```python
+bus.emit(Message("hive.send.downstream", {
+    "msg_type": "bus",
+    "peer": peer,
+    "payload": {"type": "speak", "data": {"utterance": "hello"}, "context": {}},
+}))
+```
+
+Read `peer` from `context["source"]` of a message that the satellite sent. Do not build it.
+In both directions, `payload` is an object. A serialized string is refused.
+
 ![SHARED_BUS mirrors a satellite's local bus up to hivemind-core](https://raw.githubusercontent.com/JarbasHiveMind/HiveMind-core/dev/resources/shared_bus.gif)
 
 ---
@@ -216,11 +229,11 @@ carries a little bookkeeping. A QUERY response is itself a `HiveMessage(HiveMess
 | `responder_peer` | Peer that produced the answer |
 
 hivemind-core does not process a QUERY response (`is_response = True`) as a new request.
-It delivers the response only along the return path that it recorded for the `query_id`
-when the request arrived. A client-supplied `originator_peer` or `route` can select a
-candidate connection, but it does not authorize delivery. A response with no recorded
-return path is dropped. A satellite does not make this check. It accepts each QUERY
-response that its own hivemind-core sends.
+When a request arrives, it records the connection that the `query_id` came from. It
+delivers a response only to that connection, whatever `originator_peer` or `route` the
+response contains. A response whose `query_id` matches no recorded request is dropped. A
+satellite does not make this check. It accepts each QUERY response that its own
+hivemind-core sends.
 
 ---
 

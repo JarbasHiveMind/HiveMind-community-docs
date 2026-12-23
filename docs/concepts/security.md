@@ -158,7 +158,22 @@ hivemind-core uses the application name `hivemind-core`, and it makes its RSA ke
 
 If an application has no file of its own and the shared file exists, the library uses the shared file for reads **and writes**. A server key that the application pins then goes into the shared file. Two applications in this state present one identity.
 
-To give an application its own file, run `hivemind-client --app <name> set-identity`. The name is fixed in the code of the application:
+To give an application its own file, run `set-identity` with `--app` and all the values:
+
+```bash
+hivemind-client --app voice-sat set-identity \
+  --key <access_key> \
+  --password <password> \
+  --host <server_host> \
+  --port 5678 \
+  --siteid living-room
+```
+
+- Use an access key that no other identity uses: make one with `hivemind-core add-client`. The server pins one identity for each access key and refuses a second one.
+- Give all the values. The application reads only its own file when that file exists, so a value that is absent there is not taken from the shared file.
+- The option goes before `set-identity`. To test this identity, run `hivemind-client --app voice-sat test-identity`.
+
+The application name is fixed in the code of the application:
 
 | Application | `--app` name |
 |---|---|
@@ -167,7 +182,7 @@ To give an application its own file, run `hivemind-client --app <name> set-ident
 | hivemind-mic-satellite | `mic-satellite` |
 | HiveMind-cli | `hivemind-cli` |
 
-With a wrong name, the command writes a file that no application reads, and the satellite continues with the shared file.
+With a wrong name, the command reports success but writes a file that no application reads. The satellite continues with the shared file, or has no identity when there is no shared file.
 
 `hivemind-client --shared set-identity` writes the shared file, and creates it when it is absent. The `--shared` option requires `hivemind-bus-client` 1.3.0a1 or later. Without `--app` or `--shared`, `set-identity` changes the shared file when it exists, and refuses to create it when it does not.
 
@@ -215,7 +230,7 @@ otherwise.
 
 Routing permissions are separate from `allowed_types`: `can_escalate` gates `QUERY` and `ESCALATE`, and `can_propagate` gates `CASCADE` and `PROPAGATE`. `BROADCAST` requires both `is_admin` and `can_broadcast`. The same client record applies over HTTP and WebSocket, including `can_broadcast`, `intent_blacklist`, and `skill_blacklist`.
 
-For `QUERY` and `CASCADE`, the permission check runs before a frame marked `is_response` is routed. A response is delivered only along the return path recorded for its `query_id`; a client-supplied `originator_peer` does not authorize delivery.
+For `QUERY` and `CASCADE`, the permission check runs before a frame marked `is_response` is routed. A response goes only to the connection that the request with the same `query_id` came from. A client-supplied `originator_peer` does not change that.
 
 ### How the policy chain works
 
