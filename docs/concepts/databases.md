@@ -85,7 +85,7 @@ Set `module` to the desired plugin (`hivemind-sqlite-db-plugin`, `hivemind-json-
 
 **SQLite and JSON**: The database file lives on disk. Restrict file permissions to the user running `hivemind-core`. Back up and encrypt backup copies. **Both file backends support encryption at rest** by setting a `password` key in their config sub-block — SQLite uses SQLCipher AES-256, and JSON switches to `EncryptedJsonStorageXDG`. (JSON remains unsafe under concurrent writes regardless of encryption — encryption protects the file at rest, not concurrent access.)
 
-**Redis**: Set a password in Redis (`requirepass`), and the same one in the `password` key of the config sub-block. [Redis backend](../server/docker.md#redis-backend) has an example for Docker. Bind Redis to `127.0.0.1` or a trusted interface; do not expose it to the internet.
+**Redis**: Set a password with `requirepass`, in `redis.conf` or on the command line of Redis. Put the same one in the `password` key of the config sub-block. A password from `CONFIG SET` is lost when Redis restarts. [Redis backend](../server/docker.md#redis-backend) has an example for Docker. Bind Redis to `127.0.0.1` or a trusted interface; do not expose it to the internet.
 
 ??? note "Advanced: full Redis connection and TLS keys"
     The Redis plugin's config sub-block accepts more than just `password`:
