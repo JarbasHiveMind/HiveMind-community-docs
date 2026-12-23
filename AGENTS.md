@@ -16,10 +16,10 @@ The `docs` agent maintains this repo. In a conflict between this file and the `a
 
 ```bash
 git fetch origin
-git diff origin/master origin/dev -- docs/concepts/mesh.md
+git diff origin/master origin/dev -- docs/<page>.md
 ```
 
-No output means that the page is equal on both. If `master` has a correction that `dev` lacks, include it in your change.
+No output means that the page is equal on both. A line that starts with `-` is the text of `master`. If `master` has a correction that `dev` lacks, include it in your change.
 
 - Cut the feature branch from `dev` and open the PR against `dev`. GitHub preselects `master` as the base, because `master` is the default branch. Select `dev` by hand, or use `gh pr create --base dev`.
 - A merge to `dev` does not change the live site. The change goes live when a later PR of the `docs` agent brings it to `master`.
@@ -70,7 +70,14 @@ The build does not check raw HTML links or full URLs. Do not use `--quiet`: it h
 
 GitHub runs the copy of `build.yml` that is on the pushed or dispatched branch. Some older branches have a copy without the `master` filter. A push or a manual run (`workflow_dispatch`) of such a branch deploys it to the live site.
 
-Before you push or dispatch a branch, read its copy. It must have `branches: [master]` under `push`, and `if: github.ref == 'refs/heads/master'` on the deploy step. If one of them is missing, merge `origin/dev` into the branch first and read the copy again.
+Before you push or dispatch a branch, read its copy. It must have `branches: [master]` under `push`, and `if: github.ref == 'refs/heads/master'` on the deploy step. If one of them is missing, replace the file and commit it before the push:
+
+```bash
+git fetch origin
+git checkout origin/dev -- .github/workflows/build.yml
+```
+
+Do not rely on a merge of `dev` for this. The merge can conflict or keep the old file.
 
 ## Page rules
 
