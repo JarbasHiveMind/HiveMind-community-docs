@@ -17,7 +17,7 @@ out, plus the satellite identity file and the ports everything listens on.
 
 `hivemind-core` reads `~/.config/hivemind-core/server.json` at startup. `hivemind-core listen` takes no command-line flags; edit this file to change any setting.
 
-Rather than describe the blocks in the abstract, here's the entire default file first.
+Rather than describe the blocks in the abstract, here's the default configuration first.
 The `server.json` that the first start makes does not contain `utterance_transformers`, `metadata_transformers`,
 `dialog_transformers` and `max_flood_hops`. The values below are their defaults. It also omits the
 `hivemind-http-plugin` block, which needs the optional `hivemind-http-protocol` package. Read it once top to bottom to see the shape, then the

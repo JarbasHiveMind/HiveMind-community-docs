@@ -9,7 +9,7 @@ of it needs special flags: `hivemind-core listen` takes none. It's all
 
 !!! abstract "In a nutshell"
     - TLS is configured per network protocol in `server.json`, or terminated at a reverse proxy in front of `hivemind-core`.
-    - `hivemind-core` emits `hive.client.connect` / `disconnect` / `connection.error` events on the OVOS messagebus, and logs rejected connections at `ERROR`.
+    - `hivemind-core` emits `hive.client.connect` / `disconnect` / `connection.error` events on the OVOS messagebus, and logs most rejected connections at `ERROR`.
     - SQLite and JSON backends are single-node; Redis is the shared backend for running multiple `hivemind-core` instances against one store.
 
 ---
@@ -151,10 +151,10 @@ cannot offer it` at `WARNING` and
 When the server log also has the line `client Noise static key contradicts the pinned key`, the
 password is correct, but the Noise key is not the pinned one:
 
+- Two applications use the access key: add a client for each one. Do not reset the pin.
 - You reinstalled or replaced the satellite, or gave its application an
   [identity of its own](../concepts/security.md#identity-file): run `hivemind-core reset-noise-pin <id>`
   on the server.
-- Two applications use the access key: add a client for each one.
 - None of these: another device can have the credentials. Do not reset the pin. Delete the client
   and add a new one.
 

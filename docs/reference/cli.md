@@ -157,7 +157,7 @@ Options:
 ```
 
 `NODE_ID` is a positional argument; omit it to pick from a prompt. Deleting a client
-permanently revokes its credentials, so the command confirms interactively unless `--yes`
+revokes its credentials, so the command confirms interactively unless `--yes`
 is passed.
 
 The command does not disconnect a connected client at once. hivemind-core can accept its messages
@@ -415,7 +415,7 @@ Options:
 ```
 
 Drops the pinned Noise static key for a master server. Reinstalling the master or
-restoring it from a backup gives it a new key, so the satellite stops connecting until its
+restoring it from a backup can give it a new key, so the satellite stops connecting until its
 old pin is cleared with this command. Restart the satellite after it.
 
 The HTTP client stores its pin under the `node_id` of the server. The command also drops that pin
