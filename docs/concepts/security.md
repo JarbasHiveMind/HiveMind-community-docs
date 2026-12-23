@@ -272,7 +272,7 @@ When a policy denies a message, the originating client is notified on the bus wi
 
 Your list replaces the default chain. With an OVOS agent, keep `hivemind-ovos-agent-policy` in it. Without this entry, the skill and intent blacklists of your clients have no effect, and no message tells you.
 
-In this example, `my-custom-policy` stands for your own plugin. If a plugin in the list is not installed, the chain does not build, also when the entry has `optional: true`. hivemind-core then denies every message.
+In this example, `my-custom-policy` stands for your own plugin. If a plugin in the list is not installed, the chain does not build, also when the entry has `optional: true`. hivemind-core then denies every message to the agent.
 
 ```json
 {
