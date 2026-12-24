@@ -182,7 +182,8 @@ code and a reason. A denied binary payload gets the same report.
 A client that sends a HiveMind message without the permission for it, for example a
 `BROADCAST`, gets no such report. The server closes its connection with code 4003.
 
-`HiveMind-voice-sat` logs each `hive.policy.denied` message at WARNING. If the denied type
+`HiveMind-voice-sat` logs each `hive.policy.denied` message at WARNING, in a line with the word
+`denied` and the type. If the denied type
 is an utterance, `recognizer_loop:utterance` or `ovos.utterance.handle`, it also plays
 the error sound. A denial of any other type is in the satellite log only.
 
