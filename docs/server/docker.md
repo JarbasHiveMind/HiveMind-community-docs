@@ -354,34 +354,35 @@ Do these steps for each SQLite or JSON database that has clients from a Redis th
    [Rights of a client that you add again](#rights-of-a-client-that-you-add-again). Write down the rights of
    each client that you know. Compare each right with what the client needs, because an intruder could also
    change a record.
-3. Delete each record by its `api_key`, not by its ID, because the command looks for an `api_key` first and an
-   ID second. An intruder can hide a shell command in an `api_key`. If a key has characters other than letters,
-   digits, `-` and `_`, do not paste it. Delete that record after all the others, with its `client_id` in place
-   of `'<api_key>'`:
+3. Do not paste an `api_key` that has characters other than letters, digits, `-` and `_`, because an intruder
+   can hide a shell command in it. Delete each other record by its `api_key`, not by its ID, because the
+   command looks for an `api_key` first and an ID second. Then delete the records with such a key, with the
+   `client_id` in place of `'<api_key>'`:
 
     ```bash
     docker compose exec hivemind_core hivemind-core delete-client --yes -- '<api_key>'
     ```
 
-4. Do a check. An `api_key` can look like `revoked` and still work, and a client that connects during the
+4. Open a **new terminal** in the folder of the `docker-compose.yml` of this server, and run the check below
+   there. `delete-client` prints text from the record, and an intruder can put a false result in the old
+   terminal. The check is necessary, because an `api_key` can look like `revoked` and still work, and a client that connects during the
    delete can bring its record back
-   ([HiveMind-core#449](https://github.com/JarbasHiveMind/HiveMind-core/issues/449)). `delete-client` prints
-   text from the record, and an intruder can put a false result in it. Thus, open a **new terminal** in the
-   folder of the `docker-compose.yml` of this server, and run the check there:
+   ([HiveMind-core#449](https://github.com/JarbasHiveMind/HiveMind-core/issues/449)):
 
     ```bash
     docker compose exec hivemind_core python3 -c "from hivemind_core.database import ClientDatabase; print('Not revoked:', ascii([(c.client_id, c.api_key) for c in ClientDatabase() if c.api_key != 'revoked']))"
     ```
 
-5. If the last line shows records, delete each one by its ID, which is the number before the `api_key`. Then do
-   step 4 again in another new terminal. Repeat this until the last line is exactly `Not revoked: []`. If the
-   command ends with an error, the check is not complete.
-6. Only then, add your clients again with new credentials,
+5. Continue only when the last line is exactly `Not revoked: []`. If it shows records, delete each one by its
+   ID, which is the number before the `api_key`, and do step 4 again in another new terminal. If the command
+   ends with an error, the check is not complete.
+6. Only after `Not revoked: []`, add your clients again with new credentials,
    [set their rights again](#rights-of-a-client-that-you-add-again), and put the new credentials on each
    satellite.
-7. If the Redis container still exists, do steps 1 to 4, 6 and 7 of [Redis is open](#troubleshooting). If
-   another server uses this Redis, do the steps there one time for the two servers. A second `flushall` deletes
-   the new clients of that server.
+7. Close the old Redis too, if its container still exists. If no server uses it, do steps 1 to 4, 6 and 7 of
+   [Redis is open](#troubleshooting). If another server uses it, do steps 1 to 8 for that server. If you already
+   completed these eight steps for that server, do not do them again, because `flushall` deletes its new
+   clients.
 
 ---
 
@@ -399,8 +400,9 @@ clients of their own. `hivemind-core list-clients` does not always show such a c
 ran without a password, do the steps also when the answer is `NOAUTH`, because the records stay when Redis
 gets a password.
 
-If a server uses a SQLite or JSON database with clients copied from this Redis, steps 1 to 8 do not repair that
-database. Do the steps in [Clients copied from an open Redis](#clients-copied-from-an-open-redis) for it. If you
+If you copied clients from this Redis to a SQLite or JSON database, also one that no server uses yet, steps 1
+to 8 do not repair that database. Do the steps in
+[Clients copied from an open Redis](#clients-copied-from-an-open-redis) for it. If you
 deleted the Redis container, do only those steps.
 
 If the Redis service has no line that ends with `:/data`, step 3 deletes all its clients. Before step 1, write
@@ -415,7 +417,8 @@ Redis. If the `database` blocks have a different `db` or `index_prefix`, each se
 steps 5 and 8 for each server. In step 5, add `-n <db>` after `redis-cli`, and use
 `<index_prefix>:client:<ID>` in place of `client:client:<ID>`.
 
-Do these steps:
+Do these steps. If you copied clients to another database, first do
+[Clients copied from an open Redis](#clients-copied-from-an-open-redis):
 
 1. In `.env`, set the password, and set `HIVEMIND_REDIS_PORT` to the port that Redis has now, normally `6379`.
    If `server.json` selects Redis, set the same password there. If not, do not change `server.json`, and skip
