@@ -53,6 +53,10 @@ SQLite database. Without that mount, a new container starts with no clients.
 
 ## Basic deployment
 
+!!! danger "Do you already run a `hivemind_core` container?"
+    First do the steps in [Keep the clients of an existing container](#keep-the-clients-of-an-existing-container).
+    A changed compose file can delete all your clients at the next `docker compose up`.
+
 ### docker-compose.yml
 
 ```yaml
@@ -71,6 +75,7 @@ services:
       - ${HIVEMIND_CONFIG_FOLDER}:/home/hivemind/.config/hivemind:z
       - ${HIVEMIND_SERVER_CONFIG_FOLDER}:/home/hivemind/.config/hivemind-core:z
       - ${HIVEMIND_SHARE_FOLDER}:/home/hivemind/.local/share/hivemind:z
+      # the same folder again, for the client database
       - ${HIVEMIND_SHARE_FOLDER}:/home/hivemind/.local/share/hivemind-core:z
 ```
 
@@ -114,8 +119,8 @@ docker inspect -f '{{range .Mounts}}{{println .Source "->" .Destination}}{{end}}
 ```
 
 Skip the steps if a line ends with `-> /home/hivemind/.local/share/hivemind-core`, or if `server.json`
-selects Redis. The line for `.config/hivemind-core` is a different folder. In all other cases, do these
-steps. `<share folder>` is the value of `HIVEMIND_SHARE_FOLDER` in `.env`:
+selects Redis. A line for `.local/share/hivemind` or `.config/hivemind-core` is not sufficient. In all
+other cases, do these steps. `<share folder>` is the value of `HIVEMIND_SHARE_FOLDER` in `.env`:
 
 1. Write down the names of your clients:
    `docker compose exec hivemind_core hivemind-core list-clients`
@@ -169,6 +174,11 @@ It is **not** selected by an environment variable — set it in the `database` b
   }
 }
 ```
+
+A change from SQLite or JSON to Redis copies no clients, and it can delete the old database. Before you
+change `server.json` or the compose file,
+[write down the rights of each client](#rights-of-a-client-that-you-add-again). After the change, add each
+client again, set its rights, and put the new credentials on the satellite.
 
 Redis holds the access key and the password of each client, so it needs a password of its own.
 Use only letters and digits in it. Write the password and the port from `server.json` in the `.env`
@@ -227,10 +237,6 @@ hivemind-core reads the `database` block only when it starts:
 docker compose up -d
 docker compose restart hivemind_core
 ```
-
-A change from SQLite to Redis copies no clients. Write down your clients and their rights before the
-change. After it, add each client again, and
-[set its rights again](#rights-of-a-client-that-you-add-again).
 
 Then try Redis without the password:
 
@@ -291,8 +297,19 @@ docker compose exec hivemind_core hivemind-core blacklist-skill "skill-homeassis
 ### Rights of a client that you add again
 
 A client that you add again is a new client. It has none of the restrictions of the old one, and it can
-send no message to the assistant until you allow the type. Set each right that the old client had. Run each
-command in the container, as in the examples above:
+send no message to the assistant until you allow the type. So write down the rights of each client before
+you delete it or change the database. For SQLite, this command prints the records (`0` is `false`, `1` is
+`true`):
+
+```bash
+docker compose exec hivemind_core python3 -c "import sqlite3; c = sqlite3.connect('/home/hivemind/.local/share/hivemind-core/clients.db'); c.row_factory = sqlite3.Row; [print(dict(r)) for r in c.execute('select * from clients')]"
+```
+
+For JSON, read `clients.json` in the same folder. For Redis, use the command in step 5 of
+[Redis is open](#troubleshooting). The records hold passwords, so do not share the output.
+
+After you add the client again, set each right that the old client had. `<ID>` is the new ID that
+`add-client` prints. Run each command in the container, as in the examples above:
 
 | Field of the old record | Command for the new client |
 | :--- | :--- |
@@ -303,7 +320,10 @@ command in the container, as in the examples above:
 | `can_broadcast` is `false` | `blacklist-broadcast <ID>` |
 | `skill_blacklist` in `metadata` | `blacklist-skill <skill> <ID>`, one time for each skill |
 | `intent_blacklist` in `metadata` | `blacklist-intent <intent> <ID>`, one time for each intent |
-| Another key in `metadata` | `set-metadata <ID> --key <key> --value <value>` |
+| A key that you set yourself in `metadata` | `set-metadata <ID> --key <key> --value <value>` |
+
+Do not copy `noise_pubkey`, `noise_psk`, `noise_psk_for` or `intercom_pubkey`. hivemind-core writes these
+keys itself, and a wrong `noise_pubkey` makes it refuse the satellite.
 
 ---
 
@@ -320,12 +340,14 @@ password. Other machines that could connect to it could read the credentials of 
 clients of their own. `hivemind-core list-clients` does not always show such a client. Do these steps:
 
 1. Set the password in `.env` and in `server.json`.
-2. Replace the Redis service with the one in [Redis backend](#redis-backend).
+2. Look at the `ports:` line of the old Redis service. Without `127.0.0.1` in it, other machines could
+   connect. Then replace the service with the one in [Redis backend](#redis-backend), but keep your
+   line that ends with `:/data` if it is different. With a different folder, Redis starts with no clients.
 3. Run `docker compose up -d hivemind_redis`. The old Redis stays open until this command succeeds.
 4. Do the check again. Continue only when the answer is `NOAUTH Authentication required.`
-5. If no other machine could connect, continue with step 7. If other machines could connect, write down
-   the name and the rights of each client that you know. This command shows one record. Take the ID from
-   `hivemind-core list-clients`:
+5. If you are sure that no other machine could connect, continue with step 7. If not, write down the name
+   and the [rights](#rights-of-a-client-that-you-add-again) of each client that you know. This command
+   shows one record. Take the ID from `hivemind-core list-clients`:
    `docker compose exec hivemind_redis redis-cli -a '<redis password>' get client:client:<ID>`
    An intruder could also change a record. Compare each right with what the client needs, and do not
    copy a right that you did not give.

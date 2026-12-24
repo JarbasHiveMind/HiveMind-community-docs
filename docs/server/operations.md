@@ -152,9 +152,9 @@ When the server log also has the line `client Noise static key contradicts the p
 password is correct, but the Noise key is not the pinned one:
 
 - Two applications use the access key: add a client for each one. Do not reset the pin.
-- You reinstalled or replaced the satellite, or gave its application an
-  [identity of its own](../concepts/security.md#identity-file): run `hivemind-core reset-noise-pin <id>`
-  on the server. Then wait one minute and restart the satellite.
+- One application uses the access key, and you reinstalled or replaced the satellite, or gave the
+  application an [identity of its own](../concepts/security.md#identity-file): run
+  `hivemind-core reset-noise-pin <id>` on the server. Then wait one minute and restart the satellite.
 - None of these: another device can have the credentials. Do not reset the pin. Delete the client
   and add a new one.
 
@@ -185,7 +185,7 @@ An operator can observe rejected connections in two ways:
    real-time signal. `invalid access key` shows an unknown or deleted key. On WebSocket and
    HTTP its `peer` does not identify the client. On MQTT its `peer` starts with the access key.
    `protocol v3 handshake failed` shows only that a handshake failed. To count these events for one
-   client, use the client ID and name in `peer`, for example `1::kitchen`. The text before them is a
+   client, use the client ID and name in `peer`, for example `::1::kitchen::`. The text before them is a
    name that the application sends, or the access key on MQTT. The text after them can be different for
    each connection. The cause can be a wrong password or a Noise key that changed.
    Look at the `FAILED:` line of the server log and at the log of the satellite. If you

@@ -29,7 +29,8 @@ hivemind-client --app matrix-bridge set-identity --key KEY --password PASSWORD -
 
 The bridge has its own identity since release 0.3.2a1. Without it, the bridge uses the shared one.
 If the bridge used the shared identity before with the same access key, hivemind-core refuses the
-new one. If another application still uses this access key, add a new client for the bridge. If not, run
+new one. If another application still uses this access key, add a new client for the bridge and store its
+credentials. If not, run
 `hivemind-core reset-noise-pin <id>` on the server, wait one minute, and restart the bridge.
 
 ---
