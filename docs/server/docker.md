@@ -251,8 +251,8 @@ docker compose exec hivemind_redis redis-cli ping
 The correct answer is `NOAUTH Authentication required.` The answer `PONG` means that
 [Redis is open](#troubleshooting).
 
-If this Redis ever ran without a password, do the steps in [Redis is open](#troubleshooting) also when the
-answer is `NOAUTH`. The records stay when Redis gets a password, also those of an intruder.
+If this Redis, or an earlier container with the same `:/data` folder, ever ran without a password, do the
+repair in [Redis is open](#troubleshooting) also when the answer is `NOAUTH`. The records stay when Redis gets a password, also those of an intruder.
 
 The default backend is SQLite (stdlib, transactional); switch to Redis only if you
 need it for a multi-instance / shared-store deployment.
@@ -344,16 +344,16 @@ keys itself, and a wrong `noise_pubkey` makes it refuse the satellite.
 
 ### Clients copied from an open Redis
 
-Do these steps for each SQLite or JSON database that has clients from a Redis that was open, for example after
-`migrate-db`. A client of an intruder can be in that database too, and `list-clients` does not always show it.
+A client of an intruder can be in each SQLite or JSON database that has clients from a Redis that was open, for
+example after `migrate-db`. `list-clients` does not always show such a client. If no server uses the database
+yet, do these steps when you select it. They do not repair Redis itself. For that, see
+[Redis is open](#troubleshooting).
 
 1. Make sure that `server.json` selects this database, because the commands below change the database that
-   `server.json` selects. If you change `server.json`, run `docker compose restart hivemind_core`. If you
-   select the database at a later time, do steps 1 to 6 then, but do step 7 now.
+   `server.json` selects. If you change `server.json`, run `docker compose restart hivemind_core`.
 2. Print the records with the command in
-   [Rights of a client that you add again](#rights-of-a-client-that-you-add-again). Write down the rights of
-   each client that you know. Compare each right with what the client needs, because an intruder could also
-   change a record.
+   [Rights of a client that you add again](#rights-of-a-client-that-you-add-again). Write down
+   only the rights that each client you know needs, because an intruder could also change a record.
 3. Do not paste an `api_key` that has characters other than letters, digits, `-` and `_`, because an intruder
    can hide a shell command in it. Delete each other record by its `api_key`, not by its ID, because the
    command looks for an `api_key` first and an ID second. Then delete the records with such a key, with the
@@ -380,10 +380,6 @@ Do these steps for each SQLite or JSON database that has clients from a Redis th
 6. Only after `Not revoked: []`, add your clients again with new credentials,
    [set their rights again](#rights-of-a-client-that-you-add-again), and put the new credentials on each
    satellite.
-7. Close the old Redis too, if its container still exists or a server uses Redis. If no server uses it, do
-   steps 1 to 4, 6 and 7 of [Redis is open](#troubleshooting). If another server uses it, do steps 1 to 8 for
-   that server. If you already completed these eight steps for that server, and Redis was not open after that,
-   do not do them again, because `flushall` deletes its new clients.
 
 ---
 
@@ -397,16 +393,21 @@ Do these steps for each SQLite or JSON database that has clients from a Redis th
 
 **Redis is open**: `docker compose exec hivemind_redis redis-cli ping` prints `PONG`, so Redis has no
 password. Other machines that could connect to it could read the credentials of your clients and add
-clients of their own. `hivemind-core list-clients` does not always show such a client. If this Redis ever
-ran without a password, do the steps also when the answer is `NOAUTH`, because the records stay when Redis
-gets a password.
+clients of their own. `hivemind-core list-clients` does not always show such a client. If this Redis,
+or an earlier container with the same `:/data` folder, ever ran without a password, do the repair also when
+the answer is `NOAUTH`, because the records stay when Redis gets a password.
 
-If you copied clients from this Redis to a SQLite or JSON database, also one that no server uses yet, steps 1
-to 8 do not repair that database. Do the steps in
-[Clients copied from an open Redis](#clients-copied-from-an-open-redis) for it. If you
-deleted the Redis container and no server uses Redis, do only those steps.
+Repair each of these that you have:
 
-If the Redis service has no line that ends with `:/data`, step 3 deletes all its clients. Before step 1, write
+- **A Redis that a server uses**: do steps 1 to 8 below.
+- **A Redis container that no server uses**: do steps 1 to 4, 6 and 7 below.
+- **A SQLite or JSON database with clients copied from this Redis**: do the steps in
+  [Clients copied from an open Redis](#clients-copied-from-an-open-redis). Steps 1 to 8 do not repair it.
+
+Do not do steps 1 to 8 again if you completed them after the last time that Redis was open, because step 6
+deletes the new clients. A copied database needs its own steps.
+
+If a server uses this Redis, and the Redis service has no line that ends with `:/data`, step 3 deletes all its clients. Before step 1, write
 down the name and the [rights](#rights-of-a-client-that-you-add-again) of each client with the command of
 step 5. Compare each right with what the client needs, because an intruder could also change a record. If Redis
 has no password, omit `-a '<redis password>'`. Do not do step 5 again after step 4.
@@ -418,8 +419,7 @@ Redis. If the `database` blocks have a different `db` or `index_prefix`, each se
 steps 5 and 8 for each server. In step 5, add `-n <db>` after `redis-cli`, and use
 `<index_prefix>:client:<ID>` in place of `client:client:<ID>`.
 
-Do these steps. If you copied clients to another database, first do steps 1 to 6 of
-[Clients copied from an open Redis](#clients-copied-from-an-open-redis):
+Steps for Redis:
 
 1. In `.env`, set the password, and set `HIVEMIND_REDIS_PORT` to the port that Redis has now, normally `6379`.
    If `server.json` selects Redis, set the same password there. If not, do not change `server.json`, and skip
