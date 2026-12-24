@@ -167,9 +167,10 @@ see: quickstart.md
     5. If you reinstalled the satellite, its credentials are gone and its Noise key changed. The
        access key and the password stay the same. On the satellite, run
        `hivemind-client --app voice-sat set-identity --key KEY --password PASSWORD --host HOST`.
-       On the server, run `hivemind-core reset-noise-pin <id>`. `hivemind-core export-clients`
-       shows the ID, the access key and the password. Without the reset, `test-identity` can report
-       success, but the server log has `contradicts the pinned key`.
+       On the server, run `hivemind-core reset-noise-pin <id>`. Then wait one minute and restart the
+       satellite. `hivemind-core export-clients` shows the ID, the access key and the password.
+       Without the reset, `test-identity` can report success, but the server log has
+       `contradicts the pinned key`.
 
 ??? question "A satellite connects but gives no answer"
     Make sure the client is **allowed**. A new client connects, but the assistant gets none of

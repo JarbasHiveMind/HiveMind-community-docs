@@ -71,9 +71,7 @@ unprivileged `hivemind` user. Mount the `hivemind-core` data folder when you use
 SQLite database. Without that mount, a new container starts with no clients.
 
 Create the host folders before the first start, and make them writable for the container
-user. If a folder does not exist, Docker creates it as `root`, and the `hivemind` user cannot
-write to it. To see the user ID of that user, run
-`docker compose run --rm --no-deps --entrypoint id hivemind_core`.
+user. See [Folders of a new installation](#folders-of-a-new-installation).
 
 ---
 
@@ -101,13 +99,15 @@ services:
       - ${HIVEMIND_CONFIG_FOLDER}:/home/hivemind/.config/hivemind:z
       - ${HIVEMIND_SERVER_CONFIG_FOLDER}:/home/hivemind/.config/hivemind-core:z
       - ${HIVEMIND_SHARE_FOLDER}:/home/hivemind/.local/share/hivemind:z
+      # the same folder again, for the client database
       - ${HIVEMIND_SHARE_FOLDER}:/home/hivemind/.local/share/hivemind-core:z
 ```
 
 This block is for SQLite, the default. For Redis, use the services in [Redis backend](#redis-backend).
-If you use SQLite, remove each `hivemind_redis` service and each `depends_on` entry that
-names it. Also remove a Redis `database` block from `server.json`. If such a
-service already runs, `docker compose up -d --remove-orphans` removes its container.
+If you use SQLite, remove each `hivemind_redis` service from the file. Also remove `hivemind_redis` from
+each `depends_on:` in the file. When nothing else is in a `depends_on:`, remove that complete block.
+Other services, for example `hivemind_admin`, can have it too. Also remove a Redis `database` block from
+`server.json`. If a `hivemind_redis` container already runs, `docker rm -f hivemind_redis` removes it.
 
 `HIVEMIND_SERVER_CONFIG_FOLDER` is a host directory holding your `server.json`;
 edit that file to set hosts, ports, TLS, the agent protocol, and the database
@@ -119,7 +119,7 @@ later).
     The compose file reads `${HIVEMIND_CONFIG_FOLDER}`, `${HIVEMIND_REDIS_PORT}`,
     and friends from a `.env` file you create next to `docker-compose.yml`. The
     stack ships an example `.env` directly (there is no separate `.env.example`) —
-    copy it, fill in your host paths and ports, then `docker compose up`.
+    copy it, and fill in your host paths and ports.
 
 The SQLite block above reads these three values. Write them in `.env` with absolute paths,
 and do not commit the file:
@@ -139,11 +139,34 @@ HIVEMIND_SHARE_FOLDER=/home/<user>/hivemind/share
     Without the messagebus, hivemind-core starts and answers an utterance with the error code
     `backend_unavailable`.
 
+### Folders of a new installation
+
+Make the three `HIVEMIND_*_FOLDER` folders before the first start. The user of the container must be able
+to write in them. Docker makes a missing folder for `root`, and then hivemind-core stops with
+`unable to open database file`. Run this command for each folder:
+
+```bash
+sudo mkdir -p <folder>
+```
+
+The user of the container normally has the ID 1000. This command shows the ID:
+
+```bash
+docker compose run --rm --no-deps --entrypoint id hivemind_core
+```
+
+Then run this command for each folder, with that ID:
+
+```bash
+sudo chown 1000:1000 <folder>
+```
+
 ### Keep the clients of an existing container
 
-Without the mount of `/home/hivemind/.local/share/hivemind-core`, the SQLite or JSON client database is
-only inside the container. When you add the mount and run `docker compose up`, Docker makes a new
-container and deletes the old one with all its clients. `docker compose down` deletes them too.
+!!! danger "Do this before you change the compose file"
+    Without the mount of `/home/hivemind/.local/share/hivemind-core`, the SQLite or JSON client database is
+    only inside the container. When you add the mount and run `docker compose up`, Docker makes a new
+    container and deletes the old one with all its clients. `docker compose down` deletes them too.
 
 This command shows the mounts of the container that you have:
 
@@ -152,9 +175,10 @@ docker inspect -f '{{range .Mounts}}{{println .Source "->" .Destination}}{{end}}
 ```
 
 `<share folder>` is the value of `HIVEMIND_SHARE_FOLDER` in `.env`. Skip the steps if a line ends with
-`-> /home/hivemind/.local/share/hivemind-core`, or if `server.json` selects Redis. If such a line starts
-with a path that is not `<share folder>`, your clients are in that path, so keep your mount line. In all
-other cases, do these steps:
+`-> /home/hivemind/.local/share/hivemind-core`, or if `server.json` selects Redis. If such a line starts with
+a path that is not `<share folder>`, your clients are in that path. Keep your mount line, and do not use the
+one from the compose file above. A line for `.local/share/hivemind` or `.config/hivemind-core` is not sufficient. In
+all other cases, do these steps:
 
 1. Write down the names of your clients:
    `docker compose exec hivemind_core hivemind-core list-clients`
@@ -164,11 +188,13 @@ other cases, do these steps:
 4. Copy the complete folder. `clients.db` alone is not sufficient, because `clients.db-wal` can hold the
    clients:
    `sudo docker cp hivemind_core:/home/hivemind/.local/share/hivemind-core/. <share folder>/`
-5. Give the files to the user of the container, with the user ID from the `id` command above:
-   `sudo chown -R <user ID>:<user ID> <share folder>`
+5. Give the files to the user of the container. If the `id` command in
+   [Folders of a new installation](#folders-of-a-new-installation) shows an ID other than 1000, use that ID:
+   `sudo chown -R 1000:1000 <share folder>`
 6. Run `sudo ls -l <share folder>` again. Continue only if `clients.db`, `clients.json` or
    `clients.ejson` is there and is not empty, because step 8 deletes the old container.
 7. Add the mount of `/home/hivemind/.local/share/hivemind-core` from the block above to the compose file.
+   If the service has the line `volumes: *hm-volumes`, add the mount to the list `x-hm-volumes:`.
 8. Start the new container: `docker compose up -d hivemind_core`
 9. Run the command of step 1 again, and make sure that all your clients are in the list.
 
@@ -210,6 +236,13 @@ It is **not** selected by an environment variable — set it in the `database` b
 }
 ```
 
+A change from SQLite or JSON to Redis copies no clients, and it can delete the old database. Before you
+change `server.json` or the compose file,
+[write down the rights of each client](#rights-of-a-client-that-you-add-again). After the change, add each
+client again with `hivemind-core add-client`, set its rights, and put the new credentials on the satellite.
+`hivemind-core migrate-db` cannot write to a Redis that has a password. See
+[Migrating between backends](../concepts/databases.md#migrating-between-backends).
+
 Redis holds the access key and the password of each client, so it needs a password of its own.
 Use only letters and digits in it. Write the password and the port from `server.json` in the `.env`
 file next to `docker-compose.yml`. Add `DATA_BASE_DIR`, the host folder for the Redis data.
@@ -221,13 +254,15 @@ HIVEMIND_REDIS_PORT=6379
 HIVEMIND_REDIS_PASSWORD=<redis password>
 ```
 
-A change from SQLite or JSON to Redis copies no clients. Before you change `server.json` or the compose
-file, [write down the rights of each client](#rights-of-a-client-that-you-add-again).
+Redis keeps its data in the folder `hivemind/redis` of `DATA_BASE_DIR`. Without this value, the data goes
+to `/hivemind/redis` on the host. If your Redis already has clients, do not add or change `DATA_BASE_DIR`,
+and keep your line that ends with `:/data`. With a different folder, Redis starts with no clients.
 
-Then add this Redis service to the compose file, or replace the one that is there. Compose does not
-start it without the password. The `127.0.0.1` in `ports:` publishes Redis only on this host, so a
-hivemind-core on another machine cannot use it. After a change in `.env`, run `docker compose up -d`,
-because `docker compose restart` does not read the file:
+The next block is a complete compose file. If you have a compose file, do not add a second `services:`
+line. Put the `hivemind_redis` service in the `services:` that is there, or replace the service of that
+name, and add the `depends_on:` to `hivemind_core`. Compose does not start Redis without the password. The
+`127.0.0.1` in `ports:` publishes Redis only on this host, so a hivemind-core on another machine cannot
+use it:
 
 ```yaml
 services:
@@ -259,8 +294,8 @@ services:
 ```
 
 Run these two commands to start the stack, and also after each change of `.env` or of the `database`
-block. The second command is necessary because hivemind-core reads the `database` block only when it
-starts:
+block. `docker compose restart` alone does not read `.env`. The second command is necessary because
+hivemind-core reads the `database` block only when it starts:
 
 ```bash
 docker compose up -d
@@ -282,11 +317,6 @@ steps again if you completed all of them after the last time that Redis was open
 
 The default backend is SQLite (stdlib, transactional); switch to Redis only if you
 need it for a multi-instance / shared-store deployment.
-
-The clients of the SQLite database do not move to Redis when you change `server.json`. Add each
-client again with `hivemind-core add-client`, set its rights, and put the new credentials on the
-satellite. `hivemind-core migrate-db` cannot write to a Redis that has a password. See
-[Migrating between backends](../concepts/databases.md#migrating-between-backends).
 
 ---
 
@@ -368,10 +398,11 @@ client. For Redis, use the command in step 5 of [Redis is open](#redis-is-open).
 passwords, so do not share the output.
 
 After you add the client again, set each right that the old client had. `<ID>` is the new ID that
-`add-client` prints. If that is the ID of a client that you added before, the new client replaced that
-one. Before you add that client again, do the workaround in
+`add-client` prints. If the same server already gave this ID to another new client, the new client
+replaced that one. Before you add the replaced client again, do the workaround in
 [HiveMind-core#441](https://github.com/JarbasHiveMind/HiveMind-core/issues/441). Run each command in the
-container, as in the examples above:
+container, as in the examples above. A record from the Redis command shows `true` and `false` in place of
+`True` and `False`:
 
 | Field of the old record | Command for the new client |
 | :--- | :--- |
@@ -427,11 +458,13 @@ intruder could also change a record:
   intruder can hide a shell command in it. Delete such a record after all the others, with its `client_id`
   in place of `'<api_key>'`. Then do this check in a new terminal, in the folder of the
   `docker-compose.yml` of this server. A new terminal is necessary, because `delete-client` prints text
-  from the record, and that text can change what the terminal shows. The check is necessary, because an
-  `api_key` can look like `revoked` and still work:
+  from the record. That text can change what the terminal shows, so an intruder can put a false result in
+  it. The check is necessary, because an `api_key` can look like `revoked` and still work. Also, a client
+  that connects during the delete can bring its record back
+  ([HiveMind-core#449](https://github.com/JarbasHiveMind/HiveMind-core/issues/449)):
   `docker compose exec hivemind_core python3 -c "from hivemind_core.database import ClientDatabase; print('Not revoked:', ascii([(c.client_id, c.api_key) for c in ClientDatabase() if c.api_key != 'revoked']))"`
   Continue only when the last line is exactly `Not revoked: []`. If the line shows records, delete each one
-  by its ID, which is the number before the `api_key`, and do the check again in another new terminal.
+  by its ID, which is the number before the `api_key`, and do the check again in another new terminal, in that folder.
   Then add your clients again with new credentials, set their rights again, and put the new credentials on
   each satellite.
 

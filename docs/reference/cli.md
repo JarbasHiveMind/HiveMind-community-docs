@@ -348,7 +348,7 @@ argon2id. The client still does the full Noise handshake, with this key in place
 password.
 
 The node ID of the server is its RSA public key, the full PEM string in `public_key` of the
-identity file that the server reads. That file is
+[identity file](../concepts/security.md#identity-file) that the server reads. That file is
 `~/.config/hivemind/hivemind-core/_identity.json`, or the shared
 `~/.config/hivemind/_identity.json` when the server has only the shared file.
 
@@ -366,10 +366,17 @@ Usage: hivemind-core reset-noise-pin [NODE_ID]
 ```
 
 Clears the trust-on-first-use pinned Noise static key for one client, so it can re-pair
-after a reinstall or reflash. `NODE_ID` is positional; omit it to pick from a prompt. The command
-[keeps the pinned RSA key](https://github.com/JarbasHiveMind/HiveMind-core/issues/479). If the
+after a reinstall or reflash. `NODE_ID` is positional; omit it to pick from a prompt.
+
+The command [keeps the pinned RSA key](https://github.com/JarbasHiveMind/HiveMind-core/issues/479). If the
 reinstalled client sends `INTERCOM` to hivemind-core, also run
 `hivemind-core set-metadata <NODE_ID> --unset intercom_pubkey`, then restart hivemind-core.
+
+Then wait one minute and restart the satellite or bridge. After too many failed handshakes,
+a client [stops and does not try again](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/413).
+A restart before the minute ends can fail, because the
+[limit of failed handshakes](config.md#handshake_failures_per_key-handshake_failures_per_ip-handshake_failure_window)
+is still active.
 
 ### allow-broadcast / blacklist-broadcast
 

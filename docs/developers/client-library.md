@@ -732,9 +732,18 @@ Assign your mapper to `client.protocol.hive_mapper`.
 
 The client injects an
 `INTERCOM` only when the signature verifies against a key in `trusted_keys`, or against the key of its own
-hivemind-core. It makes no trust check on a `CASCADE`. Your `cascade_select_callback` sees the
-responses, so check them there. In a version of `hivemind-bus-client` before 1.3.18a1, it also sees
-[the requests of other clients](../concepts/security.md#per-client-defaults).
+hivemind-core.
+
+The client makes no trust check on a `CASCADE` response. Any client with `can_propagate` can answer, and
+nothing proves the `responder_peer` that it writes in the metadata. From `hivemind-bus-client` 1.3.17a1, the
+message that your `cascade_select_callback` returns selects a `responder_peer`. The client then puts all
+messages of the answer with that name on the bus, also those that arrive later, until its
+`hive.query.complete`. So check the responses in the callback.
+
+Before `hivemind-bus-client` 1.3.18a1, that callback also gets
+[the requests of other clients](../concepts/security.md#per-client-defaults). A handler that you
+register with `client.on(HiveMessageType.CASCADE, handler)` gets them in every version. Return from it
+when `message.metadata.get("is_response")` is not true.
 
 Related helpers:
 `remove_trusted_key(alias)`, `is_trusted_key(pubkey)`,

@@ -13,8 +13,8 @@ people ever need. But nothing says a HiveMind stops there. A server can itself c
 *upward* to a bigger server, the way a room reports to a household and a household to a
 whole building. Give every housemate their own hivemind-core, wire them all into a
 shared one that owns the front-door lock and the living-room speakers, and you have a
-tree — questions climb toward whoever can answer them, announcements roll back down to
-whoever needs to hear. The pieces are the same as before; you've just stacked them.
+tree. Questions climb toward whoever can answer them, announcements roll back down to
+whoever needs to hear. The pieces are the same as before. You've just stacked them.
 
 !!! abstract "In a nutshell"
     - Every hivemind-core connects to an agent and accepts satellites. Stack two of them and the lower one wears two hats at once: a client to its parent, a server to its own satellites.
@@ -25,7 +25,7 @@ whoever needs to hear. The pieces are the same as before; you've just stacked th
 ## hivemind-core and satellites
 
 Start with the simplest shape, the one nearly everyone runs. At the centre is a single
-**hivemind-core instance** (the protocol also calls it a *master*); around it sit one or
+**hivemind-core instance** (the protocol also calls it a *master*). Around it sit one or
 more **satellites** (also called *clients* or *slaves*). hivemind-core connects to
 the brain, which is an [OVOS](https://openvoiceos.github.io/beta-technical-manual/) skills server or a persona/LLM, and waits for satellites. A satellite dials in,
 sends what it heard, and gets an answer back. That's the whole loop:
@@ -40,18 +40,18 @@ A new client has no permission to send a message to the agent. Grant each messag
 the server with `hivemind-core allow-msg <type> <node_id>`.
 
 Notice what the diagram *doesn't* pin down: the arrows aren't any particular wire. The
-protocol is transport-agnostic — WebSocket is the default, but HTTP, MQTT, and others plug
+protocol is transport-agnostic. WebSocket is the default, but HTTP, MQTT, and others plug
 in underneath without changing the picture. See [Transports](../server/transports.md).
 
 ---
 
 ## site_id
 
-One small tag makes a satellite location-aware. Every satellite carries a `site_id` — a
+One small tag makes a satellite location-aware. Every satellite carries a `site_id`, a
 free-form label for where it physically is, like `"living-room"` or `"kitchen"`.
 hivemind-core slips that tag into the OVOS message context, so a skill can answer
 differently depending on the room, and so you can aim a `BROADCAST` at one place instead
-of the whole house. Hold onto `site_id` — it's what makes "announce dinner *in the
+of the whole house. Hold onto `site_id`: it's what makes "announce dinner *in the
 kitchen*" possible in a later section.
 
 Set the tag of a satellite in the identity of its application, with
@@ -67,7 +67,7 @@ restart hivemind-core.
 ## Nested hives
 
 Here's where the single-server picture opens up. A hivemind-core instance doesn't only
-accept satellites — it can also become a satellite of *another* hivemind-core. When it
+accept satellites. It can also become a satellite of *another* hivemind-core. When it
 does, it wears two hats at once: a client to its parent (sending `ESCALATE` up) and a
 server to its own satellites (sending `BROADCAST` down). Stack a few of those and you get
 a tree:
@@ -81,7 +81,7 @@ a tree:
 
 [Nested Hives](nested-hives.md) shows a household example with its permissions.
 
-Once there's a tree, a message needs to know which way to travel through it — and that's
+Once there's a tree, a message needs to know which way to travel through it, and that's
 exactly what the routing verbs from the [Protocol](protocol.md) page are for. Each one is
 a direction of travel. Watch them move:
 
@@ -109,7 +109,7 @@ This stops the forwarding only. A node named in the route still handles the mess
 
 ### QUERY — routed request with response
 
-`QUERY` travels upward like `ESCALATE`, but expects a response back. Each node in the chain attempts to answer from its local agent; the first node that can answer returns a response routed back downstream to the originator. A node asks its agent only when the QUERY carries an utterance (`recognizer_loop:utterance` or `ovos.utterance.handle`). It forwards any other message type. A node that refuses the utterance sends `hive.policy.denied` to the client that sent it, and does not forward the `QUERY`. If no node can answer, the root returns a `hive.query.timeout` error response.
+`QUERY` travels upward like `ESCALATE`, but expects a response back. Each node in the chain attempts to answer from its local agent. The first node that can answer returns a response, which goes back downstream to the originator. A node asks its agent only when the QUERY carries an utterance (`recognizer_loop:utterance` or `ovos.utterance.handle`). It forwards any other message type. A node that refuses the utterance sends `hive.policy.denied` to the client that sent it, and does not forward the `QUERY`. If no node can answer, the root returns a `hive.query.timeout` error response.
 
 ```mermaid
 sequenceDiagram
@@ -124,7 +124,7 @@ sequenceDiagram
     M-->>S: response routed back downstream
 ```
 
-*Diagram: a QUERY climbs the tree until a node can answer; the response then routes back down the same path to the originator. If no node answers, the root returns `hive.query.timeout`.*
+*Diagram: a QUERY climbs the tree until a node can answer. The response then routes back down the same path to the originator. If no node answers, the root returns `hive.query.timeout`.*
 
 ### CASCADE — scatter/gather
 

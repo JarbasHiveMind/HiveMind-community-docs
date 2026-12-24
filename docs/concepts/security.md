@@ -411,14 +411,30 @@ interval, and `0` turns the check off.
 
 When a client is added via `add-client`, its `allowed_types` whitelist is **empty**, unless you name types with `--allow <type>` (you can repeat the option). hivemind-core refuses every message to the agent if you did not grant its type. Grant more types with `allow-msg`. This applies to admin clients too: the admin flag does **not** exempt a client from the `allowed_types` ACL (see *How the policy chain works* above).
 
-`can_propagate` and `can_escalate` are **on** for a new client, so stolen credentials still let an attacker relay frames to other nodes. On a satellite with `hivemind-bus-client` older than 1.3.18a1, a client with `can_propagate` can also [put a message on the bus of the satellite](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/406) through a `CASCADE`, also when its own `allowed_types` list is empty. For a client that needs no relay, turn both off:
+`can_propagate` and `can_escalate` are **on** for a new client, so stolen credentials still let an attacker relay frames to other nodes.
+
+A satellite, or a server with an [`upstream` block](../reference/config.md#upstream), with `hivemind-bus-client` older than 1.3.18a1 also [takes the message of a `CASCADE` request](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/406), as if its own server sent it. Any client with `can_propagate` can send one, also when its own `allowed_types` list is empty. The command `uv pip show hivemind-bus-client` shows the version. Update in the Python environment of each program, then restart the program:
+
+```bash
+# on each satellite
+uv pip install --prerelease=allow "hivemind-bus-client>=1.3.19a1"
+
+# on each server
+uv pip install --prerelease=allow "hivemind-core>=4.13.13a1" "hivemind-bus-client>=1.3.19a1"
+```
+
+After the update, the satellite or server does not take that message. A server still relays the request to its own clients. The `hivemind-core` update stops answers to a satellite that did not ask.
+
+When a satellite sends a `CASCADE` question, any client with `can_propagate` can still answer it with almost any message type. That answer can reach the bus of the satellite, and can make the satellite send messages to the server above it. The answer can also reach a server with an `upstream` block that the question went through. From `hivemind-bus-client` 1.3.19a1, the client drops an answer of the type `hive.send.upstream` or `hive.send.downstream`. In an older version, these two types make the satellite or that server send messages with its own permissions.
+
+You can also turn both permissions off for a client that must not send to other nodes. hivemind-core then disconnects the client when it answers a `PING`, because the answer is a `PROPAGATE`. Not every client library [connects again](../developers/client-library.md#reconnection).
 
 ```bash
 hivemind-core blacklist-propagate <node_id>
 hivemind-core blacklist-escalate <node_id>
 ```
 
-This stops only what the client sends. The client still receives the relayed messages of other clients, for example each `PROPAGATE` and `BROADCAST`, and the text of a `CASCADE` question. When it answers a `PING`, which is a `PROPAGATE`, hivemind-core disconnects it. Not every client library [connects again](../developers/client-library.md#reconnection).
+This stops only what the client sends. The client still receives the relayed messages of other clients, for example each `PROPAGATE` and `BROADCAST`, and the text of a `CASCADE` question.
 
 ---
 

@@ -256,9 +256,9 @@ When the server log also has the line `client Noise static key contradicts the p
 password is correct, but the Noise key is not the pinned one:
 
 - Two applications use the access key: add a client for each one. Do not reset the pin.
-- You reinstalled or replaced the satellite, or gave its application an
-  [identity of its own](../concepts/security.md#identity-file): run `hivemind-core reset-noise-pin <id>`
-  on the server.
+- One application uses the access key, and you reinstalled or replaced the satellite, or gave the
+  application an [identity of its own](../concepts/security.md#identity-file): run
+  `hivemind-core reset-noise-pin <id>` on the server. Then wait one minute and restart the satellite.
 - None of these: another device can have the credentials. Do not reset the pin. Delete the client
   and add a new one.
 
@@ -288,10 +288,12 @@ An operator can observe rejected connections in two ways:
 1. **Watch the messagebus.** Listen for `hive.client.connection.error` on the OVOS
    messagebus `hivemind-core` publishes to (for an OVOS skills server, the `ovos-messagebus` the agent
    protocol connects to) and inspect the `error`/`peer` fields. This is the structured,
-   real-time signal. `invalid access key` shows an unknown or deleted key. With WebSocket and HTTP,
-   its `peer` does not identify the client. With MQTT, `peer` starts with the access key. `protocol v3 handshake failed` shows only that a handshake failed. To count
-   these events for one client, use the part of `peer` before the last `::`, because the last part is
-   different for each connection. The cause can be a wrong password or a Noise key that changed.
+   real-time signal. `invalid access key` shows an unknown or deleted key. On WebSocket and
+   HTTP its `peer` does not identify the client. On MQTT its `peer` starts with the access key.
+   `protocol v3 handshake failed` shows only that a handshake failed. To count these events for one
+   client, use the client ID and name in `peer`, for example `::1::kitchen::`. The text before them is a
+   name that the application sends, or the access key on MQTT. The text after them can be different for
+   each connection. The cause can be a wrong password or a Noise key that changed.
    Look at the `FAILED:` line of the server log and at the log of the satellite. If you
    reinstalled the server, run [`forget-server`](../reference/cli.md#forget-server) on the
    satellite, and restart the satellite. A new satellite with a
@@ -319,8 +321,8 @@ more than one instance against the same state:
   Point multiple `hivemind-core` instances at the same Redis and they share client
   records and permissions, so you can run several instances (behind a load balancer, or for
   redundancy) without each maintaining its own client list. Add a client once and every
-  instance sees it. A satellite pins the key of its server, so it refuses an instance that has a
-  different server identity.
+  instance sees it. A satellite that uses the Python WebSocket client pins the key of its server for
+  each address. Behind one address, it refuses an instance that has a different server identity.
 
 Give all instances the same server identity, because the Redis database does not hold it. After
 the first instance accepts one satellite, copy its identity directory to each other instance
