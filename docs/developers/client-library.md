@@ -616,8 +616,10 @@ print(identity.trusted_keys)                 # {alias: pubkey, ...}
 links the `route` to a key in it. That check
 [does not prove the sender](../concepts/security.md#bootstrapping-satellite-to-satellite-trust). It injects an
 `INTERCOM` when the signature verifies against a key in it, or against the key of its own
-hivemind-core. It makes no trust check on a `CASCADE` response, so check the responses in your
-`cascade_select_callback`. Before `hivemind-bus-client` 1.3.18a1, that callback also gets
+hivemind-core. It makes no trust check on a `CASCADE` response. Any client with `can_propagate` can answer, and
+nothing proves the `responder_peer` that it writes in the metadata. The message that your
+`cascade_select_callback` returns selects a `responder_peer`: the client puts all messages with that
+name on the bus, also those that arrive later. Before `hivemind-bus-client` 1.3.18a1, that callback also gets
 [the requests of other clients](../concepts/security.md#per-client-defaults). A handler that you
 register with `client.on(HiveMessageType.CASCADE, handler)` gets them in every version: return from it
 when `message.metadata.get("is_response")` is not true.
