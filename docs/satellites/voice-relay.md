@@ -116,7 +116,7 @@ hivemind-core allow-msg "recognizer_loop:utterance" "recognizer_loop:b64_transcr
 
 Leaving out `speak:b64_audio` is the most common reason a relay hears fine but never speaks a
 reply. hivemind-core sends a `hive.policy.denied` response. HiveMind-voice-relay 1.4.7a1 or
-later logs each kind of denial one time, in a line that starts with `hivemind-core denied`. An
+later logs each kind of denial one time, in a line with the text `hivemind-core denied`. An
 older release logs nothing.
 
 **3. On the satellite** — write the identity file:

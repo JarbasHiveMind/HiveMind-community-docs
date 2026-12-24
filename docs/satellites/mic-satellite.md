@@ -119,7 +119,7 @@ to get it. Without this grant, the server policy drops the request, and you hear
 reply.
 
 hivemind-core answers with `hive.policy.denied`. hivemind-mic-satellite 0.10.11a1 or later
-logs each kind of denial one time, in a line that starts with `hivemind-core denied`. An older
+logs each kind of denial one time, in a line with the text `hivemind-core denied`. An older
 release logs nothing.
 
 **3. On the satellite** — write the identity file:
