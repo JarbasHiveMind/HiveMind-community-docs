@@ -616,8 +616,12 @@ print(identity.trusted_keys)                 # {alias: pubkey, ...}
 links the `route` to a key in it. That check
 [does not prove the sender](../concepts/security.md#bootstrapping-satellite-to-satellite-trust). It injects an
 `INTERCOM` when the signature verifies against a key in it, or against the key of its own
-hivemind-core. It makes no trust check on a `CASCADE`. Your `cascade_select_callback` sees the responses, and
-also [the requests of other clients](../concepts/security.md#per-client-defaults), so check both there.
+hivemind-core. It makes no trust check on a `CASCADE` response, so check the responses in your
+`cascade_select_callback`. Before `hivemind-bus-client` 1.3.18a1, that callback also gets
+[the requests of other clients](../concepts/security.md#per-client-defaults). A handler that you
+register with `client.on(HiveMessageType.CASCADE, handler)` gets them in every version: return from it
+when `message.metadata.get("is_response")` is not true.
+
 Related helpers:
 `remove_trusted_key(alias)`, `is_trusted_key(pubkey)`,
 `get_trusted_alias(pubkey)`.

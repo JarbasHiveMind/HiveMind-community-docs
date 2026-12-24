@@ -361,7 +361,11 @@ other replies with no grant.
 
 ### Per-client defaults
 
-When a client is added via `add-client`, its `allowed_types` whitelist is **empty** — the agent refuses its messages until you explicitly `allow-msg` each message type it needs. This applies to admin clients too: the admin flag does **not** exempt a client from the `allowed_types` ACL (see *How the policy chain works* above). `can_propagate` and `can_escalate` are **on** for a new client, so stolen credentials still let an attacker relay frames to other nodes. With `can_propagate`, a client can also [put a message on the bus of a satellite](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/406) through a `CASCADE`, also when its own `allowed_types` list is empty. For a client that needs no relay, turn both off:
+When a client is added via `add-client`, its `allowed_types` whitelist is **empty** — the agent refuses its messages until you explicitly `allow-msg` each message type it needs. This applies to admin clients too: the admin flag does **not** exempt a client from the `allowed_types` ACL (see *How the policy chain works* above). `can_propagate` and `can_escalate` are **on** for a new client, so stolen credentials still let an attacker relay frames to other nodes.
+
+A satellite with `hivemind-bus-client` older than 1.3.18a1 also puts the message of a `CASCADE` request on its bus. Any client with `can_propagate` can send one, also when its own `allowed_types` list is empty. To prevent this, install 1.3.18a1 or later on each satellite, and hivemind-core 4.13.13a1 or later on the server. An older server also delivers an answer that a client forged.
+
+For a client that needs no relay, turn both permissions off:
 
 ```bash
 hivemind-core blacklist-propagate <node_id>
