@@ -112,8 +112,10 @@ The OpenVoiceOS manual lists the plugins that you can use:
 
 The optional key `tts_prefetch` (default `false`) starts the synthesis of a reply when the server
 sends the reply text, for a client that has a grant for `speak:synth`. The audio then arrives
-earlier. A request for a different sentence that is not in the TTS cache waits until the running
-synthesis ends, and bus messages for all satellites wait with it.
+earlier. The TTS engine runs one synthesis at a time for all satellites. A request for a
+different sentence that is not in the TTS cache waits until the running synthesis ends. With
+plugin 2.3.2a1 or later and hivemind-core 5.4.22a1 or later, other bus messages do not wait. With
+an older release of either, bus messages for all satellites wait too.
 
 The plugin prefetches nothing
 while it has a dialog transformer loaded, or with `enable_cache: false` in the TTS settings.

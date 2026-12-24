@@ -74,13 +74,18 @@ This page uses `hivemind-audio-binary-protocol`. For STT and TTS on Wyoming serv
 [hivemind-wyoming-binary-protocol](https://github.com/JarbasHiveMind/hivemind-wyoming-binary-protocol)
 instead.
 With `ovos-audio` 2.1.0a1 or later, `ovos-audio` and `ovos-dinkum-listener` next to
-hivemind-core do not replace the audio plugin.
-`ovos-dinkum-listener` answers the STT request. The TTS audio of `ovos-audio` 2.1.0a1 or
-later does not reach the satellite.
+hivemind-core do not replace the audio plugin. Without the plugin, `ovos-dinkum-listener`
+answers the STT request, but the TTS audio of `ovos-audio` does not reach the satellite.
 With an older `ovos-audio` release, the two services answer both requests of a relay in
 base64 mode.
-`hivemind-wyoming-binary-protocol` 0.2.1a1 or later, with hivemind-core 5.4.22a1 or later, takes
-the requests for its configured servers. The two services then do not get these requests.
+
+When an audio plugin runs together with these services, only the plugin answers the requests.
+This needs hivemind-core 5.4.22a1 or later, and one of these plugins:
+
+- `hivemind-audio-binary-protocol` 2.3.2a1 or later
+- `hivemind-wyoming-binary-protocol` 0.2.1a1 or later, for the servers in its configuration
+
+With an older release, a service can answer the same request a second time.
 
 hivemind-core also needs an agent behind it. Without an agent, each question gets silence.
 The [Quick Start](../quickstart.md) sets up OpenVoiceOS as the agent.

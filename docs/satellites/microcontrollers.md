@@ -144,8 +144,8 @@ ESP32-C3. Requires **ESP-IDF 5.1+** on the build host.
 
     The binary mode needs
     [`hivemind-audio-binary-protocol`](../server/audio-binary-protocol.md) on hivemind-core.
-    The base64 mode can use the same plugin for both directions. `ovos-dinkum-listener`
-    behind hivemind-core also answers the transcription request. The
+    The base64 mode can use the same plugin for both directions. Without the plugin,
+    `ovos-dinkum-listener` behind hivemind-core can answer the transcription request. The
     session is encrypted with ChaCha20-Poly1305 under keys from the Noise handshake.
 
 !!! warning "The ESP32 client gets no answers to text and base64 audio"
