@@ -169,8 +169,8 @@ see: quickstart.md
        `hivemind-client --app voice-sat set-identity --key KEY --password PASSWORD --host HOST`.
        On the server, run `hivemind-core reset-noise-pin <id>`. Then wait one minute and restart the
        satellite. `hivemind-core export-clients` shows the ID, the access key and the password.
-       Without the reset, `test-identity` can report success, but the server log has
-       `contradicts the pinned key`.
+       Without the reset, the server refuses the satellite. See
+       [`test-identity`](reference/cli.md#test-identity).
 
 ??? question "A satellite connects but gives no answer"
     Make sure the client is **allowed**. A new client connects, but the assistant gets none of

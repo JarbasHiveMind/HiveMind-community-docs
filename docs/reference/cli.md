@@ -422,13 +422,20 @@ Commands:
 `--app` and `--shared` go **before** the command. Use the name that the application reads:
 `voice-sat`, `voice-relay`, `mic-satellite`, `hivemind-cli`, or the `app_name` of your own
 program. Every command that reads the identity needs the same option. With neither option, a
-command reads the shared file if it exists and never creates it.
+command reads the shared file if it exists and never creates it. When there is no shared file,
+`set-identity` and `reset-pgp` stop with an error. In hivemind-bus-client 1.3.26a1 or later, the
+other commands then use the identity of the application `hivemind-client`.
 
 The `terminal`, `send-mycroft`, `escalate`, `propagate` and `ping` commands pin the key of the
-server in the identity file at the first connection. When there is no shared file, give them
-`--app NAME` or `--shared`, also when you pass `--key`, `--password` and `--host`. With `--key`,
-`--password` and `--host` but none of these options, they stop with
-`refusing to pin a server key in the shared ...`.
+server in the identity file at the first connection. In a release older than 1.3.26a1, they stop
+with `refusing to pin a server key in the shared ...` when there is no shared file and you give
+neither `--app NAME` nor `--shared`.
+
+In hivemind-bus-client 1.3.26a1 or later, these commands and `test-identity` print the reason and
+stop with exit code 1 when the server refuses the client. A reason such as `invalid message` can
+have another cause than the credentials: another application can use the same access key. The server
+accepts only the application that used the key first. Give each application its own access key, or
+see [reset-noise-pin](#reset-noise-pin).
 
 ### set-identity
 
@@ -466,9 +473,11 @@ Options:
 
 Connects using the saved identity file and reports success or failure. It tests the shared
 file, unless you name an application: `hivemind-client --app voice-sat test-identity`. It is the quickest way
-to confirm credentials still work after a server-side change. It can
-[report success](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/376) when the server
-refuses a reinstalled satellite, so look in the server log for `contradicts the pinned key`.
+to confirm credentials still work after a server-side change. In hivemind-bus-client
+1.3.26a1 or later, it also reports a refused Noise key, for example after a reinstall of the
+satellite. An older release can
+[report success](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/376) in that
+case, so look in the server log for `contradicts the pinned key`.
 
 ### forget-server
 
