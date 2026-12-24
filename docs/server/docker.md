@@ -251,8 +251,8 @@ docker compose exec hivemind_redis redis-cli ping
 The correct answer is `NOAUTH Authentication required.` The answer `PONG` means that
 [Redis is open](#troubleshooting).
 
-If this Redis ever ran without a password, do the steps in [Redis is open](#troubleshooting) also when the
-answer is `NOAUTH`. The records stay when Redis gets a password, also those of an intruder.
+If this Redis ever ran without a password, and you did not do the steps in
+[Redis is open](#troubleshooting) after that, do them also when the answer is `NOAUTH`. The records stay when Redis gets a password, also those of an intruder.
 
 The default backend is SQLite (stdlib, transactional); switch to Redis only if you
 need it for a multi-instance / shared-store deployment.
@@ -319,8 +319,8 @@ A record with the `api_key` `revoked` is a deleted client. For Redis, use the co
 [Redis is open](#troubleshooting). The records hold passwords, so do not share the output.
 
 After you add the client again, set each right that the old client had. `<ID>` is the new ID that
-`add-client` prints. If it prints an ID that it already gave to another new client, the new client replaced
-that one. Before you add the replaced client again, do the workaround in
+`add-client` prints. If it prints an ID that it already gave to another new client of the same client
+list, the new client replaced that one. Before you add the replaced client again, do the workaround in
 [HiveMind-core#441](https://github.com/JarbasHiveMind/HiveMind-core/issues/441). Run each command in the
 container, as in the examples above:
 
@@ -355,7 +355,7 @@ keys itself, and a wrong `noise_pubkey` makes it refuse the satellite.
 **Redis is open**: `docker compose exec hivemind_redis redis-cli ping` prints `PONG`, so Redis has no
 password. Other machines that could connect to it could read the credentials of your clients and add
 clients of their own. `hivemind-core list-clients` does not always show such a client. If this Redis ever
-ran without a password, do the steps also when the answer is `NOAUTH`, because the records stay when Redis
+ran without a password, and you did not do these steps after that, do them also when the answer is `NOAUTH`, because the records stay when Redis
 gets a password.
 
 Two cases need more work before step 1. In both, compare each right with what the client needs, because an
@@ -373,13 +373,14 @@ intruder could also change a record:
   `docker compose exec hivemind_core hivemind-core delete-client --yes -- '<api_key>'`
   If an `api_key` has characters other than letters, digits, `-` and `_`, do not paste it, because an intruder
   can hide a shell command in it. Delete such a record after all the others, with its `client_id` in place
-  of `'<api_key>'`. Then do this check in a new terminal, because `delete-client` prints text from the
-  record, and an intruder can put a false result in it. The check is necessary, because an `api_key` can look
+  of `'<api_key>'`. Then do this check in a new terminal, in the same folder, because `delete-client`
+  prints text from the record, and an intruder can put a false result in it. The check is necessary, because an `api_key` can look
   like `revoked` and still work, and a client that connects during the delete can bring its record back
   ([HiveMind-core#449](https://github.com/JarbasHiveMind/HiveMind-core/issues/449)):
   `docker compose exec hivemind_core python3 -c "from hivemind_core.database import ClientDatabase; print('Not revoked:', ascii([(c.client_id, c.api_key) for c in ClientDatabase() if c.api_key != 'revoked']))"`
   Continue only when the last line is exactly `Not revoked: []`. If the line shows records, delete each one by
-  its ID, which is the number before the `api_key`, and do the check again. Then add your clients again with
+  its ID, which is the number before the `api_key`, and do the check again in another new terminal, in the
+  same folder. Then add your clients again with
   new credentials, set their rights again, and put the new credentials on each satellite.
 
 If another hivemind-core uses this Redis, `flushall` deletes its clients too. Do step 1 also for that server.
