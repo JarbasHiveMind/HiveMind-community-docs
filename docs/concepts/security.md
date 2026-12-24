@@ -139,7 +139,7 @@ A new key has these effects:
 
 - hivemind-core keeps the old public key of a satellite pinned, and drops the `INTERCOM` messages that this satellite sends to it. To correct this, restart the satellite first, so that it uses the new key. Then remove the pin with `hivemind-core set-metadata <node_id> --unset intercom_pubkey`, and restart hivemind-core. If hivemind-core restarts before the satellite, it can pin the old key again.
 - A peer that holds the old key in `trusted_keys` needs the new one.
-- The public key of the server is its `node_id`, which salts every PSK. After a reset of the server key, restart hivemind-core. Then derive each provisioned PSK again with `hivemind-core derive-psk`.
+- The public key of the server is its `node_id`, which salts every PSK. A server that reads the shared file also gets a new key when `hivemind-client --app hivemind-core set-identity` makes its own file. After a change of the server key, restart hivemind-core. Then derive each provisioned PSK again with `hivemind-core derive-psk`.
 
 ??? note "Advanced: how INTERCOM actually encrypts arbitrary-length payloads"
     Bare RSA-OAEP can only encrypt a few hundred bytes, so INTERCOM uses a **hybrid RSA + AES-256-GCM** scheme (`hybrid_encrypt` in `hivemind_bus_client/encryption.py`): a fresh random 256-bit AES key encrypts the payload with AES-GCM, and only that 32-byte AES key is wrapped with the recipient's RSA public key (PKCS#1 OAEP). This removes the RSA size limit while keeping end-to-end confidentiality.
@@ -176,9 +176,13 @@ A node is one application acting as a peer. Each application keeps its own ident
 
 A node uses one identity in both directions: to serve its own clients, and to connect to a hivemind-core above it. The keys of the node are its identity. The file also stores the access key and the password, but they do not identify the node: they only say how to reach one server. The library reads them from the file when the application passes none, and it does not write passed credentials back.
 
-hivemind-core uses the application name `hivemind-core`, and it makes its RSA key pair the first time it starts. It writes its keys in the directory of the identity file that it uses: `~/.config/hivemind/hivemind-core/`, or `~/.config/hivemind/` when only the shared file exists. If a key is missing and hivemind-core cannot write it there, hivemind-core starts, but no client can connect.
+hivemind-core uses the application name `hivemind-core`, and it makes its RSA key pair the first time it starts. It writes its keys in `~/.config/hivemind/hivemind-core/`. When only the shared file exists and has a `public_key`, hivemind-core uses the shared file and the keys in `~/.config/hivemind/`. When the shared file has no `public_key`, hivemind-core with `hivemind-bus-client` 1.3.24a1 or later makes its own file, and its Noise key stays in `~/.config/hivemind/`. If a key is missing and hivemind-core cannot write it there, hivemind-core starts, but no client can connect.
 
-If an application has no file of its own and the shared file exists, the library uses the shared file for reads **and writes**. A server key that the application pins then goes into the shared file. Two applications in this state present one identity.
+If an application has no file of its own and the shared file exists, the library reads the shared file. A server key that the application pins goes into the shared file, and a Noise key that it makes goes into the shared folder. Two applications in this state present one identity.
+
+In `hivemind-bus-client` 1.3.24a1 or later, the first `save()` of such an application makes its own file with the shared values, and does not change the shared file. This needs an `app_name`: without one, `save()` changes the shared file. The new file names the Noise key file of the shared identity, because hivemind-core accepts one Noise key for each access key. With another access key, the application gets another Noise key. After that, `hivemind-client --shared set-identity` does not reach the application: use `--app`. In an older release, `save()` changes the shared file.
+
+The satellites, HiveMind-cli and the bridges do not call `save()`. They read the shared file until you give them their own file.
 
 To give an application its own file, run `set-identity` with `--app` and all the values:
 

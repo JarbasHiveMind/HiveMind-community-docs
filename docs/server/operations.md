@@ -332,7 +332,8 @@ before you start that instance.
 
 The directory is `~/.config/hivemind/hivemind-core/`, or
 `~/.config/hivemind/` when only the shared identity file exists. It holds private keys, so copy
-it over a secure channel.
+it over a secure channel. If `noise_key` in `hivemind-core/_identity.json` starts with `../`, the
+Noise key is in `~/.config/hivemind/`. Copy that file too, to the same path.
 
 Select the backend in `server.json` under the `database` block; the same configuration is
 read by `listen` and by every client-management command, so they all operate on the same
