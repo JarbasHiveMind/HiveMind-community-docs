@@ -274,7 +274,7 @@ The integration has no form to change a saved entry. Delete the entry and add it
 
 The server pins the key of the first connection of a client. When you move Home Assistant,
 keep the `<config>/hivemind` folder, which holds that key. If the folder is lost, run
-`hivemind-core reset-noise-pin <node_id>` on the server. Then press **Reconnect to HiveMind**.
+`hivemind-core reset-noise-pin <node_id>` on the server. Wait one minute, then press **Reconnect to HiveMind**.
 
 The integration repository has pages for
 [setup](https://github.com/JarbasHiveMind/hivemind-homeassistant/blob/HEAD/docs/setup.md),

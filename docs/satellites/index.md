@@ -57,8 +57,10 @@ The **microcontroller** clients (ESP32 in C, or MicroPython) are the thinnest *h
     ([MicroPython issue 27](https://github.com/JarbasHiveMind/hivemind-micropython-client/issues/27)).
 
 !!! warning "WebSpeech limits"
-    In the default `base64` mode, an utterance longer than about 1.5 seconds closes the
-    connection. In the `binary` mode, the limit is about 2 seconds
+    In the default `base64` mode, an utterance with more than about 1.4 seconds of audio closes the
+    connection. In the `binary` mode, the limit is about 2 seconds. The page adds about 0.9 seconds
+    of audio around your words, so only about half a second of speech fits in `base64` mode, and
+    about one second in `binary` mode
     ([hivemind-webspeech issue 36](https://github.com/JarbasHiveMind/hivemind-webspeech/issues/36)).
     The `phoonnx-js` text-to-speech option does not speak, because the speech library does
     not load
@@ -76,7 +78,7 @@ The **microcontroller** clients (ESP32 in C, or MicroPython) are the thinnest *h
 | hivemind-mic-satellite | `hivemind-audio-binary-protocol` for STT/TTS/wakeword + `hivemind-core allow-msg` for `recognizer_loop:utterance` and `speak:synth` |
 | HiveMind-voice-relay | `hivemind-audio-binary-protocol` for STT/TTS + `hivemind-core allow-msg` for `recognizer_loop:utterance`, `recognizer_loop:b64_transcribe` and `speak:b64_audio`. When `tts_transport` is `binary`, grant `speak:synth` instead of `speak:b64_audio` |
 | HiveMind-voice-sat | Any hivemind-core instance (sends text utterances) + `hivemind-core allow-msg` for `ovos.utterance.handle` and `recognizer_loop:utterance` |
-| WebSpeech Browser | `base64` mode (default): `ovos-dinkum-listener >= 0.0.3a19` or `hivemind-audio-binary-protocol`, + `hivemind-core allow-msg "recognizer_loop:b64_audio"`. `binary` mode: `hivemind-audio-binary-protocol` + `hivemind-core allow-msg "recognizer_loop:utterance"` |
+| WebSpeech Browser | `base64` mode (default): `ovos-dinkum-listener >= 0.5.1a9` (a prerelease) or `hivemind-audio-binary-protocol`, + `hivemind-core allow-msg "recognizer_loop:b64_audio"`. `binary` mode: `hivemind-audio-binary-protocol` + `hivemind-core allow-msg "recognizer_loop:utterance"` |
 
 A client that you add without `--allow` has an empty whitelist. hivemind-core refuses each
 message type that you did not grant, and it refuses binary audio while the whitelist is
@@ -106,7 +108,7 @@ See [Audio Binary Protocol](../server/audio-binary-protocol.md) for server-side 
       `stt_transport` and `tts_transport` keys in its `mycroft.conf` can each select `binary`.
     - **WebSpeech** has two audio-transport settings. Its default, `base64`, sends
       **base64 audio over the bus** as `recognizer_loop:b64_audio`, decoded by
-      `ovos-dinkum-listener >= 0.0.3a19` or by `hivemind-audio-binary-protocol` once
+      `ovos-dinkum-listener >= 0.5.1a9` or by `hivemind-audio-binary-protocol` once
       hivemind-core allows that message. This mode sends no binary frames. Its optional `binary` mode instead uses
       `hivemind-audio-binary-protocol`'s `STT_AUDIO_HANDLE` frame type — not the same
       frame type as mic-satellite's `RAW_AUDIO`, but the same plugin.

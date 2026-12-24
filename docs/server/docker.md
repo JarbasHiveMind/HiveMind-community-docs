@@ -401,16 +401,15 @@ After you add the client again, set each right that the old client had. `<ID>` i
 `add-client` prints. If the same server already gave this ID to another new client, the new client
 replaced that one. Before you add the replaced client again, do the workaround in
 [HiveMind-core#441](https://github.com/JarbasHiveMind/HiveMind-core/issues/441). Run each command in the
-container, as in the examples above. A record from the Redis command shows `true` and `false` in place of
-`True` and `False`:
+container, as in the examples above:
 
 | Field of the old record | Command for the new client |
 | :--- | :--- |
 | `allowed_types` | `allow-msg <type> <ID>`, one time for each type |
-| `is_admin` is `True` | `make-admin <ID>` |
-| `can_escalate` is `False` | `blacklist-escalate <ID>` |
-| `can_propagate` is `False` | `blacklist-propagate <ID>` |
-| `can_broadcast` is `False` | `blacklist-broadcast <ID>` |
+| `is_admin` is `true` | `make-admin <ID>` |
+| `can_escalate` is `false` | `blacklist-escalate <ID>` |
+| `can_propagate` is `false` | `blacklist-propagate <ID>` |
+| `can_broadcast` is `false` | `blacklist-broadcast <ID>` |
 | `skill_blacklist` in `metadata` | `blacklist-skill <skill> <ID>`, one time for each skill |
 | `intent_blacklist` in `metadata` | `blacklist-intent <intent> <ID>`, one time for each intent |
 | A key that you set yourself in `metadata` | `set-metadata <ID> --key <key> --value <value>` |

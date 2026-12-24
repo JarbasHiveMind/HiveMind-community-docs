@@ -64,9 +64,9 @@ detection) in the same file. The OpenVoiceOS manual describes
 [STT server](https://openvoiceos.github.io/beta-technical-manual/stt-server/) and the
 [configuration](https://openvoiceos.github.io/beta-technical-manual/config/).
 
-A working `baresip` binary must be on `PATH` (`apt install baresip` on
+A working `baresip` binary and `ffmpeg` must be on `PATH` (`apt install baresip ffmpeg` on
 Debian/Ubuntu), or build the Dockerfile in the
-[repository](https://github.com/JarbasHiveMind/HiveMind-baresip-bridge), which installs one:
+[repository](https://github.com/JarbasHiveMind/HiveMind-baresip-bridge), which installs both:
 `docker build -t hivemind-baresip-bridge .`.
 
 !!! warning "Limit with baresip 1.0.0"
@@ -196,7 +196,9 @@ To change the OVOS settings, mount a `mycroft.conf` at `/app/config/mycroft/mycr
 
 Validated against the HiveMind source.
 
-- [`README.md`](https://github.com/JarbasHiveMind/HiveMind-baresip-bridge/blob/HEAD/README.md) — architecture, configuration
-- [`docs/setup.md`](https://github.com/JarbasHiveMind/HiveMind-baresip-bridge/blob/HEAD/docs/setup.md) — full Asterisk walkthrough and troubleshooting
+- [`README.md`](https://github.com/JarbasHiveMind/HiveMind-baresip-bridge/blob/HEAD/README.md) — install and quickstart
+- [`docs/setup.md`](https://github.com/JarbasHiveMind/HiveMind-baresip-bridge/blob/HEAD/docs/setup.md) — SIP account, server, speech plugins, Docker and troubleshooting
+- [`docs/reference.md`](https://github.com/JarbasHiveMind/HiveMind-baresip-bridge/blob/HEAD/docs/reference.md) — options, SIP settings, allowlist, messages and limits
+- [`demo/asterisk`](https://github.com/JarbasHiveMind/HiveMind-baresip-bridge/tree/HEAD/demo/asterisk) — example Asterisk configuration
 
 For the install, Docker and permission commands, use this page.

@@ -273,6 +273,10 @@ hivemind-client --app ovos-hivemind-pipeline-plugin set-identity \
   --key <access_key> --password <password> --host 127.0.0.1 --port 5678
 ```
 
+Then restart OVOS on the first instance, because the plugin reads its credentials only when
+OVOS starts. Step 4 of [Connect John to George](nested-hives.md#connect-john-to-george) shows
+where to put the plugin in the pipeline.
+
 ---
 
 **Next:** [Nested Hives](nested-hives.md) for a household example, [Protocol](protocol.md) for the message types in detail, or [Security](security.md) for how permission chains compose across hops. [Auto Discovery](discovery.md) shows how a satellite finds hivemind-core.

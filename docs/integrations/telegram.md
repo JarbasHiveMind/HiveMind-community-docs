@@ -51,12 +51,13 @@ pip install --pre hivemind-telegram-bridge
 
 Or with Docker. The
 [setup page](https://github.com/JarbasHiveMind/hivemind-telegram-bridge/blob/dev/docs/setup.md#run-with-docker) gives
-the build and run commands. Add a volume for `/root/.config/hivemind`, because the bridge keeps
-its Noise key there:
+the build and run commands. The bridge keeps its Noise key in `/root/.config/hivemind`, so that
+directory needs a volume:
 
-- For `docker run`, add `-v hivemind-telegram-bridge:/root/.config/hivemind`.
-- In `docker-compose.yml`, add the same volume to the service, and declare it in a top-level
-  `volumes:` block.
+- The `docker run` command of the setup page has the volume
+  `-v hivemind-telegram-bridge:/root/.config/hivemind`. Keep it.
+- `docker-compose.yml` has no volume. Add `hivemind-telegram-bridge:/root/.config/hivemind` to the
+  service, and declare the volume in a top-level `volumes:` block.
 
 Without the volume, each new container makes a new key. hivemind-core then refuses the
 container until you run `hivemind-core reset-noise-pin <id>` on the server.
@@ -164,5 +165,6 @@ See [forget-server](../reference/cli.md#forget-server).
 
 Validated against the HiveMind source:
 
-- [`readme.md`](https://github.com/JarbasHiveMind/hivemind-telegram-bridge/blob/HEAD/readme.md) — architecture, install, Docker, and message flow
-- [`docs/setup.md`](https://github.com/JarbasHiveMind/hivemind-telegram-bridge/blob/HEAD/docs/setup.md) — full BotFather walkthrough and troubleshooting
+- [`readme.md`](https://github.com/JarbasHiveMind/hivemind-telegram-bridge/blob/HEAD/readme.md) — install and quickstart
+- [`docs/setup.md`](https://github.com/JarbasHiveMind/hivemind-telegram-bridge/blob/HEAD/docs/setup.md) — bot token, registration, identity, chat limits, Docker and troubleshooting
+- [`docs/reference.md`](https://github.com/JarbasHiveMind/hivemind-telegram-bridge/blob/HEAD/docs/reference.md) — options, message flow and limits

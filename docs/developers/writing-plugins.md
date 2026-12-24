@@ -252,7 +252,7 @@ An agent protocol receives requests on two paths:
 | Request | How it reaches the agent |
 |---|---|
 | `QUERY`, `CASCADE` | hivemind-core calls `answer_query()` and sends the chunks back |
-| `BUS` message, such as an utterance (`recognizer_loop:utterance` or `ovos.utterance.handle`) | hivemind-core emits it on `get_bus(client)` |
+| `BUS` message, such as an utterance (`recognizer_loop:utterance` or `ovos.utterance.handle`) | hivemind-core emits it on `get_bus(client)`, unless the [binary data handler](#3-binary-data-handler) takes it |
 
 hivemind-core does not listen for replies on the agent bus. For a `BUS` utterance, the agent subscribes to
 the bus and produces the answer. It sends each reply to the client that
@@ -374,7 +374,15 @@ files — on hivemind-core (server-side wakeword/STT/VAD/TTS, camera frames, etc
                          file_name: str, client): ...
 
   def handle_receive_file(self, bin_data: bytes, file_name: str, client): ...
+
+  def handle_agent_message(self, message, client) -> bool: ...
   ```
+
+  `handle_agent_message` gets no binary payload. hivemind-core `5.4.22a1` or later calls it
+  with a copy of each `BUS` message that the policies admit. Return `True` to take the
+  message: your plugin then answers the client, and hivemind-core does not emit the message on
+  the agent bus. The default returns `False` and logs nothing. The base class has this method from
+  hivemind-plugin-manager `0.12.0a1`.
 
   `client` is the originating `HiveMindClientConnection`. A binary handler also
   carries `self.agent_protocol` (so it can hand a transcription off to the agent)
@@ -575,8 +583,9 @@ can allow, deny, or mutate it.
   - `review`: inspect a Mycroft `Message` before `bus.emit()`, or the utterance of a
     `QUERY` or `CASCADE` before the agent answers it. Return a `Verdict`.
   - `review_binary`: same for a binary payload. The default returns `Verdict.allow()`.
-  - `observe`: called after hivemind-core emits a message to the agent bus, and after it
-    admits the utterance of a `QUERY` or `CASCADE`. It is not called for binary payloads.
+  - `observe`: called after hivemind-core emits a message to the agent bus, after the binary
+    data handler takes a message, and after hivemind-core admits the utterance of a `QUERY` or
+    `CASCADE`. It is not called for binary payloads.
     Use it for counters / audit logs / telemetry. Must not raise.
 
   A `Verdict` (`hivemind_plugin_manager/policy.py`) is constructed via the two

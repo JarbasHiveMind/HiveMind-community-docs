@@ -22,7 +22,7 @@ key and forwarding utterances to hivemind-core. [Integrations](index.md) lists t
 
 Matrix is a federated chat protocol with optional end-to-end encryption per room. You register a bot account at any Matrix provider and the bridge logs in as that bot. The bridge reads only unencrypted messages, so use a room without encryption.
 
-To get the access token, log in to the bot account in Element. Copy the token from *Settings → Help & About → Advanced → Access Token*. If the room is private, invite the bot account to it. To get the token without Element, see the [operator setup](https://github.com/JarbasHiveMind/HiveMind-matrix-bridge/blob/HEAD/docs/operator-setup.md#1-get-the-bot-a-matrix-account-and-access-token) of the bridge.
+To get the access token, log in to the bot account in Element. Copy the token from *Settings → Help & About → Advanced → Access Token*. If the room is private, invite the bot account to it. To get the token without Element, see [Get the token](https://github.com/JarbasHiveMind/HiveMind-matrix-bridge/blob/HEAD/docs/account.md#get-the-token) in the documentation of the bridge.
 
 !!! tip "Beginner's mental model"
     The bridge logs into Matrix as a bot using an access token, joins a room, and

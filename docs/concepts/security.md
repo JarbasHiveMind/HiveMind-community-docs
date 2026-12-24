@@ -133,7 +133,7 @@ Each node maintains an **RSA 2048-bit** key pair, PEM-encoded and stored as `Hiv
 
 Reset the RSA key at any time with `hivemind-client --app <app> reset-pgp`. The command recreates the RSA key pair of that application. Use `--shared` in place of `--app <app>` for the shared identity.
 
-If the application has no identity file of its own, use `--shared`. With `--app`, the command makes a file that holds only the new key. The application then reads that file, and not the shared file.
+An application can have no identity file of its own and read the shared file. In `hivemind-bus-client` 1.3.20a1 or later, `reset-pgp` with `--app` then makes its file with the new key and the values of the shared file. In an older version, that file holds only the new key, and the application then reads that file and not the shared file. With an older version, use `--shared` in place of `--app <app>`. The [CLI Reference](../reference/cli.md#reset-pgp) gives the details.
 
 A new key has these effects:
 
@@ -287,7 +287,7 @@ Admission control beyond the `allowed_types` ACL is an extension point. A custom
 
 - `review(message, client)` — inspect a Mycroft `Message` before it is emitted onto the agent bus. Return a `Verdict`.
 - `review_binary(payload, client)` — same, for binary payloads (e.g. raw audio). The built-in ACL policy implements this too: a client whose `allowed_types` whitelist is empty is denied binary payloads, exactly as it is denied bus messages. Your policy adds to that gate rather than replacing it.
-- `observe(message, client)`: fire-and-forget hook. hivemind-core calls it after it emits a message to the agent bus, and after it admits the utterance of a `QUERY` or `CASCADE`. It is not called for binary payloads. Use it for counters, audit logs and telemetry. It must not raise.
+- `observe(message, client)`: fire-and-forget hook. hivemind-core calls it after it emits a message to the agent bus, and after it admits the utterance of a `QUERY` or `CASCADE`. In hivemind-core 5.4.22a1 or later, it also calls it for a message that the binary plugin takes. Such a message does not reach the agent bus. It is not called for binary payloads. Use it for counters, audit logs and telemetry. It must not raise.
 
 A `Verdict` is either an allow or a deny:
 
