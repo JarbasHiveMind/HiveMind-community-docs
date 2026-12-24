@@ -37,7 +37,7 @@ satellite speaks it. Other satellite types push more of that work onto the serve
     point hivemind-core at a persona backend. Pick one path and follow it start to finish.
 
 !!! abstract "In a nutshell"
-    - Install `ovos-core` with its skills + `ovos-messagebus` (the assistant), then `hivemind-core` (the gateway), then register a client and connect a satellite with its access key and password.
+    - Install `ovos-core` with its skills + `ovos-messagebus` (the assistant), then `hivemind-core` (the gateway), then register a client, grant it the utterance types, and connect a satellite with its access key and password.
     - `hivemind-core listen` runs with sensible defaults. A first run needs no config file.
     - Success is a full round trip: wakeword → speech → the server's skill → a spoken answer on the satellite.
 
@@ -60,6 +60,11 @@ flag is required: the HiveMind and OVOS line that this guide describes ships as
 prereleases. Without it you get an older `hivemind-core` that does not start on a new
 install. With `pip` the same flag is `--pre`: `pip install --pre hivemind-core`.
 
+hivemind-core and the voice satellite need Python 3.11 or later. On an older Python the
+installer reports no error and selects older releases, which this guide does not describe.
+If `python3 --version` shows a version before 3.11, write `uv venv --python 3.12` in place of
+the first command below.
+
 Create a virtual environment on each machine, and activate it in every terminal that you
 use:
 
@@ -67,10 +72,6 @@ use:
 uv venv
 source .venv/bin/activate
 ```
-
-hivemind-core and the voice satellite need Python 3.11 or later. On an older Python the
-installer reports no error and selects older releases, which this guide does not describe.
-If `python3 --version` shows an older one, run `uv venv --python 3.12` in place of `uv venv`.
 
 ```bash
 uv pip install --prerelease=allow "ovos-core[plugins,skills-essential]" ovos-messagebus
@@ -111,7 +112,8 @@ no flags. It comes up with sensible defaults and accepts satellite connections o
 
 The ports, TLS and the database backend are settings in `~/.config/hivemind-core/server.json`.
 See [Server Configuration](reference/config.md), or run `hivemind-core print-config` to see
-what's currently in effect. For now, leave it on defaults and move on.
+what's currently in effect. For now, leave it on defaults. Keep the server running, and use
+another terminal for the next steps.
 
 ---
 
@@ -177,9 +179,8 @@ Both sides report a denied message type. The server logs a `policy denied` line 
 level and sends the client a `hive.policy.denied` bus message with the denied type, a
 code and a reason. A denied binary payload gets the same report.
 
-A client without the permission for a HiveMind message, for example a `BROADCAST`, gets no
-such report. The server logs a warning with the words `illegal action` and closes the
-connection with code 4003.
+A client that sends a HiveMind message without the permission for it, for example a
+`BROADCAST`, gets no such report. The server closes its connection with code 4003.
 
 `HiveMind-voice-sat` logs each `hive.policy.denied` message at WARNING. If the denied type
 is an utterance, `recognizer_loop:utterance` or `ovos.utterance.handle`, it also plays
@@ -194,7 +195,8 @@ find out which of the two it is.
 ## Step 6: Install and configure the satellite (ON THE SATELLITE)
 
 Now move to the device that will do the listening. Pick a satellite package. For a full
-voice satellite:
+voice satellite, make and activate the virtual environment as in Step 1, with the same Python
+check. Then install:
 
 ```bash
 # Debian/Ubuntu: the ALSA microphone plugin compiles against these
@@ -274,9 +276,9 @@ satellite:
 > **"hey mycroft, what time is it?"**
 
 The server answers this question without a download. The first question that Padatious and
-Adapt, its first intent engines, do not match with high confidence starts the download of
-another intent model, about 140 MB. Until that model is loaded, the satellite can say that it
-did not understand. Ask again after the download.
+Adapt, its first intent engines, do not match with high confidence makes the server download
+another intent model, about 140 MB. Until the server has loaded that model, the satellite can
+say that it did not understand. Wait a minute, and ask again.
 
 **Success looks like:** the satellite plays a spoken reply with the current time. That round
 trip (wakeword → your speech → the server's skill → a spoken answer) means the whole
@@ -322,7 +324,7 @@ The full list is `MIGRATION_MAP` in `ovos_spec_tools`.
 
 That first satellite won't be your last. Everything you do to manage the ones that follow
 happens with the same `hivemind-core` command you've already been using: listing who's
-registered, removing a device, or loosening what a client may do. A taste of the common
+registered, removing a device, or changing what a client may do. A taste of the common
 ones:
 
 ```bash
@@ -339,8 +341,8 @@ hivemind-core allow-msg ovos.mic.listen <NODE_ID>
 hivemind-core blacklist-skill "ovos-skill-alerts.openvoiceos" <NODE_ID>
 ```
 
-`blacklist-skill` needs the exact skill ID, and it accepts an unknown ID without an error. The
-log of `ovos-core` shows the ID of each skill that it loads.
+`blacklist-skill` needs the exact skill ID. It accepts a wrong ID without an error, and then
+blocks nothing. The log of `ovos-core` shows the ID of each skill that it loads.
 
 For the full CLI reference see [CLI Reference](reference/cli.md) and [Permissions](concepts/security.md#permissions).
 
