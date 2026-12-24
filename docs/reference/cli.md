@@ -320,8 +320,8 @@ Usage: hivemind-core reset-noise-pin [NODE_ID]
 Clears the trust-on-first-use pinned Noise static key for one client, so it can re-pair
 after a reinstall or reflash. `NODE_ID` is positional; omit it to pick from a prompt.
 
-After the command, wait one minute and restart the satellite or bridge. A client that the server refuses
-too many times [stops and does not try again](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/413).
+After the command, wait one minute and restart the satellite or bridge. After too many failed handshakes,
+a client [stops and does not try again](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/413).
 A restart before the minute ends can fail, because the
 [limit of failed handshakes](config.md#handshake_failures_per_key-handshake_failures_per_ip-handshake_failure_window)
 is still active.

@@ -131,8 +131,8 @@ other cases, do these steps. `<share folder>` is the value of `HIVEMIND_SHARE_FO
    clients:
    `sudo docker cp hivemind_core:/home/hivemind/.local/share/hivemind-core/. <share folder>/`
 5. Give the files to the user of the container: `sudo chown -R 1000:1000 <share folder>`
-6. Run `sudo ls -l <share folder>` again. Continue only if `clients.db` or `clients.json` is there and is
-   not empty, because step 8 deletes the old container.
+6. Run `sudo ls -l <share folder>` again. Continue only if `clients.db`, `clients.json` or
+   `clients.ejson` is there and is not empty, because step 8 deletes the old container.
 7. Add the mount of `/home/hivemind/.local/share/hivemind-core` from the block above to the compose file.
 8. Start the new container: `docker compose up -d hivemind_core`
 9. Run the command of step 1 again, and make sure that all your clients are in the list.
@@ -305,8 +305,9 @@ you delete it or change the database. For SQLite, this command prints the record
 docker compose exec hivemind_core python3 -c "import sqlite3; c = sqlite3.connect('/home/hivemind/.local/share/hivemind-core/clients.db'); c.row_factory = sqlite3.Row; [print(dict(r)) for r in c.execute('select * from clients')]"
 ```
 
-For JSON, read `clients.json` in the same folder. For Redis, use the command in step 5 of
-[Redis is open](#troubleshooting). The records hold passwords, so do not share the output.
+A record with the `api_key` `revoked` is a deleted client. For JSON, read `clients.json` in the same folder.
+Neither way reads an encrypted database, which has a `password` in its `database` block. For Redis, use the
+command in step 5 of [Redis is open](#troubleshooting). The records hold passwords, so do not share the output.
 
 After you add the client again, set each right that the old client had. `<ID>` is the new ID that
 `add-client` prints. Run each command in the container, as in the examples above:
