@@ -163,7 +163,7 @@ GGWave encodes data as audio tones. The design lets hivemind-core and a satellit
 1. A password is broadcast as audio (`HMPSWD`), e.g. via the [browser GGWave tool](https://jarbashivemind.github.io/hivemind-ggwave/)
 2. The satellite decodes the password, generates an access key, and sends it back as audio (`HMKEY`)
 3. hivemind-core receives the key, adds the client, and sends an acknowledgement containing the host address as audio (`HMHOST`)
-4. The satellite decodes the acknowledgement and stores the credentials in its identity file
+4. The satellite decodes the acknowledgement and stores the credentials in the [shared identity file](security.md#identity-file). A satellite with an identity file of its own does not read them
 
 **Start the pairing on the server.** hivemind-core does not start it. Install the package in the Python environment of hivemind-core:
 

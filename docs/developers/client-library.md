@@ -91,9 +91,9 @@ The client stores the key of the server in its identity file, so it needs an ide
 cases. Without `identity=`, it uses the shared `~/.config/hivemind/_identity.json`. If that
 file does not exist and you pass the connection parameters, `connect()` raises `ValueError`.
 
-By default, `connect()` waits for the handshake with no time limit. A wrong password or a
-server that does not answer thus blocks it. A refused access key raises
-`ConnectionRefusedError`.
+By default, `connect()` waits for the handshake with no time limit, so a server that does not
+answer blocks it. A refused access key raises `ConnectionRefusedError`. With a wrong password,
+the client tries again until the server refuses the access key with `too many failed handshakes`.
 
 To set a limit, pass a number of retries:
 `client.connect(handshake_max_retries=3)`. Each retry waits for 5 to 10 seconds. A wrong
@@ -605,11 +605,16 @@ asyncio.run(main())
 ```
 
 Key coroutines: `connect(bus=None, protocol=None, site_id=None, handshake_max_retries=None)`
-(`None` retries forever; pass a bound so a failed handshake fails fast), `close()`,
+(`None` waits with no time limit for a server that does not answer), `close()`,
 `emit(...)`, `emit_mycroft(...)`, `emit_intercom(...)`, and the five `wait_for_*`
 waiters. Handler registration is **synchronous** (so existing protocol handlers
 work unchanged): `on(event, func)`, `once(event, func)` (fire-once), and
 `remove(event, func)`.
+
+In `hivemind-bus-client` 1.3.25a1 or later, `connect()` raises `ConnectionRefusedError` for a wrong
+password, a refused access key or a changed server key, with or without `handshake_max_retries`. In
+an older release, a wrong password or a changed server key can raise `RuntimeError` or block
+`connect()`. This client does not connect again by itself after the error.
 
 Use the async client when your app already runs an event loop (aiohttp/FastAPI,
 discord.py, etc.). Use the sync `HiveMessageBusClient` for scripts and

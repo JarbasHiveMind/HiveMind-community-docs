@@ -453,7 +453,7 @@ In hivemind-bus-client 1.3.20a1 and later, an application that reads the shared 
 values when this command makes its own file: the access key, the password, the server address,
 the pinned keys and the Noise key. A different `--key` keeps none of them. If the shared file has
 an access key and no Noise key yet, the command stops with an error and changes nothing. Connect
-one time first, or give a new access key with `--key`.
+one time first, or give the application its own access key, with `--key`, `--password` and `--host`.
 
 ### test-identity
 

@@ -356,7 +356,7 @@ Except for the password check, a key in `server.json` has priority over its vari
 `~/.config/hivemind/<app>/_identity.json` — written by `hivemind-client --app <app> set-identity`.
 With `--shared` in place of `--app <app>`, the file is `~/.config/hivemind/_identity.json`.
 
-`hivemind-core` keeps its own identity in `~/.config/hivemind/hivemind-core/_identity.json`, with its keys in the same folder. When that file does not exist and the shared `~/.config/hivemind/_identity.json` exists, the server reads the shared file. Back up the folder that the server uses. Satellites pin the Noise key of the server and refuse to connect when it changes.
+`hivemind-core` keeps its own identity in `~/.config/hivemind/hivemind-core/_identity.json`. When that file does not exist and the shared `~/.config/hivemind/_identity.json` exists, the server reads the shared file. Back up the full `~/.config/hivemind` folder, because the [Noise key of the server](../concepts/security.md#identity-file) can be outside the `hivemind-core` folder. Satellites pin the Noise key of the server and refuse to connect when it changes.
 
 | Field | Description |
 |---|---|
