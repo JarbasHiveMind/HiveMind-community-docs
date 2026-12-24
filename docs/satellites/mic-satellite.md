@@ -118,8 +118,9 @@ The second type admits the request for the reply audio. The satellite sends `spe
 to get it. Without this grant, the server policy drops the request, and you hear no spoken
 reply.
 
-hivemind-core answers with `hive.policy.denied`. This satellite has no handler for that
-message, so it looks silent.
+hivemind-core answers with `hive.policy.denied`. hivemind-mic-satellite 0.10.11a1 or later
+logs each kind of denial one time, in a line that starts with `hivemind-core denied`. An older
+release logs nothing.
 
 **3. On the satellite** — write the identity file:
 
@@ -180,8 +181,9 @@ mic-satellite reads the standard OVOS configuration at `~/.config/mycroft/mycrof
 The server does not run its audio transformers on the microphone stream of this satellite.
 To change the microphone audio, enable the audio transformer plugin on the satellite.
 
-Enable a TTS transformer plugin on the server, not on the satellite. The satellite applies its
-`tts_transformers` two times to each reply: when the audio arrives, and again before playback.
+Enable each TTS transformer plugin on the server or on the satellite, not on both.
+hivemind-mic-satellite 0.10.11a1 or later applies its `tts_transformers` one time to each reply.
+An older release applies them two times, so enable the plugin on the server.
 
 PHAL runs only when `ovos-PHAL` is installed. Without it, the satellite logs
 `PHAL is not available` and runs. Install the prerelease, because the stable release does

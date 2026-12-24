@@ -192,7 +192,9 @@ A transport uses classes of hivemind-core, so add `hivemind-core` to its depende
 6. When the connection closes, call `self.hm_protocol.handle_client_disconnected(client)`.
 
 hivemind-core calls `send_msg` and `disconnect` from more than one thread. Hand the work to the
-thread that owns the socket, and keep the frames in order.
+thread that owns the socket, and keep the frames in order. After hivemind-core calls
+`disconnect`, ignore the frames that arrive. If you decode one and it fails, that close can
+replace the code and the reason of the first one.
 
 ### Minimal skeleton
 

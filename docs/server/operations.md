@@ -196,6 +196,8 @@ When `hivemind-core` rejects a connection, it closes the socket with code `1008`
 such as `invalid api key`. `hivemind-bus-client` 1.0.7a1 or later logs the reason when a `1008`
 close refuses its identity. If `hivemind-core` cannot read the client database, the code is
 `1011` and the reason is `client database unavailable`.
+With `hivemind-websocket-protocol` older than 1.0.16a1, a refused client can get the reason
+`invalid message` in place of the real one. The server log has the real reason.
 
 When you delete a client or change its access key, hivemind-core 5.4.17a1 or later closes its
 connection with `1008`, `invalid api key`. This includes an idle client that sent its `HELLO`. The check

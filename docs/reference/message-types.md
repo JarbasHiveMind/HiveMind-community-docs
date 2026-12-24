@@ -63,7 +63,7 @@ connection frames you never send by hand last.
 Standard single-hop message between satellite and hivemind-core.
 
 - **Payload**: an OVOS [`Message`](https://openvoiceos.github.io/beta-technical-manual/bus-service/#message-structure) object
-- **hivemind-core behaviour**: checks `allowed_types`, runs policy chain, injects into OVOS bus, routes replies back
+- **hivemind-core behaviour**: checks `allowed_types`, runs policy chain, injects into OVOS bus (unless a binary protocol plugin takes the message, hivemind-core 5.4.22a1 or later), routes replies back
 - **Satellite behaviour**: send utterances and other OVOS messages; listen for responses
 
 ---

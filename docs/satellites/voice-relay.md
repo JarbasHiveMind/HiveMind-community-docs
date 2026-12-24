@@ -79,6 +79,8 @@ hivemind-core do not replace the audio plugin.
 later does not reach the satellite.
 With an older `ovos-audio` release, the two services answer both requests of a relay in
 base64 mode.
+`hivemind-wyoming-binary-protocol` 0.2.1a1 or later, with hivemind-core 5.4.22a1 or later, takes
+the requests for its configured servers. The two services then do not get these requests.
 
 hivemind-core also needs an agent behind it. Without an agent, each question gets silence.
 The [Quick Start](../quickstart.md) sets up OpenVoiceOS as the agent.
@@ -113,8 +115,9 @@ hivemind-core allow-msg "recognizer_loop:utterance" "recognizer_loop:b64_transcr
 ```
 
 Leaving out `speak:b64_audio` is the most common reason a relay hears fine but never speaks a
-reply — hivemind-core does send a `hive.policy.denied` response, but this satellite does
-not report it, so it looks silent.
+reply. hivemind-core sends a `hive.policy.denied` response. HiveMind-voice-relay 1.4.7a1 or
+later logs each kind of denial one time, in a line that starts with `hivemind-core denied`. An
+older release logs nothing.
 
 **3. On the satellite** — write the identity file:
 
@@ -182,7 +185,8 @@ voice-relay reads `~/.config/mycroft/mycroft.conf`.
 
 The transformer plugins run on this device. A plugin loads when it is installed here and
 its section names it. Enable each plugin on the satellite or on the server, not on both.
-A TTS transformer plugin runs two times on each reply on this satellite.
+HiveMind-voice-relay 1.4.7a1 or later runs a TTS transformer plugin one time on each reply. An
+older release runs it two times.
 
 The OpenVoiceOS manual describes each plugin type:
 [microphone](https://openvoiceos.github.io/beta-technical-manual/mic-plugins/),

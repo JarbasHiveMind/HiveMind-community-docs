@@ -128,7 +128,7 @@ then walks four steps:
 
 1. Checks the client's `allowed_types` whitelist — if the OVOS message type is not allowed, hivemind-core drops the message and sends the client a `hive.policy.denied` message with the type, a code and a reason
 2. Runs the configured policy chain (by default `OVOSAgentPolicy`) which injects per-client session data including skill/intent blacklists
-3. Injects the OVOS message into the local bus with routing context (`source`, `destination`, `peer`, `session`)
+3. Injects the OVOS message into the local bus with routing context (`source`, `destination`, `peer`, `session`). In hivemind-core 5.4.22a1 or later, a binary protocol plugin can take the message first. Then the message does not reach the bus
 4. Leaves the reply to the agent plugin, which sends each OVOS reply to the satellite named in `context["destination"]`
 
 Step 4 is the clever bit — how does a `speak` message that a skill emits *seconds later*
