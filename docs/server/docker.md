@@ -309,14 +309,20 @@ you delete it or change the database. This command prints the records of the dat
 selects:
 
 ```bash
-docker compose exec hivemind_core python3 -c "from hivemind_core.database import ClientDatabase; [print(c) for c in ClientDatabase()]"
+docker compose exec hivemind_core python3 -c "from hivemind_core.database import ClientDatabase; [print(ascii(c)) for c in ClientDatabase()]"
 ```
+
+If the command ends with an error, the list is not complete, so do not continue. A character that is not
+ASCII shows as a code, for example `\xe9` for `é`.
 
 A record with the `api_key` `revoked` is a deleted client. For Redis, use the command in step 5 of
 [Redis is open](#troubleshooting). The records hold passwords, so do not share the output.
 
 After you add the client again, set each right that the old client had. `<ID>` is the new ID that
-`add-client` prints. Run each command in the container, as in the examples above:
+`add-client` prints. If it prints an ID that it already gave to another new client, the new client replaced
+that one. Before you add the replaced client again, do the workaround in
+[HiveMind-core#441](https://github.com/JarbasHiveMind/HiveMind-core/issues/441). Run each command in the
+container, as in the examples above:
 
 | Field of the old record | Command for the new client |
 | :--- | :--- |
@@ -328,6 +334,10 @@ After you add the client again, set each right that the old client had. `<ID>` i
 | `skill_blacklist` in `metadata` | `blacklist-skill <skill> <ID>`, one time for each skill |
 | `intent_blacklist` in `metadata` | `blacklist-intent <intent> <ID>`, one time for each intent |
 | A key that you set yourself in `metadata` | `set-metadata <ID> --key <key> --value <value>` |
+
+If other machines could connect to your Redis, an intruder can hide a shell command in a value of a record.
+If a value has characters other than letters, digits, `-`, `_`, `.` and `:`, do not paste it. Type the value
+that you gave to the client yourself.
 
 Do not copy `noise_pubkey`, `noise_psk`, `noise_psk_for` or `intercom_pubkey`. hivemind-core writes these
 keys itself, and a wrong `noise_pubkey` makes it refuse the satellite.
@@ -363,13 +373,21 @@ intruder could also change a record:
   `docker compose exec hivemind_core hivemind-core delete-client --yes -- '<api_key>'`
   If an `api_key` has characters other than letters, digits, `-` and `_`, do not paste it, because an intruder
   can hide a shell command in it. Delete such a record after all the others, with its `client_id` in place
-  of `'<api_key>'`. Print the records again. Continue only when each `api_key` is `revoked`. Then add your
-  clients again with new credentials, and set their rights again.
+  of `'<api_key>'`. Then do this check in a new terminal, because `delete-client` prints text from the
+  record, and an intruder can put a false result in it. The check is necessary, because an `api_key` can look
+  like `revoked` and still work, and a client that connects during the delete can bring its record back
+  ([HiveMind-core#449](https://github.com/JarbasHiveMind/HiveMind-core/issues/449)):
+  `docker compose exec hivemind_core python3 -c "from hivemind_core.database import ClientDatabase; print('Not revoked:', ascii([(c.client_id, c.api_key) for c in ClientDatabase() if c.api_key != 'revoked']))"`
+  Continue only when the last line is exactly `Not revoked: []`. If the line shows records, delete each one by
+  its ID, which is the number before the `api_key`, and do the check again. Then add your clients again with
+  new credentials, set their rights again, and put the new credentials on each satellite.
 
 If another hivemind-core uses this Redis, `flushall` deletes its clients too. Do step 1 also for that server.
 In step 6, stop both servers before you run `flushall` one time. Then do step 7 for both. Servers with the
 same Redis share one client list, so do steps 5 and 8 one time, with the service name of a server that uses
-Redis.
+Redis. If the `database` blocks have a different `db` or `index_prefix`, each server has its own list. Then do
+steps 5 and 8 for each server. In step 5, add `-n <db>` after `redis-cli`, and use
+`<index_prefix>:client:<ID>` in place of `client:client:<ID>`.
 
 Do these steps:
 
@@ -381,8 +399,8 @@ Do these steps:
    [Redis backend](#redis-backend), but keep your line that ends with `:/data` if it is different. With a
    different folder, Redis starts with no clients.
 3. Run `docker compose up -d hivemind_redis`. The old Redis stays open until this command succeeds.
-4. Do the check again. Continue only when the answer is `NOAUTH Authentication required.` and
-   `docker port hivemind_redis` shows no address other than `127.0.0.1`.
+4. Run `docker compose exec hivemind_redis redis-cli ping` again. Continue only when the answer is
+   `NOAUTH Authentication required.` and `docker port hivemind_redis` shows no address other than `127.0.0.1`.
 5. If you are sure that no other machine could connect, continue with step 7. If not, write down the name
    and the [rights](#rights-of-a-client-that-you-add-again) of each client that you know. This command
    shows one record. Take the ID from `docker compose exec hivemind_core hivemind-core list-clients`:
