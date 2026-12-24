@@ -349,7 +349,7 @@ Do these steps for each SQLite or JSON database that has clients from a Redis th
 
 1. Make sure that `server.json` selects this database, because the commands below change the database that
    `server.json` selects. If you change `server.json`, run `docker compose restart hivemind_core`. If you
-   select the database at a later time, do all these steps then.
+   select the database at a later time, do steps 1 to 6 then, but do step 7 now.
 2. Print the records with the command in
    [Rights of a client that you add again](#rights-of-a-client-that-you-add-again). Write down the rights of
    each client that you know. Compare each right with what the client needs, because an intruder could also
@@ -363,10 +363,11 @@ Do these steps for each SQLite or JSON database that has clients from a Redis th
     docker compose exec hivemind_core hivemind-core delete-client --yes -- '<api_key>'
     ```
 
-4. Open a **new terminal** in the folder of the `docker-compose.yml` of this server, and run the check below
-   there. `delete-client` prints text from the record, and an intruder can put a false result in the old
-   terminal. The check is necessary, because an `api_key` can look like `revoked` and still work, and a client that connects during the
-   delete can bring its record back
+4. Run `docker compose restart hivemind_core`, because a deleted client can stay connected. Then open a
+   **new terminal** in the folder of the `docker-compose.yml` of this server, and run the check below there.
+   `delete-client` prints text from the record, and an intruder can put a false result in the old terminal.
+   The check is necessary, because an `api_key` can look like `revoked` and still work, and a client that
+   connects during the delete can bring its record back
    ([HiveMind-core#449](https://github.com/JarbasHiveMind/HiveMind-core/issues/449)):
 
     ```bash
@@ -379,10 +380,10 @@ Do these steps for each SQLite or JSON database that has clients from a Redis th
 6. Only after `Not revoked: []`, add your clients again with new credentials,
    [set their rights again](#rights-of-a-client-that-you-add-again), and put the new credentials on each
    satellite.
-7. Close the old Redis too, if its container still exists. If no server uses it, do steps 1 to 4, 6 and 7 of
-   [Redis is open](#troubleshooting). If another server uses it, do steps 1 to 8 for that server. If you already
-   completed these eight steps for that server, do not do them again, because `flushall` deletes its new
-   clients.
+7. Close the old Redis too, if its container still exists or a server uses Redis. If no server uses it, do
+   steps 1 to 4, 6 and 7 of [Redis is open](#troubleshooting). If another server uses it, do steps 1 to 8 for
+   that server. If you already completed these eight steps for that server, and Redis was not open after that,
+   do not do them again, because `flushall` deletes its new clients.
 
 ---
 
@@ -403,7 +404,7 @@ gets a password.
 If you copied clients from this Redis to a SQLite or JSON database, also one that no server uses yet, steps 1
 to 8 do not repair that database. Do the steps in
 [Clients copied from an open Redis](#clients-copied-from-an-open-redis) for it. If you
-deleted the Redis container, do only those steps.
+deleted the Redis container and no server uses Redis, do only those steps.
 
 If the Redis service has no line that ends with `:/data`, step 3 deletes all its clients. Before step 1, write
 down the name and the [rights](#rights-of-a-client-that-you-add-again) of each client with the command of
@@ -417,7 +418,7 @@ Redis. If the `database` blocks have a different `db` or `index_prefix`, each se
 steps 5 and 8 for each server. In step 5, add `-n <db>` after `redis-cli`, and use
 `<index_prefix>:client:<ID>` in place of `client:client:<ID>`.
 
-Do these steps. If you copied clients to another database, first do
+Do these steps. If you copied clients to another database, first do steps 1 to 6 of
 [Clients copied from an open Redis](#clients-copied-from-an-open-redis):
 
 1. In `.env`, set the password, and set `HIVEMIND_REDIS_PORT` to the port that Redis has now, normally `6379`.
