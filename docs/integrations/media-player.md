@@ -1,4 +1,11 @@
 # Media Player
+<!-- agent-hint
+covers: the HiveMind media player agent plugin: install, playback backends, volume control, permissions and readiness
+source: JarbasHiveMind/hivemind-media-player:hivemind_player_protocol/__init__.py, JarbasHiveMind/hivemind-media-player:pyproject.toml, JarbasHiveMind/hivemind-media-player:docs/permissions.md, JarbasHiveMind/HiveMind-core:hivemind_core/protocol.py, OpenVoiceOS/ovos-media:ovos_media/media_backends/base.py, OpenVoiceOS/ovos-audio:ovos_audio/service.py, OpenVoiceOS/ovos-PHAL-plugin-alsa:ovos_PHAL_plugin_alsa/__init__.py
+generated: no
+verify: mkdocs build --strict
+see: home-assistant.md
+-->
 
 Turn a spare Raspberry Pi or an old speaker into a networked player you drive from your
 hive. [hivemind-media-player](https://github.com/JarbasHiveMind/hivemind-media-player)
@@ -10,7 +17,7 @@ the encrypted HiveMind connection; the device just listens and plays.
 
 !!! abstract "In a nutshell"
     - The `hivemind-player-protocol` package registers a `hivemind.agent.protocol` entry point exposing `HiveMindPlayerProtocol` — an agent plugin, not an OVOS skill.
-    - For devices with no voice assistant of their own; it plays OCP/audio bus messages through a local `ovos-audio` stack.
+    - For devices with no voice assistant of their own. It plays media through an embedded `ovos-media` daemon and speaks through an embedded `ovos-audio`.
     - Complements the [Home Assistant integration](home-assistant.md): player devices appear as Home Assistant media players.
 
 !!! tip "Beginner's mental model"
@@ -21,19 +28,26 @@ the encrypted HiveMind connection; the device just listens and plays.
 This is for devices that are **not** running a full voice assistant — a dedicated
 networked speaker, for example. It complements the
 [Home Assistant integration](home-assistant.md): with both installed, your HiveMind
-player devices show up as media players in Home Assistant (and Music Assistant can
-browse and play music to them).
+player devices show up as media players in Home Assistant, and Home Assistant can send
+music to them. The entity does not support media browsing.
 
 ---
 
 ## How it fits in
 
-This is a HiveMind **agent-protocol plugin**, not an OVOS skill. The installed package
+This is a HiveMind [**agent-protocol plugin**](../concepts/plugins.md#agent-protocol-plugins), not an OVOS skill. The installed package
 is `hivemind-player-protocol`, which registers a `hivemind.agent.protocol` entry point
-exposing the `HiveMindPlayerProtocol` class. When `hivemind-core` loads it, the
-protocol embeds `ovos-media` (the OCP-native media daemon) for all playback, plus
-`ovos-audio` for TTS only, plus optional `ovos-PHAL`, and routes incoming playback
-messages to them.
+exposing the `HiveMindPlayerProtocol` class.
+
+When `hivemind-core` loads it, the
+protocol embeds [`ovos-media`](https://github.com/OpenVoiceOS/ovos-media) (the
+OCP-native media daemon, [manual](https://openvoiceos.github.io/beta-technical-manual/ovos-media/))
+for all playback. It also embeds [`ovos-audio`](https://github.com/OpenVoiceOS/ovos-audio)
+([manual](https://openvoiceos.github.io/beta-technical-manual/audio-service/)) for TTS only,
+plus optional [`ovos-PHAL`](https://github.com/OpenVoiceOS/ovos-PHAL)
+([manual](https://openvoiceos.github.io/beta-technical-manual/phal/)). It routes incoming
+playback messages to them. The OpenVoiceOS manual describes this plugin as a
+[remote media renderer](https://openvoiceos.github.io/beta-technical-manual/hivemind-agents/#a-remote-media-renderer-hivemind-player-agent-plugin).
 
 ??? note "Advanced: why an agent protocol and not a skill"
     The player answers **no** natural-language questions — its
@@ -47,37 +61,92 @@ messages to them.
 
 ## Install
 
-On the device that will become the player:
+On the device that will become the player, use Python 3.11 or later. Install
+[`hivemind-core`](../server/index.md) as a prerelease. The stable release needs
+`ovos-bus-client` below 2, and the player needs version 2. Then install the player:
 
 ```bash
-pip install --pre hivemind-player-protocol
+pip install --pre -U hivemind-core
+pip install hivemind-player-protocol
 ```
 
-For the VLC playback backend, install the extras:
+This install has no playback backend. The device can speak, but it cannot play media
+until you install a backend.
+
+For the VLC playback backend, install the VLC program with your system package manager.
+Then install the extras:
 
 ```bash
-pip install --pre "hivemind-player-protocol[extras]"
+pip install "hivemind-player-protocol[extras]"
 ```
 
-MPV playback needs `ovos-media-plugin-mpv` separately — it lives in `ovos-audio`'s own
-`[extras]` group, not this one:
+For the MPV playback backend, install the `mpv` program with your system package
+manager. Then install the plugin release that works with the embedded `ovos-media`:
 
 ```bash
-pip install --pre "ovos-audio[extras]"
+pip install "ovos-media-plugin-mpv>=1.0.3a1,<2.0.0"
 ```
 
-Then enable the protocol in `hivemind-core` by setting it as the
-`agent_protocol` in `~/.config/hivemind-core/server.json`, configure `ovos-audio`,
-register a client credential, and start `hivemind-core listen`. See the repository
-README for the full step-by-step quickstart and the bundled `hivemind-player-ctl`
-control CLI.
+!!! warning "Keep `ovos-plugin-manager` below version 3"
+    Do not install `ovos-media-plugin-mpv` 2.x or `ovos-audio[extras]` on the player.
+    `ovos-media-plugin-mpv` 2.x needs `ovos-plugin-manager` 3, and `ovos-audio[extras]`
+    lets pip install plugin releases that need it. The player and `hivemind-core` need
+    a version below 3.
+
+Then set the agent protocol in `~/.config/hivemind-core/server.json`:
+
+```json
+{
+  "agent_protocol": {
+    "module": "hivemind-player-agent-plugin",
+    "hivemind-player-agent-plugin": {}
+  }
+}
+```
+
+The `disable_media` key (default `false`) goes in the `hivemind-player-agent-plugin`
+block. Set it to `true` to skip the embedded `ovos-media` daemon, for a device that only
+speaks, or to test the plugin without a media backend.
+
+The `tts` section of `mycroft.conf` selects the TTS engine. The default engine is
+`ovos-tts-plugin-server`.
+
+Register a client with
+[`hivemind-core add-client`](../reference/cli.md#add-client), grant its message types,
+and start the server with `hivemind-core listen`. See the repository
+[README](https://github.com/JarbasHiveMind/hivemind-media-player/blob/HEAD/README.md)
+for the full step-by-step quickstart. The repository also has a control script,
+`python hivemind-player-ctl.py`, which pip does not install.
+
+### Volume control
+
+Volume control needs `ovos-PHAL` with a volume plugin. On Linux with ALSA, install the
+ALSA development headers. Then install the two packages:
+
+```bash
+pip install "ovos-phal>=0.3.2a1" "ovos-phal-plugin-alsa>=0.1.9a1"
+```
+
+Grant the client each volume message that it sends: `mycroft.volume.get`,
+`mycroft.volume.set`, `mycroft.volume.increase`, `mycroft.volume.decrease`,
+`mycroft.volume.mute` and `mycroft.volume.unmute`.
+
+The ALSA plugin obeys a volume message only when its session id is `default`.
+`hivemind-core` changes the session id of a client that is not an admin, so the plugin
+ignores that client.
+
+To control the volume, use an admin client
+(`hivemind-core add-client --admin true`) that sends the session id `default`. The
+[Home Assistant integration](home-assistant.md) sends that session id by default. An
+admin client also needs each grant. Give admin rights only to a client that you trust.
 
 ---
 
 ## Permissions
 
-The player client needs at minimum the core audio and OCP playback messages, for
-example:
+A client that controls the player needs a grant for each message that it sends. Give
+each grant with [`hivemind-core allow-msg`](../reference/cli.md#allow-msg-blacklist-msg),
+for example:
 
 ```bash
 hivemind-core allow-msg "speak" <id>
@@ -92,33 +161,35 @@ hivemind-core allow-msg "ovos.common_play.previous" <id>
 
 The status topic is `ovos.common_play.status`, served by the embedded `ovos-media`
 daemon. `ovos.common_play.player.status` is the legacy OCP audio-service topic and does
-nothing here. Readiness is per-daemon too: `mycroft.audio.is_ready` covers TTS, and
-`mycroft.media.is_ready` covers the embedded `ovos-media` playback daemon.
+nothing here.
 
-The `disable_media` config key (previously `disable_ocp`/`enable_old_audioservice`)
-disables the embedded `ovos-media` daemon entirely, useful when testing the protocol
-plugin without a real media backend.
+`mycroft.media.is_ready` reports that the embedded `ovos-media` daemon is ready. The
+device answers `mycroft.audio.is_ready` and `mycroft.audio.is_alive` with `false`, also
+when speech works. Do not use them as a check.
 
-The repository's permissions reference lists the full OCP, audio, and (optional) PHAL
-volume message sets. A freshly added client is denied every message type until you
-grant it — this is the step people skip. The hub denies the message and replies with
-`hive.policy.denied`, but the client isn't currently surfacing that error, so it looks
-like nothing happens — commands appear accepted but nothing plays.
+The repository's
+[permissions reference](https://github.com/JarbasHiveMind/hivemind-media-player/blob/HEAD/docs/permissions.md)
+lists the full OCP, audio, and (optional) PHAL volume message sets.
+
+A freshly added client is denied every message type until you
+grant it. This is the step people skip. hivemind-core replies with `hive.policy.denied`, but the
+client doesn't show that error. Commands appear accepted but nothing plays.
 
 !!! warning "Headless devices need a null audio sink"
-    If the device has no physical speakers — a server, a container — point the OCP
-    backends (mpv, vlc) at a null sink instead of real hardware, for example
-    `mpv --ao=null` or `vlc --aout=dummy`. Without a working sink, real or null,
-    playback commands are accepted but nothing plays, and mpv/vlc can error out
-    trying to open a device that doesn't exist.
+    If the device has no physical speakers — a server, a container — give the
+    audio system a null sink, for example PulseAudio's `module-null-sink`. The VLC plugin
+    starts libVLC with fixed options, so a VLC flag such as `--aout=dummy` cannot be set
+    from the config. Without a working sink, real or null, playback commands are accepted
+    but nothing plays.
 
 ---
 
 ## Related projects
 
-- [hivemind-homeassistant](home-assistant.md) — exposes HiveMind player devices as Home Assistant media players
-- [`ovos-skill-music-assistant`](https://github.com/OpenVoiceOS/ovos-skill-music-assistant) — OVOS skill for Music Assistant media search
-- [`ovos-media-plugin-mass`](https://github.com/OpenVoiceOS/ovos-media-plugin-mass) — OVOS plugin to control Music Assistant players
+- [hivemind-homeassistant](home-assistant.md): exposes HiveMind player devices as Home Assistant media players
+- [`ovos-media-provider-mass`](https://github.com/OpenVoiceOS/ovos-media-provider-mass): media provider plugin that searches a Music Assistant server
+- [`ovos-media-plugin-mass`](https://github.com/OpenVoiceOS/ovos-media-plugin-mass): OVOS plugin to control Music Assistant players
+- [OVOS and Music Assistant](https://openvoiceos.github.io/beta-technical-manual/music-assistant/): the OpenVoiceOS manual page on the ways to connect OVOS and Music Assistant
 
 ---
 

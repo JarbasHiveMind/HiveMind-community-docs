@@ -1,16 +1,27 @@
 # Protocol Specification
 
+<!-- agent-hint
+covers: The HiveMind wire protocol, with the message envelope, the v3 Noise handshake, the close codes and the binary framing.
+source: JarbasHiveMind/HiveMind-core:hivemind_core/protocol.py, JarbasHiveMind/HiveMind-core:hivemind_core/policy.py, JarbasHiveMind/HiveMind-core:hivemind_core/config.py, JarbasHiveMind/HiveMind-core:hivemind_core/scripts.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/serialization.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/message.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/noise.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/protocol.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/encryption.py, JarbasHiveMind/poorman_handshake:poorman_handshake/noise/__init__.py, JarbasHiveMind/hivemind-websocket-protocol:hivemind_websocket_protocol/__init__.py
+generated: no
+verify: mkdocs build --strict
+see: developers/client-library.md
+-->
+
 This is the page you reach for when you're writing a HiveMind client from scratch — in
 Rust, in Go, on a microcontroller, in whatever the Python and JavaScript libraries don't
 already cover — and you need to get every byte exactly right. It is the ground truth: the
 shape of the envelope, the step-by-step handshake, how the session key is derived, and
-the compact binary framing that kicks in when both sides agree to it. Nothing is
-hand-waved. Follow it literally and an independent client will reach a fully encrypted,
+the compact binary framing, which `BINARY` messages always use and other messages can use when
+both sides agree to it. Follow it literally and an independent client will reach a fully encrypted,
 session-established connection that hivemind-core accepts.
 
+!!! warning "Test against a prerelease server"
+    Protocol v3 is in the prereleases of hivemind-core 5. Install the server with `pip install --pre -U hivemind-core`. The release 4.0.0 does not run the handshake on this page. The HTTP transport is a separate package. Install it with `pip install --pre -U hivemind-http-protocol`, because its release 0.0.1 uses port 5678, not 5679, when its config block has no `port`.
+
 !!! abstract "In a nutshell"
-    - Every message is a `HiveMessage` (`msg_type`, `payload`, `context`); `BUS` messages carry OVOS `Message` objects.
-    - The session `ProtocolVersion` is negotiated at connect time: v1/v2 use a password or RSA handshake, v3 uses a Noise handshake and is always encrypted.
+    - Every message is a `HiveMessage` (`msg_type`, `payload`, `metadata` and routing fields); `BUS` messages carry OVOS `Message` objects.
+    - The session `ProtocolVersion` is always v3: a Noise handshake, then an encrypted session. hivemind-core refuses any other connection.
     - The [handshake state machine](#handshake-state-machine) and [negotiation defaults](#negotiation-defaults) are sufficient to bring an independent client to a fully-encrypted, session-established state.
     - `binarize` is a per-connection capability, not a version bump: it packs messages into a compact binary frame instead of JSON.
 
@@ -22,13 +33,18 @@ session-established connection that hivemind-core accepts.
 ## Message envelope
 
 Start with the shape of a single message, because everything else is a variation on it.
-No matter its type, a `HiveMessage` is only ever three fields:
+No matter its type, a `HiveMessage` is one object with these fields:
 
 - `msg_type` — a `HiveMessageType` enum value (see [Protocol Concepts](../concepts/protocol.md))
 - `payload` — the message content (an OVOS `Message` object, a nested `HiveMessage`, or raw bytes)
-- `context` — optional routing metadata dict
+- `metadata` — optional dict, for example `query_id` on a `QUERY` or `file_name` on a file
+- `route` — list of hops, for loop detection and for the way back
+- `node`, `source_peer` — identifiers that the nodes on the route set
+- `target_site_id`, `target_pubkey` — optional address of a site or of one node
 
-Get those three right and you can represent any message on the wire. The rest of this
+A `HiveMessage` has no `context`. That dict belongs to the OVOS `Message` in the payload.
+
+Get `msg_type` and `payload` right and you can represent any message on the wire. The rest of this
 page is about the two hard parts: agreeing on encryption before you send them, and packing
 them tightly once you do.
 
@@ -39,8 +55,11 @@ them tightly once you do.
 Every connection speaks a single protocol version: **v3**, the Noise handshake. The
 `ProtocolVersion` enum (`ZERO`/`ONE`/`TWO`/`THREE`, in `hivemind_core/protocol.py`) still
 enumerates the historical rungs on the wire, but only `THREE` is ever accepted — there is no
-negotiable floor, and no v0/v1/v2 fallback path. A connection that cannot complete the v3
-Noise handshake (no Noise primitive available, or no password presented) is refused: the
+negotiable floor, and no v0/v1/v2 fallback path.
+
+A connection that cannot complete the v3
+Noise handshake is refused. This occurs when the server has no Noise primitive, or when the
+client record on the server holds no password. The
 server closes it with WebSocket code `1008` and the reason `this node requires protocol v3
 (the Noise handshake)`.
 
@@ -50,7 +69,7 @@ bumped for v3.
 
 | Version | Transport encoding | Key exchange |
 |---|---|---|
-| **v3** (the only accepted version) | Binary framing, always encrypted | **Noise** (`Noise_XXpsk2_25519_ChaChaPoly_SHA256` default — negotiated by browser/JS clients too via `@noble`; `AESGCM` suite as a fallback for minimal Web-Crypto-only peers; `KKpsk0` once the client's static key is pinned). PSK = `argon2id(password, SHA-256(node_id))` |
+| **v3** (the only accepted version) | Binary WebSocket messages, always encrypted. The marker byte of the plaintext tells the form: JSON text or a binary frame | **Noise** (`Noise_XXpsk2_25519_ChaChaPoly_SHA256` default — negotiated by browser/JS clients too via `@noble`; `AESGCM` suite as a fallback for minimal Web-Crypto-only peers; `KKpsk0` once the client's static key is pinned). PSK = `argon2id(password, SHA-256(node_id))`, see [Key derivation](#key-derivation-delegated-to-poorman_handshake) |
 
 ---
 
@@ -64,7 +83,7 @@ encrypted session. Field names below are lifted straight from the reference impl
 
 - **`HELLO` and `HANDSHAKE` messages travel in plaintext JSON only until the Noise session
   is established.** Once the handshake completes and `noise_transport` is set, every later
-  message — including the client's second `HELLO` — is Noise-encrypted like everything
+  message — including the client `HELLO` — is Noise-encrypted like everything
   else. Any cleartext frame outside that pre-handshake window is rejected and the connection
   closed with code `1008`.
 - The transport-layer JSON for any `HiveMessage` is the object returned by `HiveMessage.as_dict`: `{"msg_type", "payload", "metadata", "route", "node", "target_site_id", "target_pubkey", "source_peer"}`. For `HELLO`/`HANDSHAKE` only `msg_type` and `payload` matter.
@@ -83,18 +102,21 @@ hivemind-core closes the connection for some bad frames and drops others. The re
 | In the session | A binary frame that is not a valid Noise message, for example a tampered, replayed or out-of-order one | Closed | `invalid_noise_frame` |
 | In the session | A JSON `HELLO` or `HANDSHAKE` with a `payload` that is not an object, or with an unknown field | Closed | `malformed_frame` |
 | In the session | Bad JSON, text that is not UTF-8, or a JSON message of another type whose `payload` is a string | Dropped, the session continues | none |
-| In the session | A JSON `BUS`, `SHARED_BUS`, `BROADCAST`, `PROPAGATE`, `ESCALATE`, `QUERY` or `CASCADE` whose `payload` is a list, a number, or an object without its type field. That field is `type` for the first two and `msg_type` for the others | Refused with a `hive.policy.denied` bus message, code `malformed_payload`. The session continues | none |
+| In the session | A JSON `BUS`, `SHARED_BUS`, `BROADCAST`, `PROPAGATE`, `ESCALATE`, `QUERY` or `CASCADE` whose `payload` is a list, a number, `null`, or an object without its type field. That field is `type` for the first two and `msg_type` for the others | Refused with a `hive.policy.denied` bus message, code `malformed_payload`. The session continues | none |
 
-"Text frame" and "binary frame" are the WebSocket frame types. After the handshake, each message travels in binary Noise frames. The first decrypted byte is a marker, `0x00` for a JSON message that fits in one frame. The JSON text follows it.
+"Text frame" and "binary frame" are the WebSocket frame types. After the handshake, each message travels in binary Noise frames. The first decrypted byte is a marker, `0x00` for a JSON message that fits in one frame. The JSON text follows it. For the other markers, see [Encrypted frame shape](#encrypted-frame-shape).
 
-A dropped frame gets no reply. These payloads get no reply either:
+A dropped frame gets no reply. These payloads get no reply either, and the session continues:
 
 - An `INTERCOM` whose `payload` is an object but not a signed envelope.
 - With the compact [binary framing](#binary-framing), a `BUS`, `SHARED_BUS`, `BROADCAST`, `PROPAGATE`, `ESCALATE`, `QUERY` or `CASCADE` whose `payload` is a list, a number, a string, `null` or an empty object.
+- In the same framing, a `PING` or `RENDEZVOUS` whose `payload` is a list, a number, a string or `null`.
 
-In the same framing, a `payload` for these types that is a non-empty object without its type field is refused with `malformed_payload`, as in the JSON form. A `HELLO` or `HANDSHAKE` whose `payload` is a list, a number, a string or `null` closes the connection.
+In binary framing, a `BUS`, `SHARED_BUS`, `BROADCAST`, `PROPAGATE`, `ESCALATE`, `QUERY` or `CASCADE` whose `payload` is a non-empty object without its type field is refused with `malformed_payload`, as in the JSON form. A `HELLO` or `HANDSHAKE` whose `payload` is a list, a number, a string or `null` closes the connection.
 
-Over WebSocket, the client sees code `1008` and the reason `invalid message` for each `Closed` row. The reason does not tell the rows apart. The server-side code goes only into the rejection record of the server, and the client never receives it. For a dropped frame, the server logs the exception class and the peer, but not the frame, because a frame can contain speech or credentials.
+hivemind-core answers and logs at most 10 malformed messages from one connection in 60 seconds. It drops the next ones in silence and logs their count. The server settings `malformed_message_limit` and `malformed_message_window` set these two numbers. A limit of `0` removes the limit.
+
+Over WebSocket, the client sees code `1008` and the reason `invalid message` for each `Closed` row of the table above. The reason does not tell the rows apart. The server-side code goes only into the rejection record of the server, and the client never receives it. For a dropped frame, the server logs the exception class and the peer, but not the frame, because a frame can contain speech or credentials.
 
 A `HANDSHAKE` that can be read, but has a bad `noise` object, is a separate case:
 
@@ -107,17 +129,37 @@ Send `route` as a list. An entry that is not an object with a `source` is ignore
 
 A large message arrives in several Noise frames. A frame that holds only a part of a message is not an error: continue to receive until the message is complete.
 
+### Close codes
+
+| Code | Meaning | Client action |
+|---|---|---|
+| `1001` | The server stops. The reason is `server shutdown`. hivemind-core 5.4.19a1 or later sends it, with `hivemind-websocket-protocol` 1.0.14a1 or later | Connect again |
+| `1008` | The server refuses the identity, the handshake or a frame. The reason text tells which | Correct the cause, then connect again |
+| `1011` | A server fault, for example `client database unavailable` | Connect again |
+| `1013` | `handshake not complete in time`. The limit is the server setting `handshake_timeout`, 120 seconds by default | Connect again |
+| `4003` | The client sent a `BROADCAST`, `PROPAGATE`, `ESCALATE`, `QUERY` or `CASCADE` that it has no permission for | Connect again, and do not send that type |
+
+The server limits failed handshakes in a window of 60 seconds. The limit is 5 failures for one access key, or 20 from one IP address. At the limit, the server refuses the next handshake with code `1008` and the reason `too many failed handshakes`. Wait before you connect again. A connection that closes between Noise message 2 and the end of the handshake counts as a failure. The [server configuration](../reference/config.md) sets these limits.
+
 ### Connection setup sequence
 
-Authentication to the WebSocket itself happens first, before any HiveMessage — that is outside this state machine. The client puts the access key in the connect URL as an `authorization` query parameter, base64 of `useragent:access_key`, so the URL reads `ws://host:port?authorization=<b64>`. The client sends its `site_id` later, in the second `HELLO`. Once the socket is open:
+Create the credentials on the server first. The command prints the access key and the password:
+
+```bash
+hivemind-core add-client --name my-client --allow recognizer_loop:utterance
+```
+
+The server refuses each `BUS` message type that is not on the allow-list of the client, with a `hive.policy.denied` message. To add a type, use `hivemind-core allow-msg <type> <client id>`. See the [CLI reference](../reference/cli.md#add-client).
+
+Authentication to the WebSocket itself happens first, before any HiveMessage — that is outside this state machine. The client puts the access key in the connect URL as an `authorization` query parameter, base64 of `useragent:access_key`, so the URL reads `ws://host:port?authorization=<b64>`. The client sends its `site_id` later, in its `HELLO` (step 6). Once the socket is open:
 
 1. **Server → Client `HELLO`** (plaintext). Announces the server identity, bound into the Noise handshake prologue.
 2. **Server → Client `HANDSHAKE`** (plaintext, **no `noise.msg`**). Advertises `max_protocol_version` (always `THREE`), `binarize`, allowed `encodings`/`ciphers`, and the Noise `patterns`/`suites` on offer.
-3. **Client → Server `HANDSHAKE`** (plaintext, **Noise message 1**). Names the selected pattern/suite and starts the Noise handshake, embedding the client's `binarize`/`encodings` choice inside the encrypted Noise payload.
-4. **Server → Client `HANDSHAKE`** (plaintext, **Noise message 2**). Continues the handshake, embedding the server's selected `encoding`. For `KKpsk0` (both static keys already known) the handshake is complete here.
+3. **Client → Server `HANDSHAKE`** (plaintext, **Noise message 1**). Names the selected pattern/suite and starts the Noise handshake, embedding the client's `binarize`/`encodings` choice in the Noise payload.
+4. **Server → Client `HANDSHAKE`** (plaintext, **Noise message 2**). Continues the handshake, embedding `encoding`: the first entry of the client's list, or `JSON-HEX` for an empty list. The value has no effect on a v3 session. For `KKpsk0` (both static keys already known) the handshake is complete here.
 5. **Client → Server `HANDSHAKE`** (plaintext, **Noise message 3**, `XXpsk2` only). Authenticates the client's static key and completes the handshake.
 6. **Client → Server `HELLO`** (Noise-encrypted, sent *after* the transport is established). Carries the client's session, site_id, and public key.
-7. From here on, all other message types are Noise-encrypted.
+7. From here on, all other message types are Noise-encrypted. See [Encrypted frame shape](#encrypted-frame-shape).
 
 ```
 Server                                  Client
@@ -140,50 +182,65 @@ Server                                  Client
   |<====================================>|
 ```
 
-The wire-level Noise handshake tokens, the prologue binding of the `HELLO`/`HANDSHAKE`
-payloads, and the PSK derivation (including the provisioned-PSK path for constrained
-devices) live in `hivemind_bus_client/noise.py` and `poorman_handshake/noise/`; the
+Both sides must use the same prologue bytes. Join these three parts in order:
+
+1. The `payload` of the server `HELLO`, as compact JSON: sorted keys, no spaces, UTF-8, and
+   non-ASCII characters not escaped.
+2. The `payload` of the server `HANDSHAKE`, in the same form.
+3. The full Noise protocol name in UTF-8, for example `Noise_XXpsk2_25519_ChaChaPoly_SHA256`.
+
+The reference code for the handshake tokens, the prologue and the PSK derivation (including
+the provisioned-PSK path for constrained devices) is in `hivemind_bus_client/noise.py` and `poorman_handshake/noise/`; the
 [Security](../concepts/security.md) page covers the model at a higher level.
+
+#### Keys that the client keeps
+
+- Make one X25519 static key pair, and keep it for the life of the client. The server stores the public key for the access key at the first `XXpsk2` handshake. The server refuses a later handshake with the same access key and a different static key, with code `1008`. On `XXpsk2` the reason is `client Noise static key contradicts the pinned key`. To clear the pin, run `hivemind-core reset-noise-pin <client id>` on the server. See the [CLI reference](../reference/cli.md#reset-noise-pin). Use one access key for each client.
+
+- Store the static key of the server from the first handshake, and compare it on each later handshake. `KKpsk0` needs this key.
+
+- An RSA key pair is necessary only for `INTERCOM`. A client that does not use `INTERCOM` sends `"pubkey": ""` in its `HELLO`.
 
 #### Server → Client `HELLO` — `payload` fields
 
 | Field | Type | Meaning |
 |---|---|---|
 | `pubkey` | str (PEM) | Server's public key, bound into the Noise prologue. |
-| `peer` | str | Identifies this client in OVOS `message.context` (server's view of the connection). |
-| `node_id` | str | The server's peer id; becomes the client's `node_id` (how the local bus refers to the master). |
+| `peer` | str | The server's name for this connection. It ends with the session id that the connection has at the time of the `HELLO`. The session id part changes when the client `HELLO` declares a session, so do not use this value to match `message.context`. |
+| `node_id` | str (PEM) | The server's RSA public key. Becomes the client's `node_id` (how the local bus refers to the master). The PSK salt uses this exact string. |
 
 #### Server → Client `HANDSHAKE` (capability advertisement) — `payload` fields
 
 | Field | Type | Meaning |
 |---|---|---|
 | `max_protocol_version` | int | Always `THREE`. What a v3 client reads to select the Noise handshake. |
-| `noise` | object | `{"patterns": [...], "suites": [...]}` in preference order (`XXpsk2`/`KKpsk0`, `25519_ChaChaPoly_SHA256`/`25519_AESGCM_SHA256`). `KKpsk0` is offered only once this client's static key has been pinned by a prior `XXpsk2` handshake. |
+| `noise` | object | `{"patterns": [...], "suites": [...]}` in preference order (`KKpsk0`/`XXpsk2`, `25519_ChaChaPoly_SHA256`/`25519_AESGCM_SHA256`). `KKpsk0` is offered only once this client's static key has been pinned by a prior `XXpsk2` handshake. |
 | `binarize` | bool | Server supports the binary framing scheme. From `cfg["binarize"]`, default `False`. |
 | `encodings` | list[str] | Server-allowed `SupportedEncodings`, server preference order. Defaults to **all** encodings. |
 | `ciphers` | list[str] | Server-allowed `SupportedCiphers`, server preference order. The shipped default is `["CHACHA20-POLY1305", "AES-GCM"]`. The server falls back to `["AES-GCM"]` only when `allowed_ciphers` is empty. |
+
+The payload of Noise message 1 is a UTF-8 JSON object, for example `{"binarize": false, "encodings": ["JSON-HEX"]}`. Set `binarize` to `true` only when the server advertises `true` and the client can decode [binary frames](#binary-framing). The server obeys the value of the client and does not compare it with its own setting.
 
 #### Client → Server `HELLO` — `payload` fields (sent Noise-encrypted, after the transport is established)
 
 | Field | Type | Meaning |
 |---|---|---|
-| `pubkey` | str (PEM) | The client's own public key. |
-| `session` | str (JSON) | Serialized OVOS `Session` for `session_id`. The server deserializes this as the client's session. |
+| `pubkey` | str (PEM) | The client's own RSA public key, or an empty string when the client does not use `INTERCOM`. |
+| `session` | object | Serialized OVOS `Session`, a JSON object with `session_id` and the session fields. The server deserializes this as the client's session. |
 | `site_id` | str | The client's site id (used for `BROADCAST`/`PROPAGATE` `target_site_id` filtering). |
 
-> Note: a non-admin client's declared `session_id == "default"` is silently reassigned to a
-> fresh per-connection session id at connect time, not disconnected. If a non-admin BUS
-> message still somehow declares `"default"`, `DefaultSessionPolicy` denies that message
-> (`session_id_default_forbidden`, notified via `hive.policy.denied`) rather than closing
-> the connection. Admins keep the literal `"default"` session id.
+> Note: the server translates the `session_id` of a non-admin client on every inbound `BUS`
+> message, not only `"default"`. The agent sees `<namespace>:<declared id>`, and the client gets
+> its own id back on the reply. Admins keep the id that they declare. `DefaultSessionPolicy` is
+> a backstop: it denies a bare `"default"` from a non-admin client with
+> `session_id_default_forbidden`, and the connection stays open.
 
 ---
 
 ## Negotiation & defaults
 
-The handshake left a few things "negotiated" — the encoding, the cipher, the key math.
-This section pins down exactly what those resolve to, including the two defaults that bite
-newcomers most often. Start with the sneakiest one.
+The handshake exchanges an encoding and a cipher list. This section gives their values,
+the frame shape and the key derivation. On a v3 session, the Noise suite sets the encryption.
 
 ### Default encoding is `JSON_HEX`, not `JSON_B64`
 
@@ -192,24 +249,42 @@ Several helper functions (`encrypt_as_json`, `decrypt_from_json`) carry a Python
 - The client's handshake handler falls back to `SupportedEncodings.JSON_HEX` when the server response omits `encoding`.
 - The server's handshake handler falls back to `[SupportedEncodings.JSON_HEX]` when the client omits `encodings`.
 
-So an independent client that omits `encodings` from its Noise-handshake payload must encode encrypted JSON using **hex** (`JSON-HEX`), and the cipher default is **`AES-GCM`**.
+The value has no effect on a v3 session. The Noise session encrypts all traffic, and its
+suite sets the cipher. A client can omit `encodings`.
 
-### Encrypted-JSON envelope shape
+### Encrypted frame shape
 
-After the handshake, encrypted messages are JSON objects (then text-encoded per the negotiated encoding) of the form produced by `encrypt_as_json`:
+After the handshake, each message is one or more Noise transport messages. Send each one as a
+**binary** WebSocket message. The server closes the connection with code `1008` when it gets a
+text frame. The first byte of the plaintext is a marker, and the body follows it:
 
-```json
-{ "ciphertext": "<encoded>", "tag": "<encoded>", "nonce": "<encoded>" }
-```
+| Marker | Body |
+|---|---|
+| `0x00` | A complete `HiveMessage` as UTF-8 JSON |
+| `0x01` | A complete [binary frame](#binary-framing) |
+| `0x02` | The first chunk of a JSON message |
+| `0x03` | The first chunk of a binary frame |
+| `0x04` | A middle chunk |
+| `0x05` | The last chunk |
 
-- For `AES-GCM`: `nonce` is 16 bytes, `tag` is 16 bytes, key is 16/24/32 bytes (poorman secrets are 32 → AES-256).
-- For `CHACHA20-POLY1305`: `nonce` is 12 bytes (RFC 7539), `tag` is 16 bytes, key is 32 bytes.
-- Each of `ciphertext`/`tag`/`nonce` is independently text-encoded with the negotiated `SupportedEncodings` codec (default hexlify/unhexlify for `JSON-HEX`).
-- Web-Crypto compatibility: if `tag` is absent, the last 16 bytes of `ciphertext` are treated as the tag.
+Accept both forms on every session, and read the marker to tell them apart. A `BINARY` message
+is always a binary frame, with or without `binarize`. Without `binarize`, the server sends all
+other messages as JSON.
+
+With `binarize`, the server still sends JSON for `INTERCOM`. It also
+sends JSON for a message whose metadata does not fit in the 255 bytes of a binary frame, for
+example a `QUERY` answer.
+
+Split a body of more than 65000 bytes into chunks of 65000 bytes or less. Send the chunks of one
+message in order, with no other message between them. A receiver must accept chunks of any size.
+The Python library starts a binary message on a WebSocket with a chunk of 8192 bytes, and doubles
+the size up to 65000.
+
+The server closes the connection with code `1008` when a message has more than 32 MiB.
 
 ### `SupportedEncodings` (from `encryption.py`)
 
-The string value on the wire is the right column.
+The `Wire value` column gives the string on the wire.
 
 | Enum | Wire value | Codec |
 |---|---|---|
@@ -219,27 +294,30 @@ The string value on the wire is the right column.
 | `JSON_B64` | `JSON-B64` | Base64 |
 | `JSON_URLSAFE_B64` | `JSON-URLSAFE-B64` | URL-safe Base64 |
 | `JSON_B32` | `JSON-B32` | Base32 |
-| `JSON_HEX` | `JSON-HEX` | Base16/hex (**protocol default**) |
+| `JSON_HEX` | `JSON-HEX` | Base16/hex (default value) |
 
 ### `SupportedCiphers` (from `encryption.py`)
 
+The server advertises these names in `ciphers`. On a v3 session the Noise suite sets the
+cipher, not this list.
+
 | Enum | Wire value | Notes |
 |---|---|---|
-| `AES_GCM` | `AES-GCM` | Default; 16/24/32-byte key, 16-byte nonce, 16-byte tag |
+| `AES_GCM` | `AES-GCM` | 16/24/32-byte key, 16-byte nonce, 16-byte tag |
 | `CHACHA20_POLY1305` | `CHACHA20-POLY1305` | RFC 7539; 32-byte key, 12-byte nonce, 16-byte tag |
 
 `optimal_ciphers()` orders these by CPU AES-NI support: `[AES-GCM, CHACHA20-POLY1305]` when AES-NI is present, `[CHACHA20-POLY1305, AES-GCM]` otherwise.
 
 ### Key derivation (delegated to `poorman_handshake`)
 
-The session key math lives in the external **`poorman_handshake`** package, not in `hivemind-bus-client`. A non-Python client must reimplement it.
+The session key math lives in the external [**`poorman_handshake`**](https://github.com/JarbasHiveMind/poorman_handshake) package, not in `hivemind-bus-client`. A non-Python client must reimplement it.
 
 The Noise transport key comes from the handshake itself (`XXpsk2`/`KKpsk0` over X25519). The
 pre-shared key mixed into that handshake is `PSK = argon2id(password, salt = SHA-256(node_id))`
 — salting with the server's `node_id` makes the PSK server-specific. A pre-provisioned
-32-byte `psk` remains an option for constrained devices that cannot run argon2id on-device
-(`hivemind-core derive-psk`); PBKDF2 remains an explicit fallback when a server advertises
-it. See [Security → Handshake and encryption](../concepts/security.md#handshake-and-encryption)
+32-byte `psk` is an option for constrained devices that cannot run argon2id on-device
+(`hivemind-core derive-psk`, see [Provisioned PSK](../satellites/microcontrollers.md#provisioned-psk)). The argon2id parameters are: time cost 3, memory 64 MiB,
+parallelism 1, output 32 bytes. The salt is the raw 32-byte digest, not its hex form. See [Security → Handshake and encryption](../concepts/security.md#handshake-and-encryption)
 for the full model, including forward secrecy and static-key pinning.
 
 ---
@@ -247,9 +325,10 @@ for the full model, including forward secrecy and static-key pinning.
 ## Binary framing
 
 Everything so far assumed JSON on the wire — readable, but chatty. When both sides agree
-to `binarize`, the same messages get packed into a tight bitstream instead, which is how
-raw audio rides the protocol without drowning it. (Remember: this is a per-connection flag,
-not a version bump — the wire `ProtocolVersion` stays `ONE`.) The format is a small header
+to `binarize`, the same messages get packed into a tight bitstream instead. A `BINARY` message, which
+carries raw audio, always uses this format, with or without `binarize`. (Remember: `binarize` is a per-connection flag,
+not a version bump: the session `ProtocolVersion` is `THREE`, and the frame-format version in
+the header is `1`.) The format is a small header
 followed by the payload, and the header is bit-packed, so read the widths carefully:
 
 ### Header layout
@@ -269,7 +348,18 @@ followed by the payload, and the header is bit-packed, so read the widths carefu
 
 Followed by: metadata bytes, then payload bytes. To pad to a byte boundary, zero bits are **prepended** to the left of the start marker; the decoder skips these leading zeros until it reads the first `1`. The metadata length is a `uint:8` (max 255 bytes).
 
-The metadata block must always hold a valid JSON object. The encoder writes `{}` when there is no metadata, and the decoder always parses the block, so the minimum uncompressed length is 2 bytes. A frame with a metadata length of 0 makes the reference decoder raise a JSON error.
+For every type except `BINARY`, the payload bytes are the UTF-8 JSON text of the `payload` field only, not of the whole envelope. When the compression flag is set, zlib compresses this text.
+
+| Type | Payload bytes |
+|---|---|
+| `BUS`, `SHARED_BUS` | The OVOS message object `{"type", "data", "context"}` |
+| `BROADCAST`, `PROPAGATE`, `ESCALATE`, `QUERY`, `CASCADE` | The nested `HiveMessage` object |
+| `HELLO`, `HANDSHAKE`, `PING`, `RENDEZVOUS` | A JSON object |
+| `BINARY` | The raw bytes, after the 4-bit binary type |
+
+The frame has no field for `target_site_id`, `target_pubkey`, `node` or `source_peer`, so the receiver gets a message without them. The decoder takes `route` from the nested message. A `BROADCAST` for one site then [reaches no satellite](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/380). Send a message with `target_site_id` as JSON, with the marker `0x00`.
+
+The metadata block holds a JSON object, `{}` when there is no metadata. When the compression flag is set, the block is compressed. A metadata length of 0 is also valid, and the decoder reads it as `{}`.
 
 ### Message type encoding
 
@@ -288,7 +378,7 @@ The metadata block must always hold a valid JSON object. The encoder writes `{}`
 | 10 | RENDEZVOUS |
 | 12 | BINARY |
 
-The type field is a 5-bit unsigned integer. Codes `0`-`10` and `12` are assigned. Code `11` was `THIRDPRTY`, a type that has been removed; the code stays reserved and must not be given to another type. Code `11` and codes `13`-`31` are unassigned: a sender must not emit them, and a receiver rejects such a frame as malformed instead of mapping it to a type.
+The type field is a 5-bit unsigned integer. Codes `0`-`10` and `12` are assigned. Code `11` is reserved and must not be given to another type. Code `11` and codes `13`-`31` are unassigned: a sender must not emit them, and a receiver rejects such a frame as malformed instead of mapping it to a type.
 
 `INTERCOM` has no code of its own, so it cannot be binary-framed. The encoder raises rather than relabelling it. Send an `INTERCOM` that is not inside another message as a JSON message.
 
@@ -301,10 +391,22 @@ For `BINARY` (`msg_type = 12`) messages, a 4-bit unsigned integer immediately af
 | 0 | UNDEFINED | Opaque binary content |
 | 1 | RAW_AUDIO | Continuous microphone stream |
 | 2 | NUMPY_IMAGE | Numpy array image (e.g., webcam frame) |
-| 3 | FILE | File transfer; see context for filename |
+| 3 | FILE | File transfer. The metadata key `file_name` is required |
 | 4 | STT_AUDIO_TRANSCRIBE | Full audio utterance — return transcript only |
 | 5 | STT_AUDIO_HANDLE | Full audio utterance — transcribe and handle intent |
 | 6 | TTS_AUDIO | Synthesized speech audio (hivemind-core → satellite) |
+
+Audio that a client sends is uncompressed PCM, by default signed 16-bit little-endian, 16000 Hz, mono. The `TTS_AUDIO` payload holds the bytes of the audio file that the text-to-speech plugin made. The metadata keys of each type are:
+
+| Type | Metadata keys |
+|---|---|
+| `RAW_AUDIO` | `sample_rate` (default 16000), `sample_width` (default 2, in bytes) |
+| `STT_AUDIO_TRANSCRIBE`, `STT_AUDIO_HANDLE` | `lang`, `sample_rate`, `sample_width` |
+| `TTS_AUDIO` | `lang`, `utterance`, `file_name` |
+| `FILE` | `file_name` (required) |
+| `NUMPY_IMAGE` | `camera_id` |
+
+The [Audio Binary Protocol](../server/audio-binary-protocol.md) plugin accepts only a `sample_rate` of 16000 and a `sample_width` of 2.
 
 ### Versioned vs unversioned framing
 
@@ -328,9 +430,10 @@ The `versioned` bit is **0** by default in the reference encoder (`get_bitstring
 ### Example: BINARY message (raw audio)
 
 ```
-1 | 1 | 00000001 | 01100 | 0 | 00000010 | <metadata> | 0001 | <audio_bytes>
+0000 | 1 | 1 | 00000001 | 01100 | 0 | 00000010 | <metadata> | 0001 | <audio_bytes>
 ```
 
+- `0000` — padding to a byte boundary
 - `01100` — BINARY (type 12)
 - `00000010` — metadata length 2, followed by `{}`
 - `0001` — RAW_AUDIO binary payload type
@@ -340,9 +443,9 @@ The `versioned` bit is **0** by default in the reference encoder (`get_bitstring
 
 ## Compression
 
-When the compression flag is set, zlib compresses the metadata block, and also the payload of every type except `BINARY` (each typically ~49–50% smaller). Compression is most effective on large payloads; it adds overhead for small messages.
+When the compression flag is set, zlib compresses the metadata block, and also the payload of every type except `BINARY`. The gain depends on the data, and a small block can grow. hivemind-core builds both forms and sends the shorter one. By default, the Python client sends the compressed form, also when it is longer. Set `compress` to `False` to send the uncompressed form, or to `None` to send the shorter form.
 
-`BINARY` payload bytes are an exception. The encoder appends them raw and the decoder returns them raw, whatever the compression flag says. If you zlib-compress raw audio yourself and set the flag, the receiver passes the compressed blob to the audio plugin as PCM. The satellite then plays noise.
+`BINARY` payload bytes are an exception. The encoder appends them raw and the decoder returns them raw, whatever the compression flag says. If you zlib-compress raw audio yourself and set the flag, the receiver passes the compressed blob to the audio plugin as PCM. The plugin then processes noise instead of speech.
 
 ---
 
@@ -371,7 +474,9 @@ OVOS `Message` objects are the standard payload for `BUS` messages. The structur
 }
 ```
 
-The full OVOS message specification is maintained at [OpenVoiceOS/message_spec](https://github.com/OpenVoiceOS/message_spec).
+[OVOS-MSG-1](https://github.com/OpenVoiceOS/architecture/blob/dev/msg-1.md) specifies this envelope, and [OpenVoiceOS/message_spec](https://github.com/OpenVoiceOS/message_spec) lists the messages of OVOS components. The OVOS technical manual describes the [messagebus](https://openvoiceos.github.io/beta-technical-manual/bus-service/).
+
+hivemind-core sets `context.source`, `context.destination` and `context.peer` on each `BUS` message that it receives from a client, so the client does not need to set them.
 
 ---
 
@@ -386,10 +491,17 @@ The protocol runs over any transport that can carry byte streams:
 | MQTT (broker) | `hivemind-mqtt-plugin` | 1883 |
 | Usenet wormhole | `hivemind-usenet-wormhole` | — |
 
-WebSocket and HTTP are the stable defaults. MQTT (package `hivemind-mqtt-protocol`)
+hivemind-core installs the WebSocket transport. HTTP is an optional package
+(`hivemind-http-protocol`). MQTT (package `hivemind-mqtt-protocol`)
 is a published alpha providing a complete hivemind-core transport without a satellite client.
-The Usenet wormhole (package `hivemind-usenet`) is experimental — a
-high-latency covert/fallback control-plane, not a real-time transport.
+The Usenet wormhole (package `hivemind-usenet`) is experimental, with high latency, and is not a real-time transport.
+The wormhole does not work with hivemind-core: it cannot complete the handshake ([hivemind-usenet#19](https://github.com/JarbasHiveMind/hivemind-usenet/issues/19)).
+
+See [Transports](../server/transports.md) for the setup of the transports. The source repositories are
+[hivemind-websocket-protocol](https://github.com/JarbasHiveMind/hivemind-websocket-protocol),
+[hivemind-http-protocol](https://github.com/JarbasHiveMind/hivemind-http-protocol),
+[hivemind-mqtt-protocol](https://github.com/JarbasHiveMind/hivemind-mqtt-protocol) and
+[hivemind-usenet](https://github.com/JarbasHiveMind/hivemind-usenet).
 
 ---
 
@@ -400,3 +512,7 @@ Validated against the HiveMind source:
 - [`hivemind_bus_client/serialization.py`](https://github.com/JarbasHiveMind/hivemind-websocket-client/blob/HEAD/hivemind_bus_client/serialization.py) — `PROTOCOL_VERSION`, the binary framing encoder/decoder, the `_INT2TYPE` message-type table
 - [`hivemind_bus_client/message.py`](https://github.com/JarbasHiveMind/hivemind-websocket-client/blob/HEAD/hivemind_bus_client/message.py) — `HiveMessageType`, `HiveMessage.as_dict`
 - [`hivemind_core/protocol.py`](https://github.com/JarbasHiveMind/HiveMind-core/blob/HEAD/hivemind_core/protocol.py) — `ProtocolVersion`, `max_protocol_version`, the server-side handshake state machine and capability defaults
+- [`hivemind_bus_client/noise.py`](https://github.com/JarbasHiveMind/hivemind-websocket-client/blob/HEAD/hivemind_bus_client/noise.py): the prologue and the frame markers
+- [`hivemind_bus_client/encryption.py`](https://github.com/JarbasHiveMind/hivemind-websocket-client/blob/HEAD/hivemind_bus_client/encryption.py): `SupportedEncodings` and `SupportedCiphers`
+- [`poorman_handshake/noise/__init__.py`](https://github.com/JarbasHiveMind/poorman_handshake/blob/HEAD/poorman_handshake/noise/__init__.py): the PSK derivation
+- [`hivemind_websocket_protocol/__init__.py`](https://github.com/JarbasHiveMind/hivemind-websocket-protocol/blob/HEAD/hivemind_websocket_protocol/__init__.py): the connect URL and the WebSocket close codes

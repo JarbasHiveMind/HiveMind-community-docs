@@ -1,16 +1,17 @@
 # Testing Mesh
 <!-- agent-hint
 covers: how to run a three-tier HiveMind mesh and probe routing, delivery, and relay loss
-source: hivetree/README.md, hivetree/probes/tree_probe.py, hivetree/Dockerfile, hivetree/entrypoint.sh
+source: JarbasHiveMind/hivetree:probes/tree_probe.py, JarbasHiveMind/hivetree:Dockerfile, JarbasHiveMind/hivetree:entrypoint.sh, JarbasHiveMind/hivetree:docker-compose.yml, JarbasHiveMind/HiveMind-core:hivemind_core/protocol.py, JarbasHiveMind/HiveMind-core:hivemind_core/policy.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/scripts.py
 generated: no
-verify: grep -q 'docker compose' docs/developers/testing-mesh.md && grep -q 'tree_probe.py' docs/developers/testing-mesh.md
+verify: mkdocs build --strict
 see: testing.md
 -->
 
-A single hivemind-core server exercises client traffic, but not routing between nodes.
-The [hivetree](https://github.com/JarbasHiveMind/hivetree) project runs a three-tier mesh
+A single [hivemind-core](https://github.com/JarbasHiveMind/HiveMind-core) server exercises
+client traffic, but not routing between nodes. The
+[hivetree](https://github.com/JarbasHiveMind/hivetree) project runs a three-tier mesh
 in Docker. Use it to test escalation, propagation, INTERCOM, response routing, and relay
-loss.
+loss. [Mesh Topology](../concepts/mesh.md) describes the routing message types.
 
 ## Topology
 
@@ -22,7 +23,8 @@ loss.
    sat-1a 1b 2a 2b   leaf probe clients (not containers)
 ```
 
-`m0`, `r1` and `r2` each run in one container, with a local OVOS message bus and
+`m0`, `r1` and `r2` each run in one container, with a local
+[OVOS message bus](https://openvoiceos.github.io/beta-technical-manual/bus-service/) and
 hivemind-core. The root also runs an echo agent. The leaves are clients that the probe
 script starts on your machine.
 
@@ -45,8 +47,9 @@ itself, which can take a minute. The mesh is ready when `r1` and `r2` have each 
 
 ## Run the probes
 
-The probe script needs the HiveMind client library. Run these commands in the `hivetree`
-directory:
+The probe script needs the [HiveMind client library](client-library.md)
+([hivemind-websocket-client](https://github.com/JarbasHiveMind/hivemind-websocket-client)).
+Run these commands in the `hivetree` directory:
 
 ```bash
 uv venv
@@ -61,7 +64,8 @@ files in `~/.config/hivemind` do not change. Use the same terminal for the rest 
 page.
 
 To run one probe, give its name instead of `all`. Each probe prints a `VERDICT` line
-between the client logs. `ERROR` in that line means that a leaf could not connect:
+between the client logs. `ERROR` in that line means that the probe stopped on an exception,
+for example because a leaf could not connect. The text after `ERROR` gives the cause.
 
 | Probe | What it does | Good result |
 |---|---|---|
@@ -70,7 +74,8 @@ between the client logs. `ERROR` in that line means that a leaf could not connec
 | `intercom` | `sat-1a` sends an encrypted, signed message to `sat-2b`. `sat-2a` must not get it | `PASS` |
 | `query` | `sat-2b` sends a forged QUERY response that names `sat-1a`. The mesh must drop it | `query-forgery: SAFE` |
 
-`ESCALATE` is one-way, so no answer returns to the leaf. The `escalate` probe always prints
+`ESCALATE` is one-way, so no answer returns to the leaf. The probe names no site, so no
+node gives the utterance to its agent. The `escalate` probe always prints
 `SENT` and "delivery confirmed", but it does not check the delivery. Look for the message
 in the log of the root:
 
@@ -78,14 +83,28 @@ in the log of the root:
 docker compose logs m0 | grep "Received escalate message"
 ```
 
-The `query` probe sends no real query. It tests only that a forged response is dropped.
+The `query` probe sends no real query. `sat-2b` sends a forged response to `r2`, and
+`sat-1a` is not connected to `r2`. `SAFE` shows only that `sat-1a` did not receive the
+response. It does not prove that hivemind-core matches a response to its request.
 
 ## Relay loss
 
 This check stops `r1` and shows that a leaf of `r2` still gets answers. The probe script
-cannot do it, because each probe starts `sat-1a`, a leaf of `r1`. Use the `ping` command
-of the client library instead. If you ran the probes, [reset the mesh](#reset-the-mesh)
-first:
+cannot do it, because each probe starts `sat-1a`, a leaf of `r1`. Use the
+[`ping` command](../reference/cli.md#ping) of the client library instead.
+
+If you did not run the probes, first install the client library and set the identity
+directory. Run these commands in the `hivetree` directory:
+
+```bash
+uv venv
+source .venv/bin/activate
+uv pip install --prerelease=allow hivemind-bus-client
+export XDG_CONFIG_HOME="$PWD/client-config"
+```
+
+If you ran the probes, [reset the mesh](#reset-the-mesh) first. Then stop the relay and
+send the ping:
 
 ```bash
 docker stop hivetree-r1
@@ -128,15 +147,32 @@ docker image rm hivetree-node
 Plugin names in `server.json` are entry-point names, not package names. The WebSocket
 network plugin is `hivemind-websocket-plugin`.
 
-`allowed_types` is deny-by-default. It also gates the inner message type of a BUS, QUERY,
-or ESCALATE payload. A client that sends an utterance needs `recognizer_loop:utterance`
-allowed.
+`allowed_types` is deny-by-default. It lists the bus message types that a client can send.
+hivemind-core checks it for a `BUS` message and for the utterance in a `QUERY` or
+`CASCADE`. It checks a `BUS` message in an `ESCALATE` or a `PROPAGATE` only when that frame
+names the site of the node. It also checks the `BUS` message in an `INTERCOM` that is
+addressed to the node. The `can_escalate` permission controls `QUERY` and `ESCALATE`. The
+`can_propagate` permission controls `CASCADE` and `PROPAGATE`.
 
-The image installs the latest published HiveMind alphas. To test another build:
+hivemind-core admits a client on the exact topic that the client sends. An utterance uses
+`ovos.utterance.handle`, or the legacy name `recognizer_loop:utterance`, which the
+`escalate` probe sends. See [Security & Permissions](../concepts/security.md#permissions).
+
+The image installs the latest published HiveMind alphas at its first build. Docker caches
+that step. To get newer alphas, build again without the cache:
+
+```bash
+docker compose --env-file .env build --no-cache
+```
+
+To test another build:
 
 1. Put its wheel in a `wheels/` directory next to the `Dockerfile`.
 2. Remove the comment marks from the two `wheels` lines of the `Dockerfile`.
 3. Build the image again.
+
+After each build, [reset the mesh](#reset-the-mesh). The containers then have different
+server keys, and a client refuses a server key that differs from its pinned key.
 
 ## Source
 
@@ -146,4 +182,4 @@ The image installs the latest published HiveMind alphas. To test another build:
 - [Testing](testing.md): hivescope fixtures and assertions
 
 ---
-[← Testing](testing.md) · [Home](../index.md) · [Client Library →](client-library.md)
+[← Testing](testing.md) · [Home](../index.md) · [Reference →](../reference/index.md)
