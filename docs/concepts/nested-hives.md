@@ -62,7 +62,7 @@ hivemind-core blacklist-escalate <node_id>
 
 Bob then gets a useful assistant in your home, and he can send no relayed messages. He still
 [receives those of other clients](security.md#per-client-defaults). An ordinary request to George
-is not relayed. If a satellite of Bob sends a relayed message, George disconnects Bob's server.
+is not relayed. If Bob's server relays a message of a satellite to George, George disconnects Bob's server.
 
 ![A guest assistant with limited permissions](https://github.com/JarbasHiveMind/HiveMind-community-docs/assets/33701864/ae8530d6-a465-4ae6-b556-b3f50562d810)
 

@@ -118,7 +118,7 @@ Options:
 
 ## Audio pairing (GGWave)
 
-> **Note**: This feature is a proof-of-concept. It needs `hivemind-ggwave` 0.0.6a1 or later on the server and on the satellite, and `HiveMind-voice-sat` 2.3.2a1 or later. Check a device that is already installed with `pip show hivemind-ggwave`: when `ggwave-cli` is missing, an earlier `hivemind-ggwave` sends the pairing password and the access key to a public web service. For a dependable setup, use `hivemind-core add-client` and `hivemind-client --app NAME set-identity`, as in the [Quick Start](../quickstart.md).
+> **Note**: This feature is a proof-of-concept. It needs `hivemind-ggwave` 0.0.6a1 or later on the server and on the satellite, and `HiveMind-voice-sat` 2.3.2a1 or later. Check a device that is already installed with `uv pip show hivemind-ggwave`, or `pip show hivemind-ggwave` in an environment that has `pip`: when `ggwave-cli` is missing, an earlier `hivemind-ggwave` sends the pairing password and the access key to a public web service. For a dependable setup, use `hivemind-core add-client` and `hivemind-client --app NAME set-identity`, as in the [Quick Start](../quickstart.md).
 
 GGWave encodes data as audio tones. The design lets hivemind-core and a satellite exchange pairing credentials when they are in audible range of each other.
 
