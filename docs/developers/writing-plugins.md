@@ -80,6 +80,11 @@ An installed plugin does nothing until `~/.config/hivemind-core/server.json` nam
 point. Install your package in the environment of hivemind-core, for example with
 `pip install --pre -e .`. Then add the setting and restart hivemind-core.
 
+If the file does not exist, `hivemind-core listen` writes it with the default values. With
+hivemind-core `5.4.16a1` or later, a start does not change a file that exists, so add your setting
+by hand. A `network_protocol` block sets which transports start: keep the key of each transport
+that you want.
+
 | Family | Setting in `server.json` | Arguments that hivemind-core gives the constructor |
 |---|---|---|
 | Network protocol | a key `<name>` in `network_protocol` | `hm_protocol`, `config` (the block of that key) |
@@ -510,6 +515,13 @@ point `hivemind-redis-db-plugin`).
     trigger a full keyspace scan or index rebuild. `sync()` is the coarse "reload
     from disk if changed" counterpart.
 
+    With hivemind-core `5.4.17a1` or later, a separate thread also calls `refresh()` for each
+    connected client every `revoke_check_interval` seconds (default 30, 0 turns the check off).
+    Make `refresh()` safe for calls from more than one thread. hivemind-core closes a client when
+    its row has a different access key, also when the client is idle. A missing row does not close
+    the client. Thus an override of `delete_item` must keep the row, with the access key
+    `"revoked"`.
+
 ### Minimal skeleton
 
 ```python
@@ -584,7 +596,8 @@ can allow, deny, or mutate it.
   session into the replacement: without it, the restrictions that an earlier policy wrote into the
   session are lost. Earlier versions give the replacement to the later policies only, and the agent
   receives the original object. If `apply` raises, the chain denies the message with
-  `policy_error`, also when the policy is optional. The chain ignores mutations on a
+  `policy_error`, also when the policy is optional. With `5.4.21a1` or later, the same applies
+  when `apply` returns an object that is not a `Message` and not `None`. The chain ignores mutations on a
   `review_binary` verdict.
 
   The chain runner in `hivemind-core` treats any unhandled

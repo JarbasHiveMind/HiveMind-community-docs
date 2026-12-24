@@ -52,7 +52,7 @@ free-form label for where it physically is, like `"living-room"` or `"kitchen"`.
 hivemind-core slips that tag into the OVOS message context, so a skill can answer
 differently depending on the room, and so you can aim a `BROADCAST` at one place instead
 of the whole house. Hold onto `site_id` — it's what makes "announce dinner *in the
-kitchen*" possible a few sections from now.
+kitchen*" possible in a later section.
 
 Set the tag of a satellite in the identity of its application, with
 `hivemind-client --app <app> set-identity --siteid kitchen`.

@@ -17,7 +17,7 @@ headless box that has a network cable and nothing else.
 !!! abstract "In a nutshell"
     - **On the device:** a terminal, and not one ounce of audio processing.
     - **On hivemind-core:** intents and skills. A text session uses no speech-to-text and no text-to-speech. The CLI sends the typed text and prints the text of each reply.
-    - Installs as the `hivemind-cli` console script (`pip install --pre "HiveMind-cli>=1.0.0a1"`).
+    - Installs as the `hivemind-cli` console script (`pip install --pre "HiveMind-cli>=1.0.4a1"`).
     - The natural choice for testing servers and skills, and for audio-less IoT boxes.
 
 ---
@@ -34,7 +34,7 @@ headless box that has a network cable and nothing else.
 ## Install
 
 ```bash
-pip install --pre "HiveMind-cli>=1.0.0a1"
+pip install --pre "HiveMind-cli>=1.0.4a1"
 ```
 
 The tool needs Python 3.11 or later.
@@ -64,6 +64,9 @@ whitelist cannot send bus messages, so the CLI prints no answers without this gr
 hivemind-core add-client --name my-cli
 hivemind-core allow-msg "recognizer_loop:utterance" <node_id>
 ```
+
+Make one client for each app on each device. hivemind-core binds an access key to the first
+Noise key that uses it, and refuses a different app or device with the same access key.
 
 Interactive mode — type utterances and see responses:
 
@@ -104,21 +107,22 @@ hivemind-presence do not install it:
 # on the server, then restart hivemind-core
 pip install --pre hivemind-presence zeroconf
 # on the client
-pip install zeroconf
+pip install --pre "hivemind-presence>=0.0.8a1" zeroconf
 ```
 
 The CLI scans for 25 seconds. After you answer `y`, it tries the nodes that it finds, one
 after the other, with no more questions. Each node that it tries gets your access key.
 
 The CLI keeps the first node that connects. When no node connects, it exits with code 2.
-The CLI always contacts a node found over mDNS with `ws://`. For a server with TLS, give
-`--host wss://...`.
+The CLI connects with `wss://` to a node that announces TLS, and with `ws://` to other
+nodes. For a self-signed certificate, add `--self-signed`.
 
-The scan prints an `AttributeError` traceback for each node that it finds. The CLI still
-tries that node. But the error ends the search on that transport (mDNS or UPnP), so the
+The client needs `hivemind-presence` 0.0.8a1 or later. With an earlier release, the CLI
+connects with `ws://` to each node that it finds over mDNS, also to a server with TLS. In
+that case, give `--host wss://...`. An earlier release also prints an `AttributeError`
+traceback for each node that it finds. The error ends the search on that transport, so the
 scan can miss a second server
 ([HiveMind-presence#33](https://github.com/JarbasHiveMind/HiveMind-presence/issues/33)).
-When the network has more than one server, give `--host`.
 See [Auto Discovery](../concepts/discovery.md).
 
 ---

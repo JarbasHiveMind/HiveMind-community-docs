@@ -105,10 +105,14 @@ hivemind-client --app telegram-bridge set-identity --key KEY --password PASSWORD
 
 The bridge uses the identity of the application `telegram-bridge`, in
 `~/.config/hivemind/telegram-bridge/`. When that directory has no identity file and the shared
-`~/.config/hivemind/_identity.json` exists, the bridge uses the shared file. Suppose that the
-bridge connected with the shared identity, and you then give it its own identity with the same
-access key. hivemind-core refuses that connection. Run `hivemind-core reset-noise-pin <id>` on
-the server. See [Identity file](../concepts/security.md#identity-file).
+`~/.config/hivemind/_identity.json` exists, the bridge uses the shared file.
+
+`set-identity` from `hivemind-bus-client` 1.3.20a1 or later copies the Noise key of the shared
+file when you give the access key of that file. `hivemind-core` then accepts the bridge. In other
+cases the new identity can have a different Noise key for an access key that the server knows, and
+`hivemind-core` refuses it. Run `hivemind-core reset-noise-pin <id>` on the server to clear the
+refusal. See
+[Identity file](../concepts/security.md#identity-file).
 
 The port does not come from the
 identity, so pass `--port` when it is not `5678`. `--site-id` only labels the location of the

@@ -34,7 +34,9 @@ From the browser you can:
 
 - **Clients & access keys** — create, list, update, and revoke satellite credentials.
   A pairing dialog shows the key, password, host and port of a client. It also shows a
-  QR code of this data as JSON. Copy the values into the satellite.
+  QR code of this data as JSON. Copy the values into the satellite. With `hivemind-core`
+  5.4.17a1 or later, the server disconnects a revoked client within `revoke_check_interval`
+  seconds (default `30`).
 - **Per-client ACLs** — allow message types, blacklist skills/intents, toggle the
   admin / escalate / propagate flags, and apply reusable ACL templates.
 - **Test Chat** — an in-browser chat that connects with the credentials of a client and talks through the

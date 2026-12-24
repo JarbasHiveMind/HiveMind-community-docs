@@ -22,10 +22,9 @@ ordinary unit test.
     - `MasterNode` and `SatelliteNode` each carry a `MessageRecorder`. The master's `TestAgentProtocol` records every OVOS message on its agent bus.
     - `hivescope.scenarios` ships pre-wired topology builders and `hivescope.assertions` ships ready-made checks; `pytest` fixtures wire the common ones up automatically.
 
-`hivemind-test-harness` builds on top of hivescope for cross-repo stress and
-multi-topology suites. It is not on PyPI: install it from its
-[GitHub repository](https://github.com/JarbasHiveMind/hivemind-test-harness). To test a
-single client or skill, target hivescope directly.
+[`hivemind-test-harness`](https://github.com/JarbasHiveMind/hivemind-test-harness) holds the
+cross-repo integration suites of HiveMind, which use hivescope. It is not a library and it is not
+on PyPI. To write your own tests, use hivescope.
 
 ---
 
@@ -36,7 +35,8 @@ pip install --pre hivescope pytest
 ```
 
 The `--pre` flag is required. Without it, pip installs an older release that does not match
-this page.
+this page. hivescope runs hivemind-core in your test process, and hivemind-core needs Python 3.11
+or later.
 
 For OVOS skill-level tests backed by a live MiniCroft instance, install the
 `ovos` extra:

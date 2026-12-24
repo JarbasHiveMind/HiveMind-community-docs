@@ -24,6 +24,11 @@ it holds an access key and relays messages to
     A client starts with no grant, so the server denies each bus message that it sends. See
     [permissions](../concepts/security.md#permissions).
 
+    Register one client for each bridge. The server binds an access key to the Noise key of
+    the first program that uses it, and it refuses a program with a different Noise key. When
+    you move or reinstall a bridge without its identity directory, run
+    [`reset-noise-pin`](../reference/cli.md#reset-noise-pin) on the server.
+
     The [Home Assistant](home-assistant.md) client also needs the admin flag. The
     [Media Player](media-player.md) is different: it is an agent plugin inside its own
     `hivemind-core`, and other clients connect to it. The [Chatroom](chatroom.md) relays to

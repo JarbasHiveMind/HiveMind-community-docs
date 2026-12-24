@@ -35,7 +35,7 @@ would — as clients.
 
 ![Mom and Dad each with their own assistant](https://github.com/JarbasHiveMind/HiveMind-community-docs/assets/33701864/486d97a1-484c-42e0-a556-193cf70fe6c6)
 
-Now the shape matters. John and Jane talk **to** George, not to each other. When Dad
+The shape matters. John and Jane talk **to** George, not to each other. When Dad
 says "turn on the lights," John passes the request up to George, who owns the
 lights and acts. This needs a component in John that sends the request on, such as
 [ovos-hivemind-pipeline-plugin](https://github.com/JarbasHiveMind/ovos-hivemind-pipeline-plugin)

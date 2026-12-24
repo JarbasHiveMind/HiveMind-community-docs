@@ -133,6 +133,7 @@ A large message arrives in several Noise frames. A frame that holds only a part 
 
 | Code | Meaning | Client action |
 |---|---|---|
+| `1001` | The server stops. The reason is `server shutdown`. hivemind-core 5.4.19a1 or later sends it, with `hivemind-websocket-protocol` 1.0.14a1 or later | Connect again |
 | `1008` | The server refuses the identity, the handshake or a frame. The reason text tells which | Correct the cause, then connect again |
 | `1011` | A server fault, for example `client database unavailable` | Connect again |
 | `1013` | `handshake not complete in time`. The limit is the server setting `handshake_timeout`, 120 seconds by default | Connect again |

@@ -199,7 +199,9 @@ hivemind-core add-client --name esp32 \
   --access-key "your-access-key" --password "your-password"
 ```
 
-Replace both values with your own. `add-client` refuses a weak password.
+Replace both values with your own. `add-client` refuses a weak password. Make one client for
+each device: hivemind-core refuses a second device with the same access key, because its
+[static key](#provisioned-psk) is different.
 
 Then grant the message types that the device sends. A client with an empty whitelist cannot
 send bus messages or binary audio. Here `<node_id>` is the client number that `add-client`

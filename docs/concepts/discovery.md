@@ -24,7 +24,7 @@ fine with an address typed in by hand — but when you want it, it's here.
 
 > **Auto-discovery is optional.** A satellite can connect to a known address. You give it with `--host`. Most satellites can also read it as `default_master` from their identity file. [HiveMind-presence](https://github.com/JarbasHiveMind/HiveMind-presence) on the server makes the server announce itself. It does not make each satellite look for it.
 >
-> `hivemind-cli`, from [HiveMind-cli](https://github.com/JarbasHiveMind/HiveMind-cli), can scan. When you start it without `--host`, it asks, and then scans with mDNS and UPnP. It tries the nodes that it finds, one after the other, and stops at the first node that connects. Each node that it tries gets your access key. For mDNS, install `zeroconf` on that device too.
+> `hivemind-cli`, from [HiveMind-cli](https://github.com/JarbasHiveMind/HiveMind-cli), can scan. When you start it without `--host`, it asks, and then scans with mDNS and UPnP. It tries the nodes that it finds, one after the other, and stops at the first node that connects. Each node that it tries gets your access key. Use `HiveMind-cli` 1.0.4a1 or later: an earlier release cannot use your password on a node that it finds. For mDNS, install `zeroconf` on that device too.
 >
 > [`hivemind-voice-sat`](../satellites/voice-sat.md), [`hivemind-voice-relay`](../satellites/voice-relay.md) and [`hivemind-mic-sat`](../satellites/mic-satellite.md) do not scan. Run `hivemind-presence scan` and give them the address.
 
@@ -38,7 +38,7 @@ fine with an address typed in by hand — but when you want it, it's here.
 server can announce itself, and which one works depends on your network. The default
 covers almost everyone; the others are fallbacks for when it doesn't.
 
-**mDNS / Zeroconf (default)**: Standard multicast DNS service discovery. Enabled by default (`--zeroconf` defaults to `True`). Requires the optional `zeroconf` package (LGPL, imported lazily). There is no automatic fallback: without `zeroconf`, and with UPnP off, announce advertises nothing and scan finds nothing, with no warning.
+**mDNS / Zeroconf (default)**: Standard multicast DNS service discovery. Enabled by default (`--zeroconf` defaults to `True`). Requires the optional `zeroconf` package (LGPL, imported lazily). There is no automatic fallback: without `zeroconf`, and with UPnP off, announce advertises nothing and scan finds nothing. With `hivemind-presence` 0.0.8a1 or later, each of the two logs a warning.
 
 **UPnP / SSDP (legacy, off by default)**: An SSDP server advertises a UPnP device descriptor; a scan looks for it. Supported but disabled by default (`--upnp` defaults to `False`). Useful where mDNS is unavailable.
 
@@ -140,7 +140,7 @@ Options:
 
 Give the address that the table shows to the satellite, with `--host ws://<host>` and `--port <port>`. The table does not show if a node uses TLS. For a server with TLS, use `wss://<host>`.
 
-The mDNS scan does not report the TLS flag of a node. Thus `hivemind-cli` connects with `ws://` to each node that it finds with mDNS. For a server with TLS, give it `--host wss://<host>`.
+`hivemind-cli` reads the TLS flag of each node that it finds, and connects with `wss://` to a node with TLS. For a self-signed certificate, add `--self-signed`. With mDNS, this needs `hivemind-presence` 0.0.8a1 or later on the device that scans. An earlier release loses the flag, and `hivemind-cli` connects with `ws://`. In that case, give it `--host wss://<host>`.
 
 ---
 

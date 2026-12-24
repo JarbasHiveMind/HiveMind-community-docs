@@ -89,6 +89,11 @@ hivemind-core add-client --name my-voice-sat
 # note the Node ID, access_key and password printed
 ```
 
+Make one client for each device. hivemind-core binds an access key to the Noise key of the
+first device that connects with it, and refuses a second device with the same access key.
+After you reinstall or replace a device, run
+[`hivemind-core reset-noise-pin <node_id>`](../reference/cli.md#reset-noise-pin) on the server.
+
 **2. On hivemind-core** — grant the client the utterance types:
 
 ```bash

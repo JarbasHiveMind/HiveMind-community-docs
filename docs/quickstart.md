@@ -68,9 +68,10 @@ flag is required: the HiveMind and OVOS line that this guide describes ships as
 prereleases. Without it you get an older `hivemind-core` that does not start on a new
 install. With `pip` the same flag is `--pre`: `pip install --pre hivemind-core`.
 
-Each machine needs Python 3.11 or later. Create a virtual environment on each machine, and
-activate it in every terminal that you use. If the system Python is older than 3.11, run
-`uv venv --python 3.11` in place of `uv venv`:
+Each machine needs Python 3.11 or later. On an older Python the installer reports no error and
+selects older releases, which this guide does not describe. Create a virtual environment on each
+machine, and activate it in every terminal that you use. If the system Python is older than 3.11,
+run `uv venv --python 3.11` in place of `uv venv`:
 
 ```bash
 uv venv
@@ -117,6 +118,8 @@ no flags; it comes up with sensible defaults and accepts satellite connections o
 switch the database backend, those live in `~/.config/hivemind-core/server.json` — see
 [Server Configuration](reference/config.md), or run `hivemind-core print-config` to print the
 configuration in effect. Keep the defaults for the first run.
+
+Keep the server running, and use another terminal for the next steps.
 
 ---
 
@@ -178,14 +181,20 @@ but every utterance is denied and you get no answer. To check a grant, run
 `hivemind-core policy test <ACCESS_KEY> ovos.utterance.handle`. It prints `"denied": false`
 when the client may send that type.
 
-A denial is reported on both sides. The server logs a `policy denied` line at INFO
+Both sides report a denied message type. The server logs a `policy denied` line at INFO
 level and sends the client a `hive.policy.denied` bus message with the denied type, a
-code and a reason. This holds for every denial, a denied binary payload included.
+code and a reason. A denied binary payload gets the same report.
 
-[`HiveMind-voice-sat`](https://github.com/JarbasHiveMind/HiveMind-voice-sat) logs each denial at WARNING. If the denied type
-is an utterance, `recognizer_loop:utterance` or `ovos.utterance.handle`, it also plays
-the error sound, so you hear that hivemind-core refused instead of getting silence. A denial
-of any other type is in the satellite log only. Read both logs.
+A client that sends a HiveMind message without the permission for it, for example a
+`BROADCAST`, gets no such report. The server closes its connection with code `4003`.
+
+[`HiveMind-voice-sat`](https://github.com/JarbasHiveMind/HiveMind-voice-sat) logs each `hive.policy.denied` message at WARNING. If the
+denied type is an utterance, `recognizer_loop:utterance` or `ovos.utterance.handle`, it also
+plays the error sound. A denial of any other type is in the satellite log only.
+
+The satellite plays the same error sound when you speak while it has no connection to
+hivemind-core. Its log then has the line `no link to HiveMind`. Read the satellite log to find
+out which of the two it is.
 
 ---
 
@@ -240,7 +249,10 @@ Expected output:
 == Identity successfully connected to HiveMind!
 ```
 
-If that fails, fix it here — it's the cheapest place to catch a wrong IP, key, or a server that isn't listening.
+If that fails, fix it here. The error tells you if the server refused the identity, or if the
+satellite did not reach the server. To correct a value, run `set-identity` again as in Step 6.
+Keep `--app voice-sat` in the command, also when the error message shows `set-identity`
+without it.
 
 ---
 
@@ -267,8 +279,10 @@ satellite:
 
 > **"hey mycroft, what time is it?"**
 
-On its first question, a new server downloads an intent model. The satellite can then say that
-it did not understand. Ask again after the download.
+The server answers this question without a model download. The first question that its first
+intent engines, Padatious and Adapt, do not match with high confidence makes a new server
+download another intent model, about 150 MB. Until the server has loaded that model, the
+satellite can say that it did not understand. Wait, and ask again.
 
 **Success looks like:** the satellite plays a spoken reply — the current time. That round
 trip — wakeword → your speech → the server's skill → a spoken answer — means the whole
@@ -281,6 +295,8 @@ plus Steps 6 to 8 (connect) again.
   `hivemind-core policy test <ACCESS_KEY> ovos.utterance.handle`. If it prints
   `"denied": true`, grant the type as in Step 5. Without the grant, the satellite connects but
   gives no answer. It plays the error sound and logs the denial at WARNING.
+- If you hear the error sound and the satellite log has the line `no link to HiveMind`, check that
+  `hivemind-core listen` still runs on the server.
 - Check the satellite's terminal logs for connection or audio errors.
 - Re-run `hivemind-client --app voice-sat test-identity` on the satellite to confirm it still reaches the server.
 - `hivemind-voice-sat`'s **default STT and TTS are remote services** at `*.openvoiceos.pt` and `*.smartgic.io`. The satellite needs internet access whenever it listens or speaks, and your audio goes to those public servers. To keep speech on your own network, install local STT and TTS plugins on the satellite. See [Voice Satellite](satellites/voice-sat.md).
@@ -313,7 +329,7 @@ The full list is `MIGRATION_MAP` in
 
 That first satellite won't be your last. Everything you do to manage the ones that follow
 happens with the same `hivemind-core` command you've already been using — listing who's
-registered, removing a device, or loosening what a client may do. A taste of the common
+registered, removing a device, or changing what a client may do. A taste of the common
 ones:
 
 ```bash
@@ -326,9 +342,12 @@ hivemind-core delete-client <NODE_ID>
 # Allow a client to send another OVOS message type
 hivemind-core allow-msg ovos.mic.listen <NODE_ID>
 
-# Blacklist a skill
-hivemind-core blacklist-skill "skill-homeassistant.oscillatelabsllc" <NODE_ID>
+# Blacklist a skill, here alarms and timers
+hivemind-core blacklist-skill "ovos-skill-alerts.openvoiceos" <NODE_ID>
 ```
+
+`blacklist-skill` needs the exact skill ID. It accepts a wrong ID without an error, and then
+blocks nothing.
 
 For the full CLI reference see [CLI Reference](reference/cli.md) and [Permissions](concepts/security.md#permissions).
 
@@ -336,11 +355,11 @@ For the full CLI reference see [CLI Reference](reference/cli.md) and [Permission
 
 ## Next steps
 
-- [Choosing a Satellite](satellites/index.md) — compare all satellite options
-- [Permissions](concepts/security.md#permissions) — restrict what each client can do
-- [Auto Discovery](concepts/discovery.md) — find hivemind-core automatically over the local network
-- [Docker Deployment](server/docker.md) — run hivemind-core in a container
-- [Nested Hives](concepts/nested-hives.md) — connect hivemind-core instances to other instances
+- [Choosing a Satellite](satellites/index.md): compare all satellite options
+- [Permissions](concepts/security.md#permissions): restrict what each client can do
+- [Auto Discovery](concepts/discovery.md): find hivemind-core automatically over the local network
+- [Docker Deployment](server/docker.md): run hivemind-core in a container
+- [Nested Hives](concepts/nested-hives.md): connect hivemind-core instances to other instances
 - [HiveMind CLI](satellites/cli.md): test the server from a terminal, without a microphone
 - [Operations](server/operations.md): TLS, a systemd service and health checks
 

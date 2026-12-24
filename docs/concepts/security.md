@@ -443,6 +443,13 @@ read a hive over plain WebSocket. Add TLS only as defence-in-depth — chiefly t
 }
 ```
 
+When neither `<cert_name>.crt` nor `<cert_name>.key` is in `cert_dir`, the server makes a
+self-signed pair. When only one of the two files is there, the listener does not start, and the
+server writes nothing. A link counts as your file: a link to a missing file also stops the
+listener. This treatment of links needs `hivemind-websocket-protocol` 1.0.15a1 or later and, for
+the HTTP plugin, `hivemind-http-protocol` 0.0.25a1 or later. [Operations](../server/operations.md#tls)
+tells more.
+
 **For local networks**: a self-signed certificate is sufficient. Start the satellite with a `wss://` host and pass `--selfsigned` to `hivemind-voice-sat` or `hivemind-voice-relay`. For `hivemind-cli` the option is `--self-signed`. `hivemind-mic-satellite` and the `hivemind-client` commands have no such option, because they do not check the server certificate. On these clients the Noise handshake, not TLS, authenticates the server.
 
 **For internet-facing deployments**: use a reverse proxy (nginx, Caddy, Traefik) with valid certificates from Let's Encrypt. Keep HiveMind on an internal port and expose only the proxy externally. Do not expose port 5678 directly to the internet.

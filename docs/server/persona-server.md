@@ -95,7 +95,8 @@ a different program, which serves a persona over HTTP APIs.
 ### Conversation memory
 
 The persona keeps the history of each satellite session, so a follow-up question sees the
-earlier turns.
+earlier turns. This applies to the utterances that text clients and voice satellites send. A
+`QUERY` or a `CASCADE` carries no session to the persona, which answers each one on its own.
 
 The default memory plugin is `ovos-agents-short-term-memory-plugin`, which
 `ovos-persona` includes. It keeps the last 5 messages of a session in RAM, and questions and

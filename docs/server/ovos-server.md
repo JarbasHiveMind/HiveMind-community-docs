@@ -62,6 +62,11 @@ The second package, [`hivemind-http-protocol`](https://github.com/JarbasHiveMind
 
 All server configuration lives at `~/.config/hivemind-core/server.json`. `hivemind-core listen` takes no command-line flags — edit the file to change any setting. Run `hivemind-core print-config` to dump the effective configuration. The [Configuration Reference](../reference/config.md) describes the keys.
 
+With `hivemind-core` 5.4.16a1 or later, `hivemind-core listen` writes the file when it does not
+exist, and does not change a file that exists. The only other command that writes it is
+`hivemind-core set-bind-host`, so `add-client` does not create it. To get a file that you can
+edit, start the server one time.
+
 Don't be daunted by the block below — for a standard OVOS server you barely touch it. It
 shows the keys relevant to a standard setup. `hivemind-core print-config` shows the rest at
 their own defaults: password policy, presence, rendezvous, upstream, transformers and timing. The one line that matters for this setup is the
@@ -140,11 +145,16 @@ The entry-point names above — `hivemind-ovos-agent-plugin`,
 
 TLS is enabled per network protocol by setting `ssl` to `true` and pointing `cert_dir`/`cert_name` at the certificate to serve. The server reads `<cert_dir>/<cert_name>.crt` and `<cert_dir>/<cert_name>.key`. When neither file exists, the server creates a self-signed certificate and key, and writes both files under these names. When only one of the two files exists, the listener does not start: it logs an error that names both paths, and it writes nothing. This applies to `hivemind-websocket-protocol` 1.0.13a1 or later and `hivemind-http-protocol` 0.0.23a1 or later.
 
+With `hivemind-websocket-protocol` 1.0.15a1 or later and `hivemind-http-protocol` 0.0.25a1 or
+later, a symbolic link counts as your file, also when its target is missing. The listener then
+does not start, and it does not replace the link.
+
 `cert_dir` must be an absolute path, because `~` is not expanded. Without `cert_dir`, the server uses `hivemind` in your user data folder (`~/.local/share/hivemind` by default). See [Operations: TLS](operations.md#tls).
 
 !!! tip "More transports than WebSocket + HTTP"
-    The first start writes an entry for each installed transport of these two, but the carrier is
-    pluggable — an MQTT transport also exists. See
+    When `server.json` does not exist, the start of `hivemind-core` writes it, with an entry for
+    each installed transport of these two. The carrier is pluggable, and an MQTT transport also
+    exists. See
     [Transports](transports.md) for the full status table.
 
 ---
@@ -182,6 +192,14 @@ hivemind-core rename-client --name "new-name" 2
 
 A new client has an empty whitelist. The server denies its messages to the agent until you
 grant a type.
+
+With `hivemind-core` 5.4.17a1 or later, the server also disconnects a client that you delete
+while it is connected. It does this check every `revoke_check_interval` seconds (default `30`).
+With the value `0`, the server closes the connection at the next message of the client.
+
+Use one access key for each app. The server pins the first Noise key (the key pair of the app)
+that uses an access key, and refuses another one. When you reinstall an app or move it to another
+device, run [`hivemind-core reset-noise-pin <NODE_ID>`](../reference/cli.md#reset-noise-pin).
 
 A [mic satellite](../satellites/mic-satellite.md) and a
 [voice relay](../satellites/voice-relay.md) need more types: their pages list them. The

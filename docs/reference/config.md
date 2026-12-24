@@ -25,6 +25,8 @@ out, plus the satellite identity file and the ports everything listens on.
 
 `hivemind-core` reads `~/.config/hivemind-core/server.json` at startup. `hivemind-core listen` takes no command-line flags. Edit this file to change a setting. [`hivemind-core print-config`](cli.md#print-config) shows the configuration in effect. [`hivemind-core set-bind-host`](cli.md#set-bind-host) saves the listen address of the WebSocket and HTTP listeners.
 
+In hivemind-core 5.4.16a1 and later, these are the only `hivemind-core` commands that write the file. `listen` writes the default values when the file does not exist, and never changes an existing file. So after `add-client` alone there is no `server.json` until the first `listen`.
+
 Rather than describe the blocks in the abstract, here's the default configuration first.
 The `server.json` that the first start makes does not contain `utterance_transformers`, `metadata_transformers`,
 `dialog_transformers` and `max_flood_hops`. The values below are their defaults. It also omits the
@@ -183,6 +185,8 @@ The announced port and TLS flag come from the first entry in `network_protocol`,
 
 Multiple network protocol plugins can be active simultaneously. Each key is the plugin name; its value is the plugin-specific config.
 
+The keys of this block set which transports start. When an existing `server.json` has no `network_protocol` block, the installed transports start (hivemind-core 5.4.16a1 and later). When the block is `{}`, or names no installed transport, `listen` logs `No network protocols were loaded. Exiting service.` and exits with code `0`.
+
 | Plugin | Default port | Protocol |
 |---|---|---|
 | `hivemind-websocket-plugin` | 5678 | WebSocket |
@@ -222,7 +226,7 @@ The WebSocket and HTTP plugins accept the following TLS keys for serving over `w
 
 | Key | Default | Description |
 |---|---|---|
-| `ssl` | `false` | Serve over TLS. When `true`, the certificate and its key are loaded from `cert_dir`/`cert_name`. When neither file exists, the plugin makes a self-signed pair. When only one exists, the listener stops with an error that names both files. |
+| `ssl` | `false` | Serve over TLS. When `true`, the certificate and its key are loaded from `cert_dir`/`cert_name`. When neither file exists, the plugin makes a self-signed pair. When only one exists, the listener stops with an error that names both files. This needs hivemind-websocket-protocol 1.0.13a1 or hivemind-http-protocol 0.0.23a1, or later. An older release writes a new pair over the file that exists. |
 | `cert_dir` | `<xdg_data_home>/hivemind` | Directory holding the TLS certificate and key, as an absolute path. |
 | `cert_name` | `"hivemind"` | Base filename for the `.crt`/`.key` pair in `cert_dir`. |
 
@@ -230,7 +234,7 @@ See [Security & Permissions](../concepts/security.md) for the full TLS setup.
 
 ### policy.chain
 
-List of policy plugin modules applied in order to each incoming message, after two
+List of policy plugin modules that apply to each incoming message, in sequence, after two
 always-present built-ins (`MessageTypeACLPolicy`, then `DefaultSessionPolicy`) that are
 force-prepended and cannot be removed — see [Security & Permissions](../concepts/security.md#how-the-policy-chain-works).
 The default configured chain contains a single entry beyond those built-ins:

@@ -77,8 +77,11 @@ For a different port, pass `--port` too.
 
 The bridge has its own identity, `hackchat-bridge`, from release 0.1.6a1.
 If the bridge has no identity file of its own, it reads the shared identity file.
-If the bridge used the shared file with the same access key, `hivemind-core` refuses the identity that `set-identity` makes.
-Run `hivemind-core reset-noise-pin <id>` on the server to clear the refusal.
+`set-identity` from `hivemind-bus-client` 1.3.20a1 or later copies the Noise key of the shared
+file when you give the access key of that file. `hivemind-core` then accepts the bridge. In other
+cases the new identity can have a different Noise key for an access key that the server knows, and
+`hivemind-core` refuses it. Run `hivemind-core reset-noise-pin <id>` on the server to clear the
+refusal.
 See [`reset-noise-pin`](../reference/cli.md#reset-noise-pin) and [Identity file](../concepts/security.md#identity-file).
 
 ---

@@ -104,11 +104,12 @@ when the port is not `5678`:
 hivemind-client --app twitch-bridge set-identity --key KEY --password PASSWORD
 ```
 
-If the bridge has no identity file of its own, it reads the shared identity file. If the
-bridge used the shared file with the same access key, `hivemind-core` refuses the identity
-that `set-identity` makes.
-
-Run `hivemind-core reset-noise-pin <id>` on the server to clear the refusal. See
+If the bridge has no identity file of its own, it reads the shared identity file.
+`set-identity` from `hivemind-bus-client` 1.3.20a1 or later copies the Noise key of the shared
+file when you give the access key of that file. `hivemind-core` then accepts the bridge. In other
+cases the new identity can have a different Noise key for an access key that the server knows, and
+`hivemind-core` refuses it. Run `hivemind-core reset-noise-pin <id>` on the server to clear the
+refusal. See
 [Identity file](../concepts/security.md#identity-file).
 
 You can also run it as a module:

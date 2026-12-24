@@ -44,6 +44,10 @@ relevant keys live under `network_protocol.hivemind-websocket-plugin`, the
 }
 ```
 
+The `network_protocol` block also sets which transports start: a transport that is not in the block
+does not start. If `server.json` does not exist, the first `hivemind-core listen` writes it with the
+default values.
+
 Set `ssl` to `true` and point `cert_dir`/`cert_name` at the certificate to serve
 (`<cert_dir>/<cert_name>.crt` and `.key`). `cert_dir` must be an absolute path, because `~`
 is not expanded. Without the key, the server uses `hivemind` in the user data folder. If
@@ -52,6 +56,11 @@ two files exists, the listener does not start, and the log names the missing fil
 does not overwrite the file that is there. This needs `hivemind-websocket-protocol` 1.0.13a1 or
 later and, for the HTTP plugin, `hivemind-http-protocol` 0.0.23a1 or later. TLS is off by
 default.
+
+A certificate or key file that is a link counts as your file, also when the target of the link is
+missing. The listener then stops with an error that names the link and the target, and does not replace
+the link. This needs `hivemind-websocket-protocol` 1.0.15a1 or later and, for the HTTP plugin,
+`hivemind-http-protocol` 0.0.25a1 or later.
 
 **Self-signed vs real certificates.** On a trusted local network a self-signed
 certificate is sufficient; satellites must then be told to accept it by passing the
@@ -188,6 +197,11 @@ such as `invalid api key`. `hivemind-bus-client` 1.0.7a1 or later logs the reaso
 close refuses its identity. If `hivemind-core` cannot read the client database, the code is
 `1011` and the reason is `client database unavailable`.
 
+When you delete a client or change its access key, hivemind-core 5.4.17a1 or later closes its
+connection with `1008`, `invalid api key`. This includes an idle client that sent its `HELLO`. The check
+runs each `revoke_check_interval` seconds (default `30`, `0` makes no check). It emits no
+`hive.client.connection.error`.
+
 A connection also has a time limit for its handshake: `handshake_timeout` in `server.json`. The
 default is `120` seconds, and `0` sets no limit. After that time, `hivemind-core` closes the
 connection with code `1013` and the reason `handshake not complete in time`. It logs this at
@@ -274,8 +288,8 @@ An operator can observe rejected connections in two ways:
 1. **Watch the messagebus.** Listen for `hive.client.connection.error` on the OVOS
    messagebus `hivemind-core` publishes to (for an OVOS skills server, the `ovos-messagebus` the agent
    protocol connects to) and inspect the `error`/`peer` fields. This is the structured,
-   real-time signal. `invalid access key` shows an unknown or deleted key, and its `peer` does not
-   identify the client. `protocol v3 handshake failed` shows only that a handshake failed. To count
+   real-time signal. `invalid access key` shows an unknown or deleted key. With WebSocket and HTTP,
+   its `peer` does not identify the client. With MQTT, `peer` starts with the access key. `protocol v3 handshake failed` shows only that a handshake failed. To count
    these events for one client, use the part of `peer` before the last `::`, because the last part is
    different for each connection. The cause can be a wrong password or a Noise key that changed.
    Look at the `FAILED:` line of the server log and at the log of the satellite. If you
@@ -343,6 +357,9 @@ practical rather than built-in:
   self-signed certificate. The process does not stop. `systemctl is-active` then shows
   `active`, and systemd does not restart the service. When no listener is left, the log has
   `Every network protocol has stopped, this node no longer accepts clients`.
+  When no transport in `network_protocol` can load, the log has
+  `No network protocols were loaded. Exiting service.` and the process ends with code `0`, so
+  `Restart=on-failure` does not start it again.
 - **Presence announce/scan.** When the optional
   [`hivemind-presence`](https://github.com/JarbasHiveMind/HiveMind-presence) package is installed
   and enabled, `hivemind-core listen` starts the announcer itself as a background thread

@@ -174,8 +174,14 @@ The image does not read `~/.hivemind_baresip_bridge.json`. It writes its own SIP
 `SIP_USER`, `SIP_PASSWORD` and `SIP_GATEWAY`. These settings use UDP transport, auto-answer and an
 empty allowlist, so the bridge answers every caller.
 
+The bridge keeps its Noise key in `/app/config/hivemind`, so mount a volume there. Without the
+volume, each new container makes a new key, and hivemind-core refuses it. The server also refuses
+the container when the access key connected from another installation. To clear the refusal, run
+[`hivemind-core reset-noise-pin <id>`](../reference/cli.md#reset-noise-pin) on the server.
+
 ```bash
 docker run --network host \
+  -v hivemind-baresip:/app/config/hivemind \
   -e HIVEMIND_HOST=ws://core.example.com -e HIVEMIND_PORT=5678 \
   -e HIVEMIND_ACCESS_KEY=<access-key> -e HIVEMIND_PASSWORD=<password> \
   -e SIP_USER=1000 -e SIP_PASSWORD=secret -e SIP_GATEWAY=sip.example.com \

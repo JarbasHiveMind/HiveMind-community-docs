@@ -57,7 +57,8 @@ agent, see
 ## Configure hivemind-core
 
 Point the `agent_protocol` block in `~/.config/hivemind-core/server.json` at the A2A
-plugin and give it the URL of your A2A server:
+plugin and give it the URL of your A2A server. If the file does not exist, create it with this
+content. The server uses its default for each key that the file does not have:
 
 ```json
 {

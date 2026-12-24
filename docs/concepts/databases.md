@@ -110,9 +110,9 @@ Set `module` to the desired plugin (`hivemind-sqlite-db-plugin`, `hivemind-json-
 **SQLite and JSON**: The database file lives on disk. Restrict file permissions to the user running `hivemind-core`. Back up and encrypt backup copies. **Both file backends support encryption at rest** by setting a `password` key in their config sub-block:
 
 - SQLite uses SQLCipher AES-256. Install the extra with `pip install --pre "hivemind-sqlite-database[cipher]"`. The `sqlcipher3` wheel holds its own SQLCipher on x86_64 and aarch64 Linux, macOS and Windows, so those need no system library. On a platform with no wheel, for example 32-bit ARM Linux, pip builds `sqlcipher3` from source. Without `sqlcipher3`, each command that opens the database stops with an `ImportError`.
-- JSON uses `EncryptedJsonStorageXDG`. The password must be exactly 16 characters. The encrypted store is a separate file, `clients.ejson`. An existing `clients.json` is not read, and it stays on disk in clear text.
+- JSON uses `EncryptedJsonStorageXDG`. The password must be exactly 16 characters. The encrypted store is a separate file, `clients.ejson`. An existing `clients.json` is not read, and it stays on disk in clear text. With `hivemind-json-db-plugin` 0.0.8a1 or later, a damaged store or a wrong password gives the error `cannot read the client store`, and the file does not change.
 
-Set the password before the first start of hivemind-core and before the first client command. A password does not encrypt a store that exists:
+Set the password before the first start of hivemind-core and before the first client command. At that time, `server.json` does not exist, so create it with the `database` block. A password does not encrypt a store that exists:
 
 - SQLite cannot open an unencrypted `clients.db` with a password. The server does not start, and each client command fails. hivemind-core makes this file when it first opens the database.
 - JSON starts with an empty `clients.ejson`, so hivemind-core refuses each client.

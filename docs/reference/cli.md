@@ -17,6 +17,10 @@ The page describes the pre-release line, so install the packages with `--pre`.
 hivemind-bus-client` gives the `hivemind-client` command, and hivemind-core also installs it.
 `pip install --pre hivemind-presence zeroconf` gives the `hivemind-presence` command.
 
+`hivemind-core` and `hivemind-presence` need Python 3.11 or later, and `hivemind-bus-client` needs
+3.10 or later. On an older Python the installer can select an older release, which this page does
+not describe.
+
 The text client `hivemind-cli` is a different tool: see [HiveMind CLI](../satellites/cli.md).
 Related pages are [Permissions](../concepts/security.md#permissions),
 [Database Backends](../concepts/databases.md) and [Auto Discovery](../concepts/discovery.md).
@@ -438,6 +442,12 @@ existing shared file, and stops with an error when there is none. An option that
 give keeps its stored value. See
 [Identity file](../concepts/security.md#identity-file).
 
+In hivemind-bus-client 1.3.20a1 and later, an application that reads the shared file keeps its
+values when this command makes its own file: the access key, the password, the server address,
+the pinned keys and the Noise key. A different `--key` keeps none of them. If the shared file has
+an access key and no Noise key yet, the command stops with an error and changes nothing. Connect
+one time first, or give a new access key with `--key`.
+
 ### test-identity
 
 ```
@@ -572,9 +582,12 @@ the server with `hivemind-core set-metadata <NODE_ID> --unset intercom_pubkey`, 
 hivemind-core. The server pins the RSA key that the client sends at its next connection. If
 hivemind-core restarts before the satellite, it can pin the old key again.
 
-If the application has no identity file of its own, run `reset-pgp` with `--shared` in place of
-`--app NAME`. With `--app`, the command makes a file that holds only the new key, and the
-application then reads that file and not the shared one.
+An application can have no identity file of its own and read the shared file. In
+hivemind-bus-client 1.3.20a1 and later, `reset-pgp` with `--app` then makes its file with the new
+RSA key and the values of the shared file, the access key and the Noise key included. If the shared
+file has an access key and no Noise key yet, the command stops with an error. Connect one time
+first. In an older release, that file holds only the new key, so use `--shared` in place of
+`--app NAME`.
 
 ---
 
@@ -587,8 +600,9 @@ needs the `zeroconf` package, which `hivemind-presence` does not install:
 pip install --pre hivemind-presence zeroconf
 ```
 
-Without `zeroconf`, and with UPnP off, `announce` advertises nothing and `scan` finds nothing,
-with no warning. Both commands run until you press Ctrl+C. See
+Without `zeroconf`, and with UPnP off, `announce` advertises nothing and `scan` finds nothing.
+In hivemind-presence 0.0.8a1 and later, each command logs a warning that names `zeroconf`. Older
+releases give no warning. Both commands run until you press Ctrl+C. See
 [Auto Discovery](../concepts/discovery.md).
 
 ```

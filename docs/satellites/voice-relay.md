@@ -98,6 +98,11 @@ Without a speech service the satellite connects, but nothing answers its audio. 
 hivemind-core add-client --name my-voice-relay
 ```
 
+Make one client for each device. hivemind-core binds an access key to the Noise key of the
+first device that connects with it, and refuses a second device with the same access key.
+After you reinstall or replace a device, run
+[`hivemind-core reset-noise-pin <node_id>`](../reference/cli.md#reset-noise-pin) on the server.
+
 **2. On hivemind-core** — grant the client the message types it needs. A new client
 starts with an empty whitelist and cannot send bus messages or binary audio until you grant a type.
 One `allow-msg` call takes several message types, with the node ID last. This form needs

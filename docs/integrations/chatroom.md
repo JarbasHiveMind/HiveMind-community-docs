@@ -36,7 +36,8 @@ Receiver-side translation keeps the mesh a plain router.
 ## Use `ChatNode`
 
 `ChatNode` is one member of the room. Step 3 of the [Demo](#demo) shows how to install its
-package.
+package from the repository. The `hivemind-chatroom` package on PyPI is a different program,
+Mycroft Chatroom, and it does not contain `ChatNode`.
 
 ```python
 from hivemind_chatroom import ChatNode, server_translator
