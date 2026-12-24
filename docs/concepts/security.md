@@ -335,10 +335,10 @@ hivemind-core allow-propagate 2
 hivemind-core blacklist-propagate 2
 
 # Blacklist a skill (OVOS-policy)
-hivemind-core blacklist-skill "skill-homeassistant.openvoiceos" 2
+hivemind-core blacklist-skill "ovos-skill-alerts.openvoiceos" 2
 
 # Un-blacklist a skill
-hivemind-core allow-skill "skill-homeassistant.openvoiceos" 2
+hivemind-core allow-skill "ovos-skill-alerts.openvoiceos" 2
 
 # Blacklist an intent (OVOS-policy)
 hivemind-core blacklist-intent "HomeAssistant.DeviceControllerIntent" 2
