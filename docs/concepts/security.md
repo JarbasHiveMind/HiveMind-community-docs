@@ -363,17 +363,17 @@ other replies with no grant.
 
 When a client is added via `add-client`, its `allowed_types` whitelist is **empty** — the agent refuses its messages until you explicitly `allow-msg` each message type it needs. This applies to admin clients too: the admin flag does **not** exempt a client from the `allowed_types` ACL (see *How the policy chain works* above). `can_propagate` and `can_escalate` are **on** for a new client, so stolen credentials still let an attacker relay frames to other nodes.
 
-A satellite with `hivemind-bus-client` older than 1.3.18a1 also puts the message of a `CASCADE` request on its bus. Any client with `can_propagate` can send one, also when its own `allowed_types` list is empty. The command `uv pip show hivemind-bus-client` shows the version. Update in the Python environment of each program, then restart the program:
+A satellite, or a server with an [`upstream` block](../reference/config.md#upstream), with `hivemind-bus-client` older than 1.3.18a1 also takes the message of a `CASCADE` request, as if its own server sent it. Any client with `can_propagate` can send one, also when its own `allowed_types` list is empty. The command `uv pip show hivemind-bus-client` shows the version. Update in the Python environment of each program, then restart the program:
 
 ```bash
 # on each satellite
 uv pip install --prerelease=allow "hivemind-bus-client>=1.3.18a1"
 
-# on the server
-uv pip install --prerelease=allow "hivemind-core>=4.13.13a1"
+# on each server
+uv pip install --prerelease=allow "hivemind-core>=4.13.13a1" "hivemind-bus-client>=1.3.18a1"
 ```
 
-The satellite then ignores the request. The server update stops answers to a satellite that did not ask. When a satellite sends a `CASCADE` question, any client with `can_propagate` can still answer it with any message type, and that answer can reach the bus of the satellite.
+After the update, the satellite or server does not take that message. A server still relays the request to its own clients. The `hivemind-core` update stops answers to a satellite that did not ask. When a satellite sends a `CASCADE` question, any client with `can_propagate` can still answer it with any message type, and that answer can reach the bus of the satellite.
 
 You can also turn both permissions off for a client that must not send to other nodes. hivemind-core then disconnects the client when it answers a `PING`, because the answer is a `PROPAGATE`. Not every client library [connects again](../developers/client-library.md#reconnection).
 

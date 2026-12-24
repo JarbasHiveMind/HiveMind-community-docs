@@ -55,7 +55,7 @@ SQLite database. Without that mount, a new container starts with no clients.
 
 !!! danger "Do you already run a `hivemind_core` container?"
     First do the steps in [Keep the clients of an existing container](#keep-the-clients-of-an-existing-container).
-    A changed compose file can delete all your clients at the next `docker compose up`.
+    A changed compose file or a new image can delete all your clients at the next `docker compose up`.
 
 ### docker-compose.yml
 
@@ -82,7 +82,7 @@ services:
 This block is for SQLite, the default. For Redis, use the services in [Redis backend](#redis-backend).
 If you use SQLite, remove each `hivemind_redis` service from the file. Also remove `hivemind_redis` from
 each `depends_on:` in the file. Other services, for example `hivemind_admin`, can have it too. If a
-`hivemind_redis` container already runs, `docker compose up -d --remove-orphans` removes it.
+`hivemind_redis` container already runs, `docker rm -f hivemind_redis` removes it.
 
 `HIVEMIND_SERVER_CONFIG_FOLDER` is a host directory holding your `server.json`;
 edit that file to set hosts, ports, TLS, the agent protocol, and the database
@@ -118,9 +118,11 @@ This command shows the mounts of the container that you have:
 docker inspect -f '{{range .Mounts}}{{println .Source "->" .Destination}}{{end}}' hivemind_core
 ```
 
-Skip the steps if a line ends with `-> /home/hivemind/.local/share/hivemind-core`, or if `server.json`
-selects Redis. A line for `.local/share/hivemind` or `.config/hivemind-core` is not sufficient. In all
-other cases, do these steps. `<share folder>` is the value of `HIVEMIND_SHARE_FOLDER` in `.env`:
+`<share folder>` is the value of `HIVEMIND_SHARE_FOLDER` in `.env`. Skip the steps if a line ends with
+`-> /home/hivemind/.local/share/hivemind-core`, or if `server.json` selects Redis. If such a line starts with
+a path that is not `<share folder>`, your clients are in that path. Keep your mount line, and do not use the
+one from the compose file above. A line for `.local/share/hivemind` or `.config/hivemind-core` is not sufficient. In
+all other cases, do these steps:
 
 1. Write down the names of your clients:
    `docker compose exec hivemind_core hivemind-core list-clients`
@@ -191,8 +193,8 @@ HIVEMIND_REDIS_PASSWORD=<redis password>
 ```
 
 Redis keeps its data in the folder `hivemind/redis` of `DATA_BASE_DIR`. Without this value, the data goes
-to `/hivemind/redis` on the host. If your Redis already has clients, do not change `DATA_BASE_DIR`, because
-Redis then starts with an empty folder.
+to `/hivemind/redis` on the host. If your Redis already has clients, do not add or change `DATA_BASE_DIR`,
+and keep your line that ends with `:/data`. With a different folder, Redis starts with no clients.
 
 The next block is a complete compose file. If you have a compose file, do not add a second `services:`
 line. Put the `hivemind_redis` service in the `services:` that is there, or replace the service of that
@@ -247,6 +249,9 @@ docker compose exec hivemind_redis redis-cli ping
 The correct answer is `NOAUTH Authentication required.` The answer `PONG` means that
 [Redis is open](#troubleshooting).
 
+If this Redis ever ran without a password, do the steps in [Redis is open](#troubleshooting) also when the
+answer is `NOAUTH`. The records stay when Redis gets a password, also those of an intruder.
+
 The default backend is SQLite (stdlib, transactional); switch to Redis only if you
 need it for a multi-instance / shared-store deployment.
 
@@ -298,23 +303,22 @@ docker compose exec hivemind_core hivemind-core blacklist-skill "skill-homeassis
 
 A client that you add again is a new client. It has none of the restrictions of the old one, and it can
 send no message to the assistant until you allow the type. So write down the rights of each client before
-you delete it or change the database. For SQLite, this command prints the records (`0` is `false`, `1` is
-`true`):
+you delete it or change the database. This command prints the records of the database that `server.json`
+selects:
 
 ```bash
-docker compose exec hivemind_core python3 -c "import sqlite3; c = sqlite3.connect('/home/hivemind/.local/share/hivemind-core/clients.db'); c.row_factory = sqlite3.Row; [print(dict(r)) for r in c.execute('select * from clients')]"
+docker compose exec hivemind_core python3 -c "from hivemind_core.database import ClientDatabase; [print(c) for c in ClientDatabase()]"
 ```
 
-A record with the `api_key` `revoked` is a deleted client. For JSON, read `clients.json` in the same folder.
-Neither way reads an encrypted database, which has a `password` in its `database` block. For Redis, use the
-command in step 5 of [Redis is open](#troubleshooting). The records hold passwords, so do not share the output.
+A record with the `api_key` `revoked` is a deleted client. For Redis, use the command in step 5 of
+[Redis is open](#troubleshooting). The records hold passwords, so do not share the output.
 
 After you add the client again, set each right that the old client had. `<ID>` is the new ID that
 `add-client` prints. Run each command in the container, as in the examples above:
 
 | Field of the old record | Command for the new client |
 | :--- | :--- |
-| `allowed_types` | `add-client --allow <type>`, one `--allow` for each type |
+| `allowed_types` | `allow-msg <type> <ID>`, one time for each type |
 | `is_admin` is `true` | `make-admin <ID>` |
 | `can_escalate` is `false` | `blacklist-escalate <ID>` |
 | `can_propagate` is `false` | `blacklist-propagate <ID>` |
@@ -338,12 +342,16 @@ keys itself, and a wrong `noise_pubkey` makes it refuse the satellite.
 
 **Redis is open**: `docker compose exec hivemind_redis redis-cli ping` prints `PONG`, so Redis has no
 password. Other machines that could connect to it could read the credentials of your clients and add
-clients of their own. `hivemind-core list-clients` does not always show such a client. Do these steps:
+clients of their own. `hivemind-core list-clients` does not always show such a client. If this Redis ever
+ran without a password, do the steps also when the answer is `NOAUTH`, because the records stay when Redis
+gets a password. Do these steps:
 
-1. Set the password in `.env` and in `server.json`.
-2. Look at the `ports:` line of the old Redis service. Without `127.0.0.1` in it, other machines could
-   connect. Then replace the service with the one in [Redis backend](#redis-backend), but keep your
-   line that ends with `:/data` if it is different. With a different folder, Redis starts with no clients.
+1. Set the password in `.env` and in `server.json`. If `server.json` does not select Redis, do not change
+   it. Then also skip steps 5, 7 and 8, but only if no other hivemind-core uses this Redis.
+2. Look at the `ports:` line that the Redis service had while it was without a password. Without
+   `127.0.0.1` in it, other machines could connect. Then replace the service with the one in
+   [Redis backend](#redis-backend), but keep your line that ends with `:/data` if it is different. With a
+   different folder, Redis starts with no clients.
 3. Run `docker compose up -d hivemind_redis`. The old Redis stays open until this command succeeds.
 4. Do the check again. Continue only when the answer is `NOAUTH Authentication required.`
 5. If you are sure that no other machine could connect, continue with step 7. If not, write down the name
