@@ -195,7 +195,7 @@ hivemind-client --app voice-sat set-identity \
 - Give all the values. The application reads only its own file when that file exists, so a value that is absent there is not taken from the shared file.
 - The option goes before `set-identity`. To test this identity, run `hivemind-client --app voice-sat test-identity`.
 
-A satellite can get a new Noise key and keep its access key, for example after a reinstall or with a new identity file. The server still holds the old key. It closes the connection with the reason `client Noise static key contradicts the pinned key`. Run `hivemind-core reset-noise-pin <node_id>` on the server, then restart the satellite. Run it only when you know why the key changed. [Operations](../server/operations.md) tells how to find the cause.
+A satellite can get a new Noise key and keep its access key, for example after a reinstall or with a new identity file. The server still holds the old key. It closes the connection with the reason `client Noise static key contradicts the pinned key`. Run `hivemind-core reset-noise-pin <node_id>` on the server, wait one minute, then restart the satellite. Run it only when you know why the key changed. [Operations](../server/operations.md) tells how to find the cause.
 
 The application name is fixed in the code of the application. These are examples:
 

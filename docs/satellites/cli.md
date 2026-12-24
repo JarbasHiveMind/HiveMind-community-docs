@@ -160,7 +160,7 @@ hivemind-client --app hivemind-cli set-identity --password <password>
 If the CLI used the shared file before, this command makes a separate file. In
 hivemind-bus-client 1.3.20a1 and later, the CLI keeps its Noise key (the key that identifies it
 to the server). In an earlier release, the CLI gets a new Noise key: run
-`hivemind-core reset-noise-pin <node_id>` on the server, then start the CLI again.
+`hivemind-core reset-noise-pin <node_id>` on the server, wait one minute, then start the CLI again.
 
 The identity file also holds the pinned key of the server. After a reinstall, the server
 can have a new key, and the CLI then does not connect. To forget the old key, run:

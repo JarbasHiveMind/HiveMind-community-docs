@@ -131,7 +131,7 @@ A satellite needs its own identity before it can connect. Create one on the serv
 hivemind-core add-client --name "my-satellite"
 ```
 
-Output:
+Output, after some log lines (you can ignore the `Can't watch` warnings):
 
 ```
 Database backend: SQLiteDB
@@ -188,7 +188,8 @@ code and a reason. A denied binary payload gets the same report.
 A client that sends a HiveMind message without the permission for it, for example a
 `BROADCAST`, gets no such report. The server closes its connection with code `4003`.
 
-[`HiveMind-voice-sat`](https://github.com/JarbasHiveMind/HiveMind-voice-sat) logs each `hive.policy.denied` message at WARNING. If the
+[`HiveMind-voice-sat`](https://github.com/JarbasHiveMind/HiveMind-voice-sat) logs each `hive.policy.denied` message at WARNING,
+in a line with the word `denied` and the type. If the
 denied type is an utterance, `recognizer_loop:utterance` or `ovos.utterance.handle`, it also
 plays the error sound. A denial of any other type is in the satellite log only.
 
@@ -347,7 +348,7 @@ hivemind-core blacklist-skill "ovos-skill-alerts.openvoiceos" <NODE_ID>
 ```
 
 `blacklist-skill` needs the exact skill ID. It accepts a wrong ID without an error, and then
-blocks nothing.
+blocks nothing. The log of `ovos-core` shows the ID of each skill that it loads.
 
 For the full CLI reference see [CLI Reference](reference/cli.md) and [Permissions](concepts/security.md#permissions).
 

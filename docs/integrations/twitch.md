@@ -108,8 +108,8 @@ If the bridge has no identity file of its own, it reads the shared identity file
 `set-identity` from `hivemind-bus-client` 1.3.20a1 or later copies the Noise key of the shared
 file when you give the access key of that file. `hivemind-core` then accepts the bridge. In other
 cases the new identity can have a different Noise key for an access key that the server knows, and
-`hivemind-core` refuses it. Run `hivemind-core reset-noise-pin <id>` on the server to clear the
-refusal. See
+`hivemind-core` refuses it. Run `hivemind-core reset-noise-pin <id>` on the server, wait one minute,
+and restart the bridge. See
 [Identity file](../concepts/security.md#identity-file).
 
 You can also run it as a module:

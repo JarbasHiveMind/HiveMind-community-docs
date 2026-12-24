@@ -354,8 +354,8 @@ files — on hivemind-core (server-side wakeword/STT/VAD/TTS, camera frames, etc
 
 - **Entry-point group:** `hivemind.binary.protocol`
 - **Base class:** `BinaryDataHandlerProtocol` (`hivemind_plugin_manager/protocols.py`)
-- **Contract:** unlike the others, the handler methods are **not abstract** — each
-  has a default that logs a warning and ignores the payload. Override only the ones
+- **Contract:** unlike the others, the methods are **not abstract**. The default of each
+  method for a binary payload logs a warning and ignores the payload. Override only the ones
   you handle. The overridable methods are:
 
   ```python

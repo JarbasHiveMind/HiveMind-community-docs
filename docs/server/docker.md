@@ -378,7 +378,7 @@ docker compose exec hivemind_core hivemind-core delete-client 2
 docker compose exec hivemind_core hivemind-core allow-msg "recognizer_loop:utterance" 2
 
 # Blacklist a skill for node ID 2 (requires OVOSAgentPolicy in policy.chain)
-docker compose exec hivemind_core hivemind-core blacklist-skill "skill-homeassistant.openvoiceos" 2
+docker compose exec hivemind_core hivemind-core blacklist-skill "skill-homeassistant.oscillatelabsllc" 2
 ```
 
 ### Rights of a client that you add again
