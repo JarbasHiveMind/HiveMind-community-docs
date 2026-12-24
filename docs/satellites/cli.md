@@ -17,7 +17,7 @@ headless box that has a network cable and nothing else.
 !!! abstract "In a nutshell"
     - **On the device:** a terminal, and not one ounce of audio processing.
     - **On hivemind-core:** intents and skills. A text session uses no speech-to-text and no text-to-speech. The CLI sends the typed text and prints the text of each reply.
-    - Installs as the `hivemind-cli` console script (`pip install --pre "HiveMind-cli>=1.0.4a1"`).
+    - Installs as the `hivemind-cli` console script (`pip install --pre "HiveMind-cli>=1.0.5a1"`).
     - The natural choice for testing servers and skills, and for audio-less IoT boxes.
 
 ---
@@ -34,7 +34,7 @@ headless box that has a network cable and nothing else.
 ## Install
 
 ```bash
-pip install --pre "HiveMind-cli>=1.0.4a1"
+pip install --pre "HiveMind-cli>=1.0.5a1"
 ```
 
 The tool needs Python 3.11 or later.
@@ -78,8 +78,12 @@ A default server does not use TLS: `ssl` is `false` in the `network_protocol` bl
 `server.json`. Use `ws://` for that server.
 
 Use `wss://` only when the server has TLS on, and add `--self-signed` for a self-signed
-certificate. With `wss://` against a server without TLS, the CLI does not connect and does
-not stop by itself.
+certificate. With `wss://` against a server without TLS, the CLI stops after about 10
+seconds with `no TLS connection to wss://...` and exit code 1.
+
+When the server refuses the access key or the password, the CLI prints
+`HiveMind refused this client:` with the reason, and stops with exit code 1. When the server
+is down, the CLI continues to try. Press Ctrl+C to stop it.
 
 The host **must** include the protocol prefix (`ws://` or `wss://`). If `--host` is
 omitted, the CLI asks before it scans the local network for a HiveMind node. The scan uses
@@ -150,7 +154,7 @@ shared file `~/.config/hivemind/_identity.json` does, the CLI uses the shared fi
 
 The CLI does not read the access key or the host from these files, so give `--access-key`
 on the command line. With `--host`, no `--password` and no stored password, the CLI stops
-with `RuntimeError: NodeIdentity not set`. In a network scan, it prints that message as
+with `Error: NodeIdentity not set` and exit code 1. In a network scan, it prints that message as
 `failed to connect: ...` for each node and exits with code 2. To store the password, run:
 
 ```bash
@@ -176,11 +180,12 @@ See [Identity file](../concepts/security.md#identity-file) in Security & Permiss
 ## See also
 
 The CLI has no one-shot mode. It reads input in a loop. With `--no-curses`, it stops with
-an `EOFError` traceback when standard input ends. It does not wait for replies, so a piped
+exit code 0 when standard input ends. It does not wait for replies, so a piped
 question can get no answer.
 
-A line that you type while the server connection is down also stops the CLI with a
-traceback. Start the CLI again when the server is up.
+When the server connection is down, the CLI tries to connect again by itself. It does not
+send a line that you type in that time, and prints `not sent: there is no connection to
+HiveMind`. Type the line again after `connected to HiveMind again`.
 
 For scripts, the `hivemind-client` command from the
 [hivemind-bus-client](https://github.com/JarbasHiveMind/hivemind-websocket-client)

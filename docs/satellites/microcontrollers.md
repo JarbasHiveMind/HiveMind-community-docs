@@ -39,6 +39,10 @@ There are two clients, depending on the language you want to work in:
   wakeword on the Voice PE board.
 - **[MicroPython](#micropython)** — pure Python, simpler to hack on.
 
+An OVOS server sends the text of a reply as
+[`ovos.utterance.speak`](../developers/client-library.md#handling-responses), and a persona or
+A2A server sends it as `speak`. Accept both types in your bus message callback.
+
 !!! tip "Which one?"
     Choose **C / ESP-IDF** for the most control, the best performance, and the only
     on-device wakeword path (ESP32-S3 Voice PE). Choose **MicroPython** if you would
