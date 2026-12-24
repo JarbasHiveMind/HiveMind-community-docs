@@ -37,7 +37,7 @@ Three backends, and honestly most people never leave the first. Here they are si
 
 **JSON** is kept for installations that already have a `clients.json` file. It is human-readable and easy to inspect or back up manually. Each commit takes a file lock, merges its changes and rewrites the whole file, so it is slower than SQLite.
 
-**Redis** is appropriate when you need to share client state across multiple `hivemind-core` processes (multi-instance deployments) or when you want high-throughput credential lookups. hivemind-core does not install the Redis plugin. Install it first:
+**Redis** is appropriate when you need to share client state across multiple `hivemind-core` processes (multi-instance deployments) or when you want high-throughput credential lookups. hivemind-core does not install the Redis plugin. Use Redis 7.2 or later: `hivemind-redis-database` 0.2.0a1 or later needs redis-py 8.2.0 or later, which does not support older servers. Install the plugin first:
 
 ```bash
 pip install --pre hivemind-redis-database
