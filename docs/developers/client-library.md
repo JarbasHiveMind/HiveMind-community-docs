@@ -1,5 +1,13 @@
 # Developer Guide — Client Library
 
+<!-- agent-hint
+covers: The Python client library hivemind-bus-client (sync, async and HTTP clients), with identity, INTERCOM, CASCADE and reconnection.
+source: JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/client.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/async_client.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/http_client.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/protocol.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/decorators.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/identity.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/hive_map.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/scripts.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/encryption.py, JarbasHiveMind/HiveMind-core:hivemind_core/policy.py, JarbasHiveMind/HiveMind-core:hivemind_core/scripts.py
+generated: no
+verify: mkdocs build --strict
+see: ../reference/cli.md
+-->
+
 Twenty lines of Python and you're holding a conversation with your hive. That's the
 promise of `hivemind-bus-client` (the repo is named `hivemind-websocket-client`): you
 create a client, call `connect()`, and send a message — and everything gnarly underneath
@@ -9,13 +17,20 @@ it?"; the library does the cryptography.
 
 !!! abstract "In a nutshell"
     - Talk to hivemind-core from Python with `HiveMessageBusClient` — send and receive OVOS messages while the library handles the handshake, encryption, and serialization for you.
-    - Three flavours share one message API: sync (thread-based), async (`asyncio`), and HTTP (polling). Only the sync client reconnects on its own.
+    - Three flavours: sync (thread-based), async (`asyncio`), and HTTP (polling). The sync and async clients share one message API. The HTTP client has `emit`, `emit_intercom`, `on` and `on_mycroft`, but none of the five `wait_for_*` message waiters, no `emit_mycroft` and no `once`. So `on_mycroft_message` and the other payload decorators do not work with it. Only the sync client reconnects on its own.
     - Higher-level helpers cover the things you'd otherwise hand-roll: blocking request/response, binary audio, topology discovery, CASCADE aggregation, end-to-end INTERCOM, and trusted-key identity.
 
 !!! note "Building your own client in Python?"
     This page is for writing a program that talks to a hivemind-core server. To simply *use* a satellite, see [Choosing a Satellite](../satellites/index.md) instead.
 
 `hivemind-bus-client` is available on [PyPI](https://pypi.org/project/hivemind-bus-client) and [GitHub](https://github.com/JarbasHiveMind/hivemind-websocket-client).
+
+The server is [hivemind-core](https://github.com/JarbasHiveMind/HiveMind-core). Its HTTP
+transport is [hivemind-http-protocol](https://github.com/JarbasHiveMind/hivemind-http-protocol),
+and its MQTT transport is
+[hivemind-mqtt-protocol](https://github.com/JarbasHiveMind/hivemind-mqtt-protocol). The
+OpenVoiceOS manual describes
+[HiveMind with OpenVoiceOS](https://openvoiceos.github.io/beta-technical-manual/hivemind-agents/).
 
 ---
 
@@ -37,6 +52,9 @@ pip install --pre hivemind-bus-client
 | [hivemind-bus-client](https://github.com/JarbasHiveMind/hivemind-websocket-client) | Python | Primary client; WebSocket + HTTP + async. A satellite-side MQTT client is planned, not yet shipped |
 | [HiveMind-js](https://github.com/JarbasHiveMind/HiveMind-js) | JavaScript | Browser and Node.js |
 | [ovos-solver-hivemind-plugin](https://github.com/JarbasHiveMind/ovos-solver-hivemind-plugin) | Python | OVOS solver plugin — chat with a hivemind-core server. Install with `pip install --pre ovos-solver-hivemind-plugin` |
+
+For the experimental ESP32 and MicroPython clients, see
+[Microcontrollers](../satellites/microcontrollers.md).
 
 ---
 
@@ -71,18 +89,46 @@ client.connect()
 
 The client stores the key of the server in its identity file, so it needs an identity in both
 cases. Without `identity=`, it uses the shared `~/.config/hivemind/_identity.json`. If that
-file does not exist, `connect()` raises `ValueError`.
+file does not exist and you pass the connection parameters, `connect()` raises `ValueError`.
 
-hivemind-core pins the first Noise key that it sees for an access key. Give each application
-and each device its own access key.
+By default, `connect()` waits for the handshake with no time limit. A wrong password or a
+server that does not answer thus blocks it. A refused access key raises
+`ConnectionRefusedError`.
+
+To set a limit, pass a number of retries:
+`client.connect(handshake_max_retries=3)`. Each retry waits for 5 to 10 seconds. A wrong
+password then raises `ConnectionRefusedError`, and a server that does not answer raises
+`RuntimeError`.
+
+Call `client.close()` after such an error, because the client continues to
+reconnect in the background.
+
+hivemind-core pins the first Noise key that it sees for an access key, and refuses a different key
+with the same access key. Give each application and each device its own access key. A reinstall or
+a new identity file can give an application a new Noise key. In that case, run
+[`hivemind-core reset-noise-pin <NODE_ID>`](../reference/cli.md#reset-noise-pin) on the server.
+Run it only when you know why the key changed.
 
 ---
 
 ## Sending utterances
 
-Connected. Now say something. Sending an utterance is just wrapping an OVOS `Message` in a
-`BUS` envelope and emitting it — the same `BUS` message from the protocol page, built by
-hand:
+The server denies each message type that the client does not have in its whitelist. A
+client that `add-client` creates without `--allow` starts with an empty list. On the server,
+grant the type that this page sends:
+
+```bash
+hivemind-core allow-msg recognizer_loop:utterance <NODE_ID>
+```
+
+The server admits the exact topic. A grant for `recognizer_loop:utterance` does not grant
+`ovos.utterance.handle`. The server answers a denied message with `hive.policy.denied`. The
+[Quick Start](../quickstart.md) shows how to add the client.
+
+After the connection, send an utterance. Sending an utterance is just wrapping an OVOS
+`Message` in a `BUS` envelope and emitting it. It is the same
+[`BUS` message](../reference/message-types.md#bus) that the
+[Protocol](../concepts/protocol.md) page describes, built by hand:
 
 ```python
 from ovos_bus_client.message import Message
@@ -98,7 +144,9 @@ client.emit(msg)
 
 `emit()` sends nothing before the handshake is complete. It waits for a maximum of 10 seconds,
 and then raises `HandshakeNotComplete`. When the connection is lost, `emit()` raises
-`RuntimeError`, which is also a base class of `HandshakeNotComplete`. Before `connect()` and after
+`RuntimeError`, which is also a base class of `HandshakeNotComplete`.
+
+Before `connect()` and after
 `close()`, it raises `ValueError`. These are the errors of the synchronous client. The HTTP client
 raises `ConnectionAbortedError` before `connect()`. A return without an exception does not prove the delivery.
 
@@ -117,8 +165,13 @@ inner OVOS message type. The reply has one of two names, and the server decides 
 | Any server, in the answer to a `QUERY` | `speak` |
 
 `speak` is the older name of the same message. On an OVOS server, a skill that runs on
-`ovos-workshop` older than 8.3.0a1 sends `speak`. The examples on this page are for an OVOS
-server with a later version:
+`ovos-workshop` older than 8.3.0a1 sends `speak`.
+
+The OpenVoiceOS manual explains the
+[bus namespace migration](https://openvoiceos.github.io/beta-technical-manual/bus-namespace-migration/)
+and lists both names in its
+[topic table](https://openvoiceos.github.io/beta-technical-manual/bus-events/#legacy-spec-migration).
+The examples on this page are for an OVOS server with a later version:
 
 ```python
 def handle_speak(message):
@@ -130,12 +183,15 @@ client.on_mycroft("ovos.utterance.speak", handle_speak)
 On the sync and async WebSocket clients, `on_mycroft` calls the handler for both names. The
 HTTP client, the decorators and the `wait_for_*` methods
 [match the exact name only](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/338).
+
 Ask those for `ovos.utterance.speak` on an OVOS server, and for `speak` on a persona or A2A
 server. With the wrong name, the handler never runs and the `wait_for_*` methods return `None`.
 
 A [`QUERY`](../reference/message-types.md#query) asks for one answer from the nearest
 hivemind-core that has one. Its answer arrives in a `QUERY` envelope, with the `speak` message
-one level deeper. After a plain `connect()`, `on_mycroft`
+one level deeper.
+
+After a plain `connect()`, `on_mycroft`
 [does not see it](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/343).
 `on_mycroft_message` and `wait_for_mycroft` do not see it either. Register a handler for the
 envelope, then send the `QUERY`:
@@ -157,10 +213,24 @@ client.emit(HiveMessage(HiveMessageType.QUERY, HiveMessage(HiveMessageType.BUS, 
 ```
 
 The last message is `hive.query.complete` after an answer, or `hive.query.timeout` when no node
-answers. When a policy denies the request, no `QUERY` message arrives. hivemind-core sends a
+answers.
+
+When a policy denies the request, no `QUERY` message arrives. hivemind-core sends a
 `BUS` message `hive.policy.denied`, which
 `client.on_mycroft("hive.policy.denied", handler)` receives. Its data has `denied_type`, `code`
 and `reason`, but no `query_id`.
+
+The sync client also limits its own wait with `client.protocol.query_timeout`. The default
+is 30 seconds, and `0` removes the limit. Set the value after `connect()` and before the first
+`QUERY`, because the client keeps the value that it reads then. Each response restarts the time.
+
+When the time
+ends, or when the connection drops, the client emits `hive.query.timeout` on the bus that
+`connect()` received. That report is not in a `QUERY` envelope, so `handle_query` does not
+see it.
+
+To get it, call `client.connect(bus=my_bus)` and add
+`my_bus.on("hive.query.timeout", handler)`.
 
 The client needs the same `recognizer_loop:utterance` grant as for a `BUS` message. It
 also needs `can_escalate`, which is on by default.
@@ -214,8 +284,8 @@ client.emit(HiveMessage(HiveMessageType.BINARY, audio_bytes),
             binary_type=HiveMindBinaryPayloadType.RAW_AUDIO)
 ```
 
-Always set `binary_type`. hivemind-core ignores a binary payload with no type. The server also
-needs an [audio plugin](../server/audio-binary-protocol.md).
+Always set `binary_type`. hivemind-core ignores a [binary payload](../reference/message-types.md#binary)
+with no type. The server also needs an [audio plugin](../server/audio-binary-protocol.md).
 
 ---
 
@@ -337,7 +407,8 @@ dict payload.
 ## Topology mapping (PING flood)
 
 HiveMind discovers its topology with a PING flood: each node answers a `PING` by
-re-emitting its own `PING` carrying the same `flood_id`, propagated across the
+re-emitting its own [`PING`](../reference/message-types.md#ping) carrying the same `flood_id`,
+[propagated](../concepts/mesh.md) across the
 hive. There is no separate `PONG` message type — replies are just more `PING`s.
 
 ```python
@@ -380,7 +451,7 @@ route to the inner `PING` with `inner.replace_route(outer.route)`, then call
 
 ## Request / response
 
-Callbacks are great for a UI, awkward for a script that just wants an answer *now*. For
+Callbacks are great for a UI, awkward for a script that must wait for the answer. For
 those, the client ships blocking helpers: emit a message, then wait on the background
 thread until the matching reply lands (or a timeout gives up). All take a `timeout` (seconds, default
 `3.0`) and return the received message or `None` on timeout.
@@ -433,7 +504,7 @@ client.wait_for_response(...)`.
 ## INTERCOM — end-to-end satellite-to-satellite
 
 Everything so far has been you talking to hivemind-core. `emit_intercom` is different: it
-lets you whisper to one *specific other peer*, sealed so tightly that the servers relaying
+sends an [`INTERCOM`](../reference/message-types.md#intercom) to one *specific other peer*, sealed so tightly that the servers relaying
 the message can't read a word of it. Reach for it when two devices need a private side
 channel — one satellite nudging another — and hivemind-core should only ferry the envelope,
 never open it. The one thing you must have in hand is the recipient's RSA **public key**:
@@ -446,10 +517,14 @@ Notice you never manage a session key here — the library builds a fresh one pe
 On the WebSocket/async client the payload is hybrid-encrypted via
 `hybrid_encrypt` (encryption.py): a random AES-256 key encrypts the serialized
 message with AES-GCM, that AES key is RSA-OAEP-wrapped with `pubkey`, and the
-ciphertext is signed with this node's private key. The envelope is a dict with
+ciphertext is signed with this node's private key.
+
+The envelope is a dict with
 base64 fields `encrypted_key`, `ciphertext`, `tag`, `nonce`, and `signature`,
-wrapped in a `HiveMessageType.INTERCOM` message. That message travels inside a `PROPAGATE`,
-so the sender needs `can_propagate`, which is on for a new client. Pass `pubkey` as a PEM
+wrapped in a `HiveMessageType.INTERCOM` message.
+
+That message travels inside a `PROPAGATE`,
+so the sender needs `can_propagate`, which is on by default. Pass `pubkey` as a PEM
 string. With bytes or an `RsaKey`, the message carries no address, and a satellite drops it by default.
 
 ```python
@@ -463,9 +538,23 @@ client.emit_intercom(
 
 The recipient needs a key pair. `hivemind-client set-identity` makes it. If `identity.public_key` is
 `None`, call `identity.create_keys()` and `identity.save()` one time. Another call replaces the key,
-and the copies that the peers hold are then wrong. An accepted message does not reach the handlers of
-`client.on()` or `client.on_mycroft()`. The client emits it on its internal bus, so give that bus
-to the client with `client.connect(bus=my_bus)` and add the handler there.
+and the copies that the peers hold are then wrong.
+
+The inner OVOS message of an accepted `INTERCOM` does not reach the handlers that
+`client.on()` or `client.on_mycroft()` registers for it. The client emits it on the bus that
+`connect()` received, which is not `client.internal_bus`.
+
+Give your own bus to `connect()`
+and add the handler there. The same applies to a `PROPAGATE`, `BROADCAST` or `CASCADE`
+message that the client accepts.
+
+```python
+from ovos_utils.fakebus import FakeBus
+
+my_bus = FakeBus()
+my_bus.on("speak", lambda m: print(m.data["utterance"]))
+client.connect(bus=my_bus)
+```
 
 A client accepts an INTERCOM message only when its signature verifies against a key in
 its `trusted_keys` (see *Identity & trusted keys* below), or against the key of its own
@@ -563,7 +652,7 @@ client.emit(some_hive_message)           # returns None, raises on a refusal
 
 ## CASCADE aggregation
 
-A CASCADE query is answered by many nodes across the hive. `CascadeAggregator`
+A [CASCADE](../reference/message-types.md#cascade) query is answered by many nodes across the hive. `CascadeAggregator`
 (`hivemind_bus_client.protocol`) collects those responses over a window and picks
 one winner.
 
@@ -577,16 +666,34 @@ class CascadeAggregator:
 
 When the **first** response arrives a `timeout`-second timer starts; subsequent
 responses are buffered. It resolves when the timer fires **or** once
-`expected_responses` responses have arrived (whichever is first), at which point
-`select_callback(List[HiveMessage]) -> Optional[HiveMessage]` chooses the winner
-and `emit_callback(HiveMessage)` delivers it. `cancel()` drops the timer and
-buffered responses without emitting.
+`expected_responses` nodes have responded (whichever is first), at which point
+`select_callback(List[HiveMessage]) -> Optional[HiveMessage]` chooses one message.
 
-Inside `HiveMindSlaveProtocol.handle_cascade`, a node builds one per query:
-`select_callback` defaults to `random.choice` (or the protocol's
-`cascade_select_callback`), `expected_responses` defaults to the number of nodes
-known to the `HiveMapper`, and `emit_callback` injects the winner's inner BUS
-payload onto the internal bus.
+That message selects its node, which `metadata["responder_peer"]` names. `emit_callback(HiveMessage)`
+gets each message of that node, in order, also those that arrive after the selection. A message
+without `responder_peer` is an answer of its own. `cancel()` drops the timer and buffered responses
+without emitting.
+
+This behaviour requires `hivemind-bus-client` 1.3.17a1 or later. An earlier version counts each
+message as one response and delivers only the selected message.
+
+`HiveMindSlaveProtocol.handle_cascade` keeps one aggregator for each `query_id`, and at most 256 of
+them. The oldest one is dropped first. Two queries that overlap thus have separate windows.
+
+A response that arrives after the selection does not start another window. The client delivers it when it
+comes from the selected node, and ignores it when it comes from another node. Responses with no
+`query_id` are the exception: they share one window, and the first one after a selection starts
+another. In a version before 1.3.17a1, one aggregator serves all the queries of the client, and a late
+response starts another window.
+
+- The window is `client.protocol.cascade_timeout`. The default is 5 seconds.
+- `select_callback` is `client.protocol.cascade_select_callback`, or `random.choice`.
+- `expected_responses` is the number of nodes in the `HiveMapper`. Without a mapper, only the
+  timer resolves the window. The client creates an empty mapper when it receives its first
+  `PING`. With a mapper that knows no node, the number is 0, and the first response to each query
+  wins at once. All the streamed chunks of one node count as one response.
+- `emit_callback` puts the inner BUS payload of each message of the selected node on the bus that
+  `connect()` received.
 
 ---
 
@@ -594,7 +701,7 @@ payload onto the internal bus.
 
 `NodeIdentity` (`hivemind_bus_client.identity`) wraps the identity file
 (`~/.config/hivemind/<app_name>/_identity.json`). Pass `app_name=` to give each
-application its own file, or `identity_file=` for a file of your choice. Beyond the connection fields (`name`, `access_key`,
+application its own file, or `identity_file=` with a `json_database.JsonStorage` object for a file of your choice. Beyond the connection fields (`name`, `access_key`,
 `password`, `default_master`, `default_port`, `site_id`, `public_key`,
 `private_key`):
 
@@ -611,13 +718,24 @@ identity.reload()                            # re-read from disk
 print(identity.trusted_keys)                 # {alias: pubkey, ...}
 ```
 
-`trusted_keys` is the alias→public-key mapping used to verify peers. The client injects a
-`PROPAGATE` that wraps a `BUS` message only when your application fills its `HiveMapper`, and the map
-links the `route` to a key in it. That check
-[does not prove the sender](../concepts/security.md#bootstrapping-satellite-to-satellite-trust). It injects an
-`INTERCOM` when the signature verifies against a key in it, or against the key of its own
-hivemind-core. It makes no trust check on a `CASCADE`. Your `cascade_select_callback` sees the responses, and
-also [the requests of other clients](../concepts/security.md#per-client-defaults), so check both there.
+`trusted_keys` is the alias→public-key mapping used to verify peers.
+
+The client injects the
+`BUS` message of a `PROPAGATE` or a `BROADCAST` only when the `target_site_id` of the
+envelope equals the `site_id` of the client.
+
+A `PROPAGATE` has a second condition. The client
+injects it only when your application fills its `HiveMapper`, and the map
+links the `route` to a key in `trusted_keys`. That check
+[does not prove the sender](../concepts/security.md#bootstrapping-satellite-to-satellite-trust).
+Assign your mapper to `client.protocol.hive_mapper`.
+
+The client injects an
+`INTERCOM` only when the signature verifies against a key in `trusted_keys`, or against the key of its own
+hivemind-core. It makes no trust check on a `CASCADE`. Your `cascade_select_callback` sees the
+responses, so check them there. In a version of `hivemind-bus-client` before 1.3.18a1, it also sees
+[the requests of other clients](../concepts/security.md#per-client-defaults).
+
 Related helpers:
 `remove_trusted_key(alias)`, `is_trusted_key(pubkey)`,
 `get_trusted_alias(pubkey)`.
@@ -636,12 +754,47 @@ grows to a base of 60 s, resets to 5 s on each successful connect, and varies by
 factor from 0.5 to 1.5. The client stops for good and emits `auth_rejected` when the server
 refuses its credentials, or when the server key does not match the pinned key.
 
+A server that you reinstall or restore from a backup can have a different key. If you know
+why the key changed, stop your application, remove the old pin, then start the application again:
+
+```bash
+hivemind-client --app my-app forget-server
+```
+
+A client that runs keeps a copy of the identity in memory, with the old pin. When it saves that
+copy, it can write the old pin again
+([hivemind-websocket-client#358](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/358)).
+
+Do not do this for a change that you cannot explain, because another machine can answer at
+that address. The error in the log gives the command for your client. If your program passes `host=` and
+`port=`, add `--host` and `--port` with the same values to a command that has no `--pinned-key`. See
+[forget-server](../reference/cli.md#forget-server).
+
 The **async** (`AsyncHiveMessageBusClient`) and **HTTP** (`HiveMindHTTPClient`)
 clients have **no** built-in reconnect loop. The poll loop of the HTTP client continues
-after a network error, so a short outage does not end its session. If your deployment uses either
+after a network error, so a failed poll does not end its session.
+
+An `emit()` whose request
+fails during the outage does end it, and so does a server that answers a poll with an error.
+After that, `client.connected.is_set()` is `False`, and you call `connect()` again.
+
+If your deployment uses either
 and needs resilience against dropped connections, build your own supervisor:
 detect the drop (e.g. emit failures, the async receive loop emitting `"close"`,
 or your own heartbeat) and re-run `connect()` on a fresh client with backoff.
+
+After a normal
+close by the server (code 1000 or 1001), the async client emits no `"close"` event, and
+`emit()` only logs a warning. Use your own heartbeat to find this drop.
+
+The sync and async clients emit connection events on `client.emitter`. `client.on()` does
+not register for these events, because it takes the name for an OVOS message type. Register
+before you call `connect()`:
+
+```python
+client.emitter.on("auth_rejected", lambda reason: print(f"Refused: {reason}"))
+client.emitter.on("close", lambda: print("Connection closed"))
+```
 
 ---
 
@@ -654,13 +807,13 @@ change that traffic: the handshake overwrites the first, and the Noise session d
 the second. They apply only to an old server without protocol v3. The enums live in
 `hivemind_bus_client.encryption`:
 
-`SupportedEncodings` (string values): `JSON_B91` (`"JSON-B91"`), `JSON_Z85B`
-(`"JSON-Z85B"`), `JSON_Z85P` (`"JSON-Z85P"`), `JSON_B64` (`"JSON-B64"`),
-`JSON_URLSAFE_B64` (`"JSON-URLSAFE-B64"`), `JSON_B32` (`"JSON-B32"`), `JSON_HEX`
-(`"JSON-HEX"`).
+`SupportedEncodings` and `SupportedCiphers` are defined in
+[`encryption.py`](https://github.com/JarbasHiveMind/hivemind-websocket-client/blob/HEAD/hivemind_bus_client/encryption.py).
+To print the values of your installed version:
 
-`SupportedCiphers`: `AES_GCM` (`"AES-GCM"`), `CHACHA20_POLY1305`
-(`"CHACHA20-POLY1305"`).
+```bash
+python -c "from hivemind_bus_client.encryption import SupportedEncodings as E, SupportedCiphers as C; print([e.value for e in E], [c.value for c in C])"
+```
 
 ---
 

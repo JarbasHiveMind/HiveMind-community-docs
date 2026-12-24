@@ -1,5 +1,13 @@
 # Mesh Topology
 
+<!-- agent-hint
+covers: HiveMind mesh topology, the routing directions, site_id, nested hives and their permissions.
+source: JarbasHiveMind/HiveMind-core:hivemind_core/protocol.py, JarbasHiveMind/HiveMind-core:hivemind_core/policy.py, JarbasHiveMind/HiveMind-core:hivemind_core/service.py, JarbasHiveMind/HiveMind-core:hivemind_core/scripts.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/protocol.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/scripts.py, JarbasHiveMind/hivemind-ovos-agent-plugin:hivemind_ovos_agent_plugin/__init__.py, JarbasHiveMind/ovos-hivemind-pipeline-plugin:ovos_hivemind_pipeline/__init__.py
+generated: no
+verify: mkdocs build --strict
+see: nested-hives.md
+-->
+
 Start with one server and a handful of devices and you have the whole picture most
 people ever need. But nothing says a HiveMind stops there. A server can itself connect
 *upward* to a bigger server, the way a room reports to a household and a household to a
@@ -19,7 +27,7 @@ whoever needs to hear. The pieces are the same as before; you've just stacked th
 Start with the simplest shape, the one nearly everyone runs. At the centre is a single
 **hivemind-core instance** (the protocol also calls it a *master*); around it sit one or
 more **satellites** (also called *clients* or *slaves*). hivemind-core connects to
-the brain, which is an OVOS skills server or a persona/LLM, and waits for satellites. A satellite dials in,
+the brain, which is an [OVOS](https://openvoiceos.github.io/beta-technical-manual/) skills server or a persona/LLM, and waits for satellites. A satellite dials in,
 sends what it heard, and gets an answer back. That's the whole loop:
 
 ```
@@ -28,9 +36,12 @@ sends what it heard, and gets an answer back. That's the whole loop:
 [Satellite C] ───┘
 ```
 
+A new client has no permission to send a message to the agent. Grant each message type on
+the server with `hivemind-core allow-msg <type> <node_id>`.
+
 Notice what the diagram *doesn't* pin down: the arrows aren't any particular wire. The
 protocol is transport-agnostic — WebSocket is the default, but HTTP, MQTT, and others plug
-in underneath without changing the picture.
+in underneath without changing the picture. See [Transports](../server/transports.md).
 
 ---
 
@@ -42,6 +53,14 @@ hivemind-core slips that tag into the OVOS message context, so a skill can answe
 differently depending on the room, and so you can aim a `BROADCAST` at one place instead
 of the whole house. Hold onto `site_id` — it's what makes "announce dinner *in the
 kitchen*" possible a few sections from now.
+
+Set the tag of a satellite in the identity of its application, with
+`hivemind-client --app <app> set-identity --siteid kitchen`.
+
+A hivemind-core has no `site_id` until you set one. Until then, it gives no `BUS` message
+from a `BROADCAST`, `PROPAGATE` or `ESCALATE` to its agent. To set a `site_id`, run
+`hivemind-client --app hivemind-core set-identity --siteid <name>` on the server. Then
+restart hivemind-core.
 
 ---
 
@@ -60,13 +79,15 @@ a tree:
     └──→ [Child B]  ──→ [Satellite B1]
 ```
 
+[Nested Hives](nested-hives.md) shows a household example with its permissions.
+
 Once there's a tree, a message needs to know which way to travel through it — and that's
 exactly what the routing verbs from the [Protocol](protocol.md) page are for. Each one is
 a direction of travel. Watch them move:
 
 ### ESCALATE — upward routing
 
-`ESCALATE` travels from a satellite up through intermediate hivemind-core instances toward the root. Every node forwards it, handled or not. A node gives the inner `BUS` message to its own agent only when `target_site_id` equals the `site_id` of that node. To ask upward and stop at the first node that answers, use `QUERY`.
+`ESCALATE` travels from a satellite up through intermediate hivemind-core instances toward the root. Every node forwards an inner `BUS` message, handled or not. A node does not forward an `INTERCOM` that it consumes or drops. A node gives the inner `BUS` message to its own agent only when `target_site_id` equals the `site_id` of that node. To ask upward and stop at the first node that answers, use `QUERY`.
 
 ![ESCALATE climbs toward the root](https://raw.githubusercontent.com/JarbasHiveMind/HiveMind-core/dev/resources/escalate.gif)
 
@@ -78,7 +99,7 @@ a direction of travel. Watch them move:
 
 ### PROPAGATE — all-directions flood
 
-`PROPAGATE` delivers a message to all connected nodes, both up and down the tree simultaneously. It carries topology discovery (PING is always wrapped in PROPAGATE) and `INTERCOM` between nodes. By default, a satellite [drops a propagated `BUS` message](security.md#bootstrapping-satellite-to-satellite-trust) from another client. For an announcement, use `BROADCAST` with `target_site_id`.
+`PROPAGATE` delivers a message to all connected nodes, both up and down the tree simultaneously. It carries [topology discovery](protocol.md#ping-and-topology-mapping) (PING is always wrapped in PROPAGATE) and `INTERCOM` between nodes. By default, a satellite [drops a propagated `BUS` message](security.md#bootstrapping-satellite-to-satellite-trust) from another client. For an announcement, use `BROADCAST` with `target_site_id`.
 
 ![PROPAGATE floods the whole mesh](https://raw.githubusercontent.com/JarbasHiveMind/HiveMind-core/dev/resources/propagate.gif)
 
@@ -88,7 +109,7 @@ This stops the forwarding only. A node named in the route still handles the mess
 
 ### QUERY — routed request with response
 
-`QUERY` travels upward like `ESCALATE`, but expects a response back. Each node in the chain attempts to answer from its local agent; the first node that can answer returns a response routed back downstream to the originator. A node asks its agent only when the QUERY carries an utterance (`recognizer_loop:utterance` or `ovos.utterance.handle`). It forwards any other message type. If no node can answer, the root returns a `hive.query.timeout` error response.
+`QUERY` travels upward like `ESCALATE`, but expects a response back. Each node in the chain attempts to answer from its local agent; the first node that can answer returns a response routed back downstream to the originator. A node asks its agent only when the QUERY carries an utterance (`recognizer_loop:utterance` or `ovos.utterance.handle`). It forwards any other message type. A node that refuses the utterance sends `hive.policy.denied` to the client that sent it, and does not forward the `QUERY`. If no node can answer, the root returns a `hive.query.timeout` error response.
 
 ```mermaid
 sequenceDiagram
@@ -107,21 +128,22 @@ sequenceDiagram
 
 ### CASCADE — scatter/gather
 
-`CASCADE` floods in all directions like `PROPAGATE`, and every node that can answer sends a response back. The originator collects responses via `CascadeAggregator` and applies a `cascade_select_callback` to pick the best answer. See [Protocol — CASCADE](protocol.md).
+`CASCADE` floods in all directions like `PROPAGATE`. A hivemind-core that receives a `CASCADE` from one of its clients, with an utterance that it accepts, asks its own agent. So the node that takes the request can answer, and so can each node above it. A hivemind-core that receives a `CASCADE` from its parent passes it to its clients and does not answer. A satellite sends no response.
+
+The originator collects the responses with `CascadeAggregator`, from [hivemind-websocket-client](https://github.com/JarbasHiveMind/hivemind-websocket-client). A `cascade_select_callback` picks one response. Without a callback, the client picks one at random. The client waits at most `cascade_timeout` seconds (default 5) after the first response. Set both on the `HiveMindSlaveProtocol` of the client. From hivemind-bus-client 1.3.17a1, the client gathers the responses for each `query_id`, and the messages of the selected node reach the bus in order. After the client receives a `PING`, it does not wait. The callback gets only the first response, and the client drops the responses of the other nodes ([hivemind-websocket-client#414](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/414)). See [Protocol — CASCADE](protocol.md).
 
 ```mermaid
 flowchart TD
-    O[Originator] -->|CASCADE| A[Node A]
-    O -->|CASCADE| B[Node B]
-    O -->|CASCADE| C[Node C]
-    A -.->|response| G[CascadeAggregator]
-    B -.->|response| G
-    C -.-> |no answer| X[dropped]
+    O[Satellite A] -->|CASCADE| M[Middle node]
+    M -->|CASCADE| B[Satellite B]
+    M -->|CASCADE| R[Root]
+    M -.->|response| G[CascadeAggregator on Satellite A]
+    R -.->|response| G
     G --> P{select callback}
-    P --> W[best answer returned to originator]
+    P --> W[one response on the bus of Satellite A]
 ```
 
-*Diagram: CASCADE floods every direction at once; only nodes that can answer respond, the collector gathers what comes back, and a select callback picks the best one.*
+*Diagram: the middle node and the root can answer the `CASCADE` of Satellite A. Satellite B receives it and sends no response. A select callback picks one response.*
 
 > **Note:** `RENDEZVOUS` carries store-and-forward mail between nodes that are never online together. Core routes it to a mailbox when the optional [hivemind-rendezvous](https://github.com/JarbasHiveMind/hivemind-rendezvous) package is installed and enabled; every other node answers `not_a_rendezvous_node`. See [Message types — RENDEZVOUS](../reference/message-types.md#rendezvous).
 
@@ -129,20 +151,37 @@ flowchart TD
 
 ## Forwarding between tiers
 
-A child in the tree usually answers for itself. But sometimes you want a middle node that
-*doesn't* — one that just passes traffic through in both directions, like a repeater
-extending the hive one hop further. There is nothing extra to install for that: it is the
-same hivemind-core with an upstream, wired to a parent above and satellites below.
+A child in the tree answers for itself when it can. A `QUERY` with an utterance goes to the
+agent of the child first. It goes up only when that agent gives no answer. An agent that
+answers every utterance therefore keeps each such `QUERY` on the child.
+
+There is no relay-only setting and nothing extra to install. A middle node is the same
+hivemind-core with an upstream, wired to a parent above and satellites below. It needs a
+reachable agent. While its agent bus is down, it does not forward a `QUERY` or a `CASCADE` that a
+client sends. It still passes a `QUERY` or a `CASCADE` from its parent to its clients.
 
 You give a hivemind-core an upstream in the
 [`upstream` block of `server.json`](../reference/config.md#upstream). Set `enabled`, `host`,
-`port`, and the `key` and `password` that the parent issued with `add-client`. Code that
-embeds the protocol can call `HiveMindListenerProtocol.bind_upstream(slave_protocol)`
-instead. The node then relays traffic both ways:
+`port`, and the `key` and `password` that the parent issued with `add-client`.
+
+On the parent, register the child with the message types that the parent accepts from it:
+
+```bash
+hivemind-core add-client --name <child> --allow recognizer_loop:utterance --allow ovos.utterance.handle
+```
+
+Without these types, the parent refuses each utterance that the child forwards in a `QUERY`
+or `CASCADE`. The `hive.policy.denied` reply stops at the child, so the satellite gets no
+answer from the parent.
+
+Code that embeds the protocol can call
+`HiveMindListenerProtocol.bind_upstream(slave_protocol)` instead of the `upstream` block.
+The node then relays traffic both ways:
 
 - `BROADCAST` and `PROPAGATE` from the upstream master are fanned out to all downstream clients.
 - `QUERY` and `CASCADE` from the upstream master are also fanned out downstream.
-- Downstream `PROPAGATE`, `ESCALATE`, `QUERY`, and `CASCADE` are forwarded upstream.
+- Downstream `PROPAGATE`, `ESCALATE`, and `CASCADE` are forwarded upstream.
+- A downstream `QUERY` is forwarded upstream only when the agent of the node does not answer it.
 
 This is transparent to both the satellites below and the master above. The chain can be arbitrarily deep:
 
@@ -154,7 +193,7 @@ This is transparent to both the satellites below and the master above. The chain
 
 A QUERY sent by Satellite A travels up through the middle node. If that node's local agent answers, the response returns directly. If not, the QUERY continues to the root. The response retraces the path back to Satellite A.
 
-A CASCADE sent by Satellite A is forwarded to both Satellite B and up to the root (and its satellites). Responses flow back from all of them.
+A CASCADE sent by Satellite A goes to the middle node. The middle node asks its own agent, then sends the CASCADE to Satellite B and up to the root. The root asks its agent and sends the CASCADE to its other clients. The middle node and the root can answer. Satellite B and the other satellites do not answer.
 
 ---
 
@@ -192,7 +231,7 @@ The guest [still receives relayed messages](security.md#per-client-defaults).
 That's a lot of machinery; here's what it's *for*. Three shapes people actually build,
 each leaning on a different piece of what you just read.
 
-**Multi-room home**: One root hivemind-core runs OVOS. Each room has a child instance that controls local devices. Satellites in each room connect to the child instance. Skills running on the root can BROADCAST to specific rooms.
+**Multi-room home**: One root hivemind-core runs OVOS. Each room has a child instance that controls local devices, and the satellites of the room connect to it. A skill on the root sends a `BROADCAST` to one room with the [`hive.send.downstream`](protocol.md#messages-between-the-two-buses) bus message and a `site_id`. The child passes it to its satellites. The agent of the child does not receive it, because the upstream link is not connected to the agent bus of the child.
 
 **Shared household**: Two housemates each run their own OVOS instance (John and Jane). Both connect to a shared root hivemind-core (George) that controls shared smart-home devices. John and Jane send shared-home commands to George, for example with [ovos-hivemind-pipeline-plugin](https://github.com/JarbasHiveMind/ovos-hivemind-pipeline-plugin) in their own OVOS. They keep personal data (calendars, playlists) local to their own instances.
 
@@ -215,12 +254,28 @@ them. Why bother? Because it lets two processes on one host talk over the HiveMi
 protocol as if they were across the room. For example, one OVOS instance can pass the
 utterances that it does not handle to a second one through
 [ovos-hivemind-pipeline-plugin](https://github.com/JarbasHiveMind/ovos-hivemind-pipeline-plugin).
-Store the credentials of that plugin with
-`hivemind-client --app ovos-hivemind-pipeline-plugin set-identity`.
+
+On the second instance, which runs hivemind-core, register the plugin and allow its
+utterances:
+
+```bash
+hivemind-core add-client --allow recognizer_loop:utterance
+```
+
+On the first instance, install a prerelease of the plugin with
+`pip install --pre "ovos-hivemind-pipeline-plugin>=0.1.2a1"`. From version 0.1.2a1, the plugin
+reads its own identity. Add `ovos-hivemind-pipeline-plugin` to the
+[OVOS pipeline](https://openvoiceos.github.io/beta-technical-manual/). Then store the
+credentials that `add-client` printed:
+
+```bash
+hivemind-client --app ovos-hivemind-pipeline-plugin set-identity \
+  --key <access_key> --password <password> --host 127.0.0.1 --port 5678
+```
 
 ---
 
-**Next:** [Protocol](protocol.md) for the message types in detail, or [Security](security.md) for how permission chains compose across hops.
+**Next:** [Nested Hives](nested-hives.md) for a household example, [Protocol](protocol.md) for the message types in detail, or [Security](security.md) for how permission chains compose across hops. [Auto Discovery](discovery.md) shows how a satellite finds hivemind-core.
 
 ---
 
@@ -230,4 +285,5 @@ Validated against the HiveMind source:
 
 - [`hivemind_core/protocol.py`](https://github.com/JarbasHiveMind/HiveMind-core/blob/HEAD/hivemind_core/protocol.py) — `bind_upstream`, upstream and downstream fan-out, and ESCALATE/BROADCAST/PROPAGATE/QUERY/CASCADE routing
 - [`hivemind_core/policy.py`](https://github.com/JarbasHiveMind/HiveMind-core/blob/HEAD/hivemind_core/policy.py) — the `allowed_types` check on messages that enter the agent of a node
+- [`hivemind_bus_client/protocol.py`](https://github.com/JarbasHiveMind/hivemind-websocket-client/blob/HEAD/hivemind_bus_client/protocol.py) — the client side of `BROADCAST`, `PROPAGATE`, `QUERY` and `CASCADE`, and `CascadeAggregator`
 - [hivemind-test-harness `docs/`](https://github.com/JarbasHiveMind/hivemind-test-harness/blob/HEAD/docs/index.md) — multi-hop routing tables and topology examples

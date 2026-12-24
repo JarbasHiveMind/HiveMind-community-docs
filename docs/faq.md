@@ -1,4 +1,11 @@
 # Frequently Asked Questions
+<!-- agent-hint
+covers: short answers on HiveMind concepts, setup, security, satellites, integration, troubleshooting and the docs build
+source: JarbasHiveMind/HiveMind-core:hivemind_core/protocol.py, JarbasHiveMind/HiveMind-core:hivemind_core/scripts.py, JarbasHiveMind/HiveMind-core:hivemind_core/config.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/protocol.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/scripts.py, JarbasHiveMind/hivemind-ovos-agent-plugin:hivemind_ovos_agent_plugin/__init__.py, JarbasHiveMind/HiveMind-cli:hivemind_cli_terminal/__main__.py
+generated: no
+verify: mkdocs build --strict
+see: quickstart.md
+-->
 
 **This page gives short answers with links to the full pages.** New to the vocabulary? Keep the
 [Glossary](reference/glossary.md) open in another tab.
@@ -13,7 +20,8 @@
 ??? question "What is HiveMind?"
     HiveMind is an open-source protocol and platform that connects lightweight
     **[satellite](reference/glossary.md#roles)** devices (a microphone, a browser tab, a
-    terminal) to a central AI server — **[hivemind-core](reference/glossary.md#roles)** — over an encrypted
+    terminal) to a central AI server — **[hivemind-core](reference/glossary.md#roles)**
+    ([repository](https://github.com/JarbasHiveMind/HiveMind-core)) — over an encrypted
     network. hivemind-core passes each request to an assistant that does the heavy lifting, so the
     satellites can be cheap and simple. With an
     [audio plugin](server/audio-binary-protocol.md), the server also does speech-to-text. See [About](about.md).
@@ -24,10 +32,13 @@
     on the server, depending on which satellite you choose ([comparison](satellites/index.md)).
 
 ??? question "Which AI backend does it use?"
-    HiveMind is **backend-agnostic**. By default hivemind-core runs
-    [OpenVoiceOS](reference/glossary.md#ovos-voice-vocabulary) skills, but you can instead
-    point it at an LLM/chatbot ([Persona Server](server/persona-server.md)) or an external agent
-    ([A2A Server](server/a2a-server.md)). The choice is just *which
+    HiveMind is **backend-agnostic**. By default hivemind-core sends each request to
+    [OpenVoiceOS](https://openvoiceos.github.io/beta-technical-manual/) over the OVOS messagebus
+    (`127.0.0.1:8181`). hivemind-core does not run skills itself. With this default, install and
+    start `ovos-messagebus` and `ovos-core` on the same machine
+    ([OVOS Skills Server](server/ovos-server.md)). You can instead point hivemind-core at an
+    LLM/chatbot ([Persona Server](server/persona-server.md)) or an external agent
+    ([A2A Server](server/a2a-server.md)). The choice is *which
     [agent plugin](concepts/plugins.md)* hivemind-core loads.
 
 ??? question "Do satellites talk directly to each other?"
@@ -72,8 +83,8 @@
     handshake. The encryption key is never sent over the wire. Permissions are
     **fail-closed**: the assistant gets no message from a new client until you grant specific
     message types. A new client can still relay `PROPAGATE` and `ESCALATE` frames until you run
-    `blacklist-propagate` and `blacklist-escalate`. Full detail in
-    [Security & Permissions](concepts/security.md).
+    `blacklist-propagate` and `blacklist-escalate` ([CLI reference](reference/cli.md)). Full detail
+    in [Security & Permissions](concepts/security.md).
 
 ??? question "WebSocket vs HTTP — what's the difference?"
     **WebSocket** (default, port 5678) is a persistent, low-latency, bidirectional
@@ -94,6 +105,11 @@
     - **Any browser** → [WebSpeech](satellites/webspeech.md)
     - **Microcontroller (ESP32)** → [Microcontrollers](satellites/microcontrollers.md)
 
+    Repositories: [HiveMind CLI](https://github.com/JarbasHiveMind/HiveMind-cli),
+    [Mic Satellite](https://github.com/JarbasHiveMind/hivemind-mic-satellite),
+    [Voice Relay](https://github.com/JarbasHiveMind/HiveMind-voice-relay),
+    [Voice Satellite](https://github.com/JarbasHiveMind/HiveMind-voice-sat).
+
 ??? question "Can I have multiple satellites?"
     Yes. Each connects independently with its own access key and permissions. Each one has its own OVOS session, even when two
     satellites declare the same session id. Only an admin client keeps the id that it declares.
@@ -103,8 +119,8 @@
 ## Integration & development
 
 ??? question "Can I run OVOS skills?"
-    Yes — the OVOS skills backend runs the full skill stack; existing OVOS skills work as-is.
-    See [OVOS Skills Server](server/ovos-server.md).
+    Yes. `ovos-core` runs the skills, and hivemind-core sends it the requests of the satellites
+    over the OVOS messagebus. See [OVOS Skills Server](server/ovos-server.md).
 
 ??? question "How do I connect a chat platform or smart home?"
     Use a [bridge](integrations/index.md): [Home Assistant](integrations/home-assistant.md),
@@ -112,11 +128,17 @@
     [Mattermost](integrations/mattermost.md), [DeltaChat](integrations/deltachat.md),
     [HackChat](integrations/hackchat.md), [Telegram](integrations/telegram.md),
     [SIP phone calls](integrations/sip.md). Or write your own with the
-    [Client Library](developers/client-library.md).
+    [Client Library](developers/client-library.md)
+    ([repository](https://github.com/JarbasHiveMind/hivemind-websocket-client)). The repository
+    also provides the `hivemind-client` command.
+
+    For text chat between nodes, see [Chatroom](integrations/chatroom.md). For a network player
+    without a voice assistant, see [Media Player](integrations/media-player.md).
 
 ??? question "How do I write a custom satellite?"
     Use the [Client Library](developers/client-library.md) (`HiveMessageBusClient` in
-    Python) or [HiveMind-js](satellites/webspeech.md) for the browser. To implement the
+    Python) or [HiveMind-js](satellites/webspeech.md)
+    ([repository](https://github.com/JarbasHiveMind/HiveMind-js)) for the browser. To implement the
     protocol from scratch, follow the [Protocol Specification](developers/protocol-spec.md).
 
 ---
@@ -126,11 +148,18 @@
 ??? question "A satellite can't connect to hivemind-core"
     1. Confirm hivemind-core is running and reachable (`ping <server-ip>`).
     2. From the satellite, test the credentials:
-       `hivemind-client --app voice-sat test-identity`. Use the identity name of your satellite.
-       The messages `could not reach HiveMind` and `too many failed handshakes` can also mean a
-       wrong password. If the log shows
+       `hivemind-client --app voice-sat test-identity`. Use the identity name of your satellite:
+       `voice-sat`, `voice-relay`, `mic-satellite` or `hivemind-cli`.
+       HiveMind CLI does not store its access key and host. If the test reports
+       `NodeIdentity not set` or `host not set`, store them first:
+       `hivemind-client --app hivemind-cli set-identity --key KEY --password PASSWORD --host HOST`.
+       With a wrong password, `hivemind-bus-client` 1.3.16a1 or later reports
+       `the password is wrong`. An earlier release reports `could not reach HiveMind`. The message
+       `too many failed handshakes` can also mean a wrong password. If the log shows
        `wrong password or tampered negotiation`, see
        [Connection errors](server/operations.md#connection-errors-and-observability).
+       By default, after 5 failed handshakes of one access key in 60 seconds, hivemind-core
+       refuses the next one. Correct the password, wait 60 seconds, then restart the satellite.
     3. Check the firewall allows port 5678 (WebSocket), or 5679 if you installed the HTTP
        transport.
     4. If you reinstalled the server, its key changed. Run
@@ -148,35 +177,54 @@
     `hivemind-core allow-msg ovos.utterance.handle recognizer_loop:utterance <node_id>`
     (see [Security](concepts/security.md#permissions)).
 
+    With the OVOS backend, also confirm that `ovos-messagebus` and `ovos-core` run on the server
+    machine. If the server log has `Could not connect to the OVOS messagebus`, start
+    `ovos-messagebus`. See [OVOS Skills Server](server/ovos-server.md).
+
     A satellite that sends audio needs more grants, and the audio plugin on the server. See the
     quickstart of the [Voice Relay](satellites/voice-relay.md#quickstart) or the
     [Mic Satellite](satellites/mic-satellite.md#quickstart).
 
-??? question "INTERCOM messages stopped arriving after an upgrade"
+??? question "INTERCOM messages do not arrive"
     A node drops an `INTERCOM` it cannot attribute to a sender. Check three things.
     First, the payload must be a signed, encrypted envelope — every session is encrypted, so
     a plaintext `INTERCOM` is always dropped, with no opt-out. Second, the receiver must hold
-    the sender's public key. A satellite needs it in its `trusted_keys`, added out of band.
-    hivemind-core pins it from the first `HELLO` of a client that connects directly. Third, the signature must verify against that key. See
+    the sender's public key. A satellite takes the key of its own hivemind-core from the `HELLO`
+    that the server sends. For each other sender, add the key to `trusted_keys` out of band.
+    hivemind-core pins the key from the first `HELLO` of a client that connects directly. Third,
+    the signature must verify against that key. See
     [Bootstrapping satellite-to-satellite trust](concepts/security.md#bootstrapping-satellite-to-satellite-trust).
 
-??? question "A satellite stopped seeing answers to other satellites' queries"
-    That was never intended and a node no longer does it. When a node could not work out
-    which downstream node a `QUERY` or `CASCADE` answer belonged to, it used to send that
-    answer to every downstream node as a last resort. One satellite could therefore see
-    another satellite's reply. A node now logs the unroutable answer and drops it.
+??? question "The answer to a QUERY or CASCADE does not arrive"
+    A node sends a `QUERY` or `CASCADE` answer only along the path on which the request arrived.
+    It delivers to the originator when the originator is directly connected. Otherwise it walks
+    the recorded route back. It does not send the answer to other nodes. When there is no return
+    path, the node drops the answer and logs a warning with the `query_id` and the
+    `originator_peer`.
 
-    Nothing legitimate is lost. A node still delivers to the originator when it is directly
-    connected, and still walks the recorded route back when it is not, so an answer that has
-    a return path still arrives. Only the fan-out is gone. If answers stop arriving after an
-    upgrade, the return path is genuinely broken, and the node log names the query id and the
-    originator it could not reach.
+??? question "Cascade answers arrive split into several chunks"
+    Each responder streams its answer in chunks. By default, hivemind-core forwards each chunk to
+    the originator and does not group them. A program that embeds hivemind-core can set
+    `cascade_select_callback` on `HiveMindListenerProtocol`. For a `CASCADE` that one of its
+    direct clients started, the callback then gets one entry for each responder, in order of first
+    arrival. That hivemind-core emits the message that the callback returns on its own agent bus,
+    and does not forward the chunks to the originator. On every other hivemind-core of the path,
+    the callback does not run, and the chunks go on to the originator.
 
-??? question "Cascade answers arrive split into several entries"
-    Each responder streams its answer in chunks. On hivemind-core, `CascadeCollector` puts the
-    chunks of one responder in one entry, in order of first arrival. In the Python client,
-    `CascadeAggregator` adds one entry for each chunk. Group the entries by the
-    `responder_peer` field of the metadata to put an answer together.
+    In the Python client, the `cascade_select_callback` of `HiveMindSlaveProtocol` gets one entry
+    for each chunk. The `responder_peer` key of the message metadata names the node that sent the
+    chunk.
+
+    For each `query_id`, the client collects chunks for `cascade_timeout` seconds, counted from the
+    first chunk. The chunk that the callback returns selects its node. With no callback, the client
+    selects a chunk at random. The client then emits all the chunks of the selected node in order,
+    also those that arrive later, and ignores the other nodes. This needs `hivemind-bus-client`
+    1.3.17a1 or later. An earlier release does not group the chunks by node: it emits one chunk of
+    each collection.
+
+    After the client receives a `PING` flood, it has a node map, which it does not fill itself. The
+    collection then also stops when as many nodes have answered as the map holds. With an empty
+    map, the first chunk selects its node at once, and a callback gets only that chunk.
 
 ??? question "How do I find the server's address automatically?"
     On the server, run `pip install --pre "hivemind-core[presence]" zeroconf`. hivemind-core
@@ -184,7 +232,8 @@
     `pip install --pre hivemind-presence zeroconf`, then `hivemind-presence scan` on the same
     network. Both machines need `zeroconf`, and the presence packages do not install it.
     Without it, and with UPnP off (the default), the server announces nothing and the scan
-    finds nothing.
+    finds nothing. The `hivemind-presence` command comes from the
+    [hivemind-presence repository](https://github.com/JarbasHiveMind/HiveMind-presence).
 
     Most satellites fall back to `default_master` in the stored
     identity file when `--host` is omitted, and error out if that's also unset —
@@ -208,5 +257,6 @@
     mkdocs serve
     ```
     Then open <http://localhost:8000>. Contributions welcome — everything is Markdown under
-    `docs/`, published automatically to
+    `docs/` in the [repository](https://github.com/JarbasHiveMind/HiveMind-community-docs). A push
+    to its `master` branch publishes the site to
     [GitHub Pages](https://jarbashivemind.github.io/HiveMind-community-docs/).

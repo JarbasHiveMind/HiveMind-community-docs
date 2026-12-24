@@ -1,5 +1,13 @@
 # Protocol
 
+<!-- agent-hint
+covers: HiveMessage types, node roles, BUS routing and session NAT, SHARED_BUS, INTERCOM, QUERY, CASCADE, PING, session keys and the protocol version
+source: JarbasHiveMind/HiveMind-core:hivemind_core/protocol.py, JarbasHiveMind/HiveMind-core:hivemind_core/policy.py, JarbasHiveMind/HiveMind-core:hivemind_core/config.py, JarbasHiveMind/HiveMind-core:hivemind_core/scripts.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/message.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/serialization.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/protocol.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/client.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/hive_map.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/noise.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/scripts.py, JarbasHiveMind/hivemind-ovos-agent-plugin:hivemind_ovos_agent_plugin/__init__.py, OpenVoiceOS/ovos-bus-client:ovos_bus_client/message.py
+generated: no
+verify: mkdocs build --strict
+see: ../reference/message-types.md
+-->
+
 A kitchen Pi, a server in the closet, a phone on the couch, maybe a second server
 upstairs — for any of them to talk, they have to agree on two things: what a message
 *looks like*, and where it goes *next*. That agreement is the HiveMind protocol. Every
@@ -24,7 +32,15 @@ connection. Meet them a group at a time.
 ### Payload messages
 
 These are the ones with something *inside*: an OVOS `Message` or raw bytes. For your own
-application data, send a `BUS` message with your own topic, or `BINARY`. If a message is doing actual work, it's almost certainly one of these:
+application data, send a `BUS` message with your own topic. The operator must first grant
+that topic to the client with `hivemind-core allow-msg <topic> <node_id>`
+([CLI reference](../reference/cli.md#allow-msg-blacklist-msg)). Without the grant,
+hivemind-core drops the message and answers with `hive.policy.denied`. `BINARY` carries typed
+payloads only, such as raw audio or a file
+([binary payload types](../reference/message-types.md#binary-payload-types)). The receiver
+ignores a frame that has no known payload type. hivemind-core denies each `BINARY` frame from a
+client whose `allowed_types` list is empty. If a message is doing actual work, it's almost
+certainly one of these:
 
 | Type | Purpose | Direction |
 |---|---|---|
@@ -33,7 +49,8 @@ application data, send a `BUS` message with your own topic, or `BINARY`. If a me
 | **`BINARY`** | Raw binary data (audio, images, files) | Bidirectional |
 
 Ninety-nine percent of the time you'll be sending `BUS`. The other two are for
-special jobs: `SHARED_BUS` mirrors a bus, and `BINARY` carries audio and files.
+special jobs: `SHARED_BUS` mirrors a bus, and `BINARY` carries audio and files (see
+[Audio Binary Protocol](../server/audio-binary-protocol.md)).
 
 ### Transport / routing messages
 
@@ -48,12 +65,17 @@ a plain object. Read the Direction column as the shape of the journey:
 | **`BROADCAST`** | Multi-hop downward — hivemind-core commands all satellites | hivemind-core → All satellites (down the chain) |
 | **`PROPAGATE`** | Flood in all directions — reaches all reachable nodes | Bidirectional |
 | **`QUERY`** | Routed request that one node answers, as a stream of responses | Bidirectional |
-| **`CASCADE`** | Scatter/gather — every node may answer; originator picks best | Bidirectional |
+| **`CASCADE`** | Scatter/gather — each hivemind-core between the originator and the top of the tree can answer; the originator picks one | Bidirectional |
 | **`INTERCOM`** | End-to-end encrypted point-to-point tunnel | To one node, within the [limits below](#intercom-end-to-end-encrypted-peer-to-peer) |
 | **`PING`** | Topology probe — always wrapped inside PROPAGATE | Bidirectional (via PROPAGATE) |
 | **`RENDEZVOUS`** | Store-and-forward mail for a peer that is offline | Bidirectional |
 
-Most of these matter once you have more than one hivemind-core. A one-server hive uses
+`RENDEZVOUS` works only on a hivemind-core that has the optional
+[hivemind-rendezvous](https://github.com/JarbasHiveMind/hivemind-rendezvous) package and
+`rendezvous.enabled` set. Each other hivemind-core answers `not_a_rendezvous_node`. See
+[RENDEZVOUS](../reference/message-types.md#rendezvous).
+
+Most of these matter once you have [more than one hivemind-core](nested-hives.md). A one-server hive uses
 `BROADCAST` for a room announcement, `PROPAGATE` to carry `INTERCOM` between two
 satellites, and `PING` for the hive map. The [Mesh Topology](mesh.md) page shows them in
 motion; the deep dives on `QUERY`, `CASCADE`, `INTERCOM`, and `PING` are further down
@@ -63,7 +85,8 @@ this page.
 
 The last group you'll never send by hand — the library and hivemind-core exchange them
 for you before your first real message even leaves. They're listed here so you recognise
-them in a packet capture, not because you have to do anything with them:
+them in a packet capture, not because you have to do anything with them. The
+[Protocol Specification](../developers/protocol-spec.md) gives the frames in detail:
 
 | Type | Purpose |
 |---|---|
@@ -110,10 +133,11 @@ then walks four steps:
 
 Step 4 is the clever bit — how does a `speak` message that a skill emits *seconds later*
 know which satellite to go back to? The trick is `Message.reply()` (from
-`ovos-bus-client`). It swaps `source` ↔ `destination` on every reply, so every downstream
-skill message, `speak` included, automatically carries the
-originating satellite's peer ID in `destination`. The OVOS agent plugin reads that field and
-sends each reply to the right connection.
+[`ovos-bus-client`](https://github.com/OpenVoiceOS/ovos-bus-client)). It swaps `source` ↔
+`destination` on every reply, so every downstream skill message, `speak` included,
+automatically carries the originating satellite's peer ID in `destination`. The
+[OVOS agent plugin](https://github.com/JarbasHiveMind/hivemind-ovos-agent-plugin) reads that
+field and sends each reply to the right connection.
 
 The upshot for you: you send an utterance and the answer comes back to *your* device, not
 someone else's, without your ever addressing it. Two satellites can ask at the same
@@ -130,7 +154,7 @@ hivemind-core prevents this with a NAT-like rewrite. On the way in, it stamps ea
 `BUS` message from a non-admin client with a Layer-1 session id, `"<session-namespace>:<declared-session-id>"`,
 so a declared `"default"` becomes a namespaced id private to that client before the policy
 chain or the bus ever sees it. The namespace is derived from the client's durable database
-identity, `sha256(hub_salt:client_id)[:16]`, not from the live connection, so it stays the
+identity, `sha256("<public key of hivemind-core>:<client_id>")[:16]`, not from the live connection, so it stays the
 same across a reconnect. It falls back to a per-connection nonce only when no durable
 identity can be resolved. On the way out, `HiveMindClientConnection.send()` strips this
 client's own namespace prefix back off a `BUS` message, so there the client sees the plain
@@ -203,6 +227,8 @@ The sealing is a **hybrid envelope**: a random AES-256-GCM session key is wrappe
 
 `INTERCOM` is usually the payload of a `PROPAGATE`, so it reaches its destination through the mesh. Intermediate nodes forward it without being able to read it. The recipient is not hidden from them. The outer `target_pubkey` field is cleartext, and each node reads it to decide whether to consume the frame or pass it on.
 
+From Python, `client.emit_intercom(message, pubkey)` builds the signed envelope for the public key of the recipient, puts it in a `PROPAGATE` and sends it. Give `pubkey` as a PEM string. See [INTERCOM in the client library](../developers/client-library.md#intercom-end-to-end-satellite-to-satellite).
+
 !!! warning "Origin verification is fail-closed"
     The receiving node verifies the sender's RSA signature (PSS over SHA-256) over the raw ciphertext bytes **before** it delivers the message. For a frame from a client, hivemind-core verifies first and decrypts second. For a frame from its own upstream, it acts as a Python client. The Python client decrypts first, then verifies. For its clients, hivemind-core uses the key of the connection that delivered the frame, pinned from its `HELLO`. An `INTERCOM` for the root that a satellite sends through a child therefore fails, because the root holds the key of the child. A satellite uses its `trusted_keys` and the key of its own hivemind-core. A missing signature, a signature that fails to verify, or no pinned key for the sender each drop the frame. The sender receives no error. hivemind-core does not relay or escalate a frame that it dropped from a client. A `PROPAGATE` or `BROADCAST` from its upstream is different: hivemind-core relays it to its own clients even when it dropped the `INTERCOM` inside.
 
@@ -238,8 +264,23 @@ definite answer from *one* node somewhere above you.
 **Request flow:**
 
 1. A satellite wraps an OVOS `Message` in `HiveMessage(HiveMessageType.QUERY, bus_hive_message)` and sends it to hivemind-core, including a `query_id` in the message metadata.
-2. Each instance in the chain attempts to answer from its local agent. hivemind-core sets no time limit, but the OVOS agent plugin stops after 10 seconds without a reply. If the local agent answers, that instance sends one QUERY response for each `speak` chunk, then a response that wraps `hive.query.complete`. Read responses until that last message.
+2. Each instance in the chain attempts to answer from its local agent. hivemind-core sets no time limit, but the OVOS agent plugin stops after 10 seconds without a reply. The sync client `HiveMessageBusClient` has its own limit, `HiveMindSlaveProtocol.query_timeout` (30 seconds; `0` sets no limit). Each response chunk restarts it. When it expires, the client emits `hive.query.timeout` with `error: "no_answer"` on the bus that you gave to `connect()`. `AsyncHiveMessageBusClient` and `HiveMindHTTPClient` do not start this limit. If the local agent answers, that instance sends one QUERY response for each `speak` chunk, then a response that wraps `hive.query.complete`. Read responses until that last message.
 3. If the local agent does not answer, the instance forwards the QUERY upstream via `query_to_master`. At the top-level master with no upstream, a `hive.query.timeout` error response is returned instead.
+
+Three conditions apply to `QUERY` and `CASCADE`:
+
+- The inner message must be an utterance, `ovos.utterance.handle` or
+  `recognizer_loop:utterance`. No node answers another topic. A `QUERY` then ends with
+  `hive.query.timeout` from the top hivemind-core, and a `CASCADE` gets no response.
+- The utterance topic must be in the `allowed_types` of the client. If not, hivemind-core
+  drops the request and sends `hive.policy.denied`.
+- The client needs `can_escalate` for `QUERY` and `can_propagate` for `CASCADE`. Both flags are
+  on by default. hivemind-core disconnects a client that sends one without the flag, with close
+  code `4003`.
+
+`ESCALATE` and `PROPAGATE` need the same flags. See
+[allow-escalate](../reference/cli.md#allow-escalate-blacklist-escalate) and
+[allow-propagate](../reference/cli.md#allow-propagate-blacklist-propagate).
 
 **Response envelope:**
 
@@ -251,7 +292,7 @@ carries a little bookkeeping. A QUERY response is itself a `HiveMessage(HiveMess
 | `is_response` | `True` |
 | `query_id` | UUID correlating request and response |
 | `originator_peer` | Peer that issued the original request |
-| `responder_peer` | Peer that produced the answer |
+| `responder_peer` | RSA public key of the hivemind-core that produced the answer. It is not a peer ID |
 
 hivemind-core does not process a QUERY response (`is_response = True`) as a new request.
 When a request arrives, it records the connection that the `query_id` came from. It
@@ -264,47 +305,82 @@ accepts each QUERY response that its own hivemind-core sends.
 
 ## Scatter/gather — CASCADE
 
-`QUERY` wants *the* answer from one node. `CASCADE` wants *every* answer from everyone.
-It floods the hive like `PROPAGATE`, but every reachable node that can respond does — and
-the originator gathers the pile and picks a winner. Use it to ask the whole hive a
-question at once: "who's currently playing music?", "what's each node's status?", "which
-of you can handle this?"
+`QUERY` wants *the* answer from one node. `CASCADE` collects an answer from each server that
+can give one. It floods the hive like `PROPAGATE`, and each hivemind-core between the
+originator and the top of the tree answers if its agent can. The originator gathers the
+answers and picks a winner. Use it when more than one hivemind-core above you can answer an
+utterance, and you want to compare the answers.
 
 **Request flow:**
 
 1. A satellite sends `HiveMessage(HiveMessageType.CASCADE, bus_hive_message)` with a `query_id`.
-2. Each instance that receives the CASCADE: (a) tries its local agent and, if it gets a response, sends that back as a CASCADE response; (b) forwards the CASCADE onward to all other connected peers and upstream.
-3. Multiple responses can arrive at the originator from different nodes.
+2. A hivemind-core that receives the CASCADE from one of its clients tries its local agent and
+   sends each answer back as a CASCADE response. It also forwards the CASCADE to its other
+   clients and to its upstream. A hivemind-core that receives the CASCADE from its upstream
+   only forwards it to its own clients, and its agent does not answer. A satellite sends no
+   CASCADE response.
+3. Thus the answers come from the hivemind-core of the originator and from each hivemind-core
+   above it.
 
 **Response collection:**
 
-On the client side, `CascadeAggregator` buffers responses for a configurable `cascade_timeout` (default 5 s). Once the timeout expires — or the expected number of responses has arrived (derived from `HiveMapper.nodes`) — a `cascade_select_callback` picks the winning response and delivers it. Each streamed chunk counts as one response, so a node with a three-sentence answer adds three. The default select callback chooses one at random. Supply your own selector, and group the chunks by `responder_peer`.
+On the client side, `CascadeAggregator` buffers responses for `cascade_timeout` seconds
+(5 by default), counted from the first response. When the time expires, a
+`cascade_select_callback` picks one response, and the client delivers the answer of the node
+that sent it. Set `cascade_timeout` and `cascade_select_callback` on
+`HiveMindSlaveProtocol`, which is `client.protocol`. The default callback picks one response
+at random.
+
+This collection behavior needs `hivemind-bus-client` 1.3.17a1 or later. It keeps one
+aggregator for each `query_id`, and at most 256 of them. Responses to two requests never go
+to one call of the callback. An earlier release keeps one aggregator for all `CASCADE`
+requests, and it puts only the selected message on the bus.
+
+The callback gets a list of messages. Each streamed chunk that arrives before the selection is
+one message in that list, so three such chunks add three. The callback returns one message,
+and that message selects its node. The client puts all the chunks of that node on its bus, in
+order, also the chunks that arrive after the selection. It ignores the later answers of the
+other nodes. To read the answers of all the nodes, register
+`client.on(HiveMessageType.CASCADE, handler)`. Keep the messages that have `is_response` in
+their metadata, and group them by `responder_peer`. The message that wraps
+`hive.query.complete` ends the stream of one responder.
+
+The aggregator also stops early when the number of nodes that responded reaches the number of
+nodes in the `HiveMapper` of the protocol. The protocol adds no node to that map. Thus, after
+the client receives its first `PING`, the callback gets only the first response of each
+request. The client delivers the answer of that node and ignores the other nodes
+([hivemind-websocket-client#414](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/414)).
 
 **Trust model:**
 
 Here's the catch worth remembering. A `QUERY` goes only up your own chain, so a node above
 you normally answers it. hivemind-core matches the `query_id` of the answer to the request,
-but it does not check which node sent the answer. A `CASCADE` answer can come from *anywhere*
-in the hive, including nodes you have no particular reason to trust. So the select callback
+but it does not check which node sent the answer. With the standard software, `CASCADE`
+answers come from each hivemind-core on that chain. Because the sender is not checked, do not
+rely on that: an answer can come from a node in the hive that you have no particular reason to
+trust. So the select callback
 isn't just picking the prettiest reply — it's your one chance to vet who you're listening to before you act on it.
 
 ---
 
 ## PING and topology mapping
 
-Before any of the routing above can work, a node has to know what the hive even *looks
-like* — who's out there, and how many hops away. `PING` is how it finds out, and it
-works by echo rather than reply.
+`PING` is how a node finds out what the hive *looks like* — who's out there, and how many
+hops away. It works by echo rather than reply.
 
 A `PING` is always wrapped inside a `PROPAGATE`, so it floods to every reachable node.
 There's no `PONG`: each node that hears a `PING` simply re-emits *its own* `PING` carrying
 the same `flood_id`, which floods onward in turn. A node answers a `flood_id` once, and it
 forwards and maps each `(flood_id, peer)` pair once. hivemind-core sends one mesh-wide
-answer in `ping_flood_interval` seconds (30 by default). Inside that window it answers only
-the peer that asked. The payload of an answer is small:
-`{flood_id, peer, site_id, timestamp, public_key}`, and a client adds `lang`. `HiveMapper` in `hivemind_bus_client.hive_map` sits and
-watches those echoes come back, and from the pattern it draws a live map of the whole
-hive.
+answer in [`ping_flood_interval`](../reference/config.md#ping_flood_interval) seconds (30 by
+default). Inside that window it answers only the peer that asked. The payload of an answer is
+small: `{flood_id, peer, site_id, timestamp, public_key}`, and a client adds `lang`.
+
+`HiveMapper` in `hivemind_bus_client.hive_map` collects those answers and builds a map of the
+hive. hivemind-core keeps one. A connected Python satellite does not build a map by itself. To
+print the map from a satellite, run [`hivemind-client ping`](../reference/cli.md#ping).
+`--timeout` sets the wait and `--json` prints the raw topology. To build the map in your own
+code, see [Topology mapping](../developers/client-library.md#topology-mapping-ping-flood).
 
 The `flood_id` rule is specific to `PING`. Underneath it sits a generic rule that covers
 `PROPAGATE`, `ESCALATE`, `CASCADE` and `PING` alike: every relaying node appends a `route`
@@ -338,7 +414,7 @@ For the `Session` object and `IntentService` themselves, see the
 | `context["session"]["blacklisted_intents"]` | List of intent names | Enforced by `IntentService` |
 
 And this is where the reply trick from the BUS section pays off: once OVOS calls
-`Message.reply()`, `source` and `destination` swap, so `destination` now holds the
+`Message.reply()`, `source` and `destination` swap, so `destination` holds the
 satellite's peer ID. The OVOS agent plugin listens to every message on the OVOS bus
 (`OVOSAgentProtocol.handle_internal_mycroft()`). It reads that one field and sends the
 answer to that satellite.
@@ -347,24 +423,25 @@ answer to that satellite.
 
 ## Protocol version
 
-Every connection speaks protocol **v3**: the **Noise** handshake
+Every connection to hivemind-core speaks protocol **v3**: the **Noise** handshake
 (`Noise_XXpsk2_25519_ChaChaPoly_SHA256` by default), giving an always-encrypted,
 forward-secret session from an access key and a password. There is no negotiable range of
 older versions to fall back to, and no legacy plaintext or pre-shared-key path. A client
 that cannot complete the v3 Noise handshake is refused: the server closes the connection
-with code `1008` and a reason. A connection that cannot offer v3, for example because it has
+with code `1008` and a reason. A connection that does not complete the handshake in
+`handshake_timeout` seconds (120 by default; `0` sets no limit) is closed with code `1013`
+and the reason `handshake not complete in time`. This is not a refusal, and the client can
+connect again. A connection that cannot offer v3, for example because it has
 no password, gets `this node requires protocol v3 (the Noise handshake)`. With a wrong password,
 the client or the server finds the fault, and only the server gives a reason.
 [Operations](../server/operations.md#connection-errors-and-observability) lists the signs. See
 [Security → There is no legacy path](security.md#there-is-no-legacy-path).
 
-The `ProtocolVersion` enum still enumerates `ZERO`/`ONE`/`TWO`/`THREE` on the wire for
-historical reasons, and `max_protocol_version` still appears in the `HANDSHAKE` payload —
-it is exactly what a v3 client reads to select the Noise handshake. Only `THREE` is ever
-accepted; the earlier rungs of the ladder, and the `min_protocol_version` floor that used to
-gate them, no longer exist. (One footnote to avoid confusion: this `ProtocolVersion` enum is
-a different thing from the binary-serialization `PROTOCOL_VERSION` constant in
-`serialization.py`.)
+The `ProtocolVersion` enum of hivemind-core has the values `ZERO`, `ONE`, `TWO` and `THREE`.
+hivemind-core accepts only `THREE`. The `HANDSHAKE` payload of the server carries
+`max_protocol_version`, and a v3 client reads it to select the Noise handshake. There is no
+`min_protocol_version` key. The `ProtocolVersion` enum is not the binary-serialization
+`PROTOCOL_VERSION` constant in `serialization.py`.
 
 ---
 
@@ -374,4 +451,7 @@ Validated against the HiveMind source:
 
 - [`hivemind_bus_client/message.py`](https://github.com/JarbasHiveMind/hivemind-websocket-client/blob/HEAD/hivemind_bus_client/message.py) — `HiveMessage` and the `HiveMessageType` enum
 - [`hivemind_bus_client/serialization.py`](https://github.com/JarbasHiveMind/hivemind-websocket-client/blob/HEAD/hivemind_bus_client/serialization.py) — JSON/binary serialization and the `PROTOCOL_VERSION` constant
+- [`hivemind_bus_client/protocol.py`](https://github.com/JarbasHiveMind/hivemind-websocket-client/blob/HEAD/hivemind_bus_client/protocol.py) — the satellite side of `QUERY`, `CASCADE` and `PING`
+- [`hivemind_ovos_agent_plugin/__init__.py`](https://github.com/JarbasHiveMind/hivemind-ovos-agent-plugin/blob/HEAD/hivemind_ovos_agent_plugin/__init__.py) — reply delivery (`handle_internal_mycroft`) and `hive.send.downstream`
+- [`ovos_bus_client/message.py`](https://github.com/OpenVoiceOS/ovos-bus-client/blob/HEAD/ovos_bus_client/message.py) — `Message.reply()`
 - [`hivemind_core/protocol.py`](https://github.com/JarbasHiveMind/HiveMind-core/blob/HEAD/hivemind_core/protocol.py) — server/client roles, `binarize` gating, routing, and the `ProtocolVersion` enum

@@ -1,15 +1,23 @@
 # Operations
 
+<!-- agent-hint
+covers: TLS, reverse proxy, systemd service, rejected connections, bus events, multiple instances and health checks of hivemind-core.
+source: JarbasHiveMind/HiveMind-core:hivemind_core/protocol.py, JarbasHiveMind/HiveMind-core:hivemind_core/service.py, JarbasHiveMind/HiveMind-core:hivemind_core/config.py, JarbasHiveMind/HiveMind-core:hivemind_core/scripts.py, JarbasHiveMind/hivemind-websocket-protocol:hivemind_websocket_protocol/__init__.py, JarbasHiveMind/hivemind-websocket-protocol:hivemind_websocket_protocol/_client_ip.py, JarbasHiveMind/hivemind-websocket-protocol:hivemind_websocket_protocol/health.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/identity.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/scripts.py, JarbasHiveMind/HiveMind-presence:hivemind_presence/scripts.py, OpenVoiceOS/ovos-installer:ansible/roles/ovos_installer/defaults/main.yml
+generated: no
+verify: mkdocs build --strict
+see: docker.md
+-->
+
 Getting a hive running is the easy part; keeping one up, encrypted, and observable while
 real people lean on it is the day-2 job. This page is the operator's toolkit — turning on
-TLS, tucking hivemind-core behind a reverse proxy, running it as a managed service,
+TLS, tucking [hivemind-core](https://github.com/JarbasHiveMind/HiveMind-core) behind a reverse proxy, running it as a managed service,
 watching who connects and who gets turned away, and growing past a single instance. None
 of it needs special flags: `hivemind-core listen` takes none. It's all
 `~/.config/hivemind-core/server.json` and the ordinary system tooling you already know.
 
 !!! abstract "In a nutshell"
     - TLS is configured per network protocol in `server.json`, or terminated at a reverse proxy in front of `hivemind-core`.
-    - `hivemind-core` emits `hive.client.connect` / `disconnect` / `connection.error` events on the OVOS messagebus, and logs most rejected connections at `ERROR`.
+    - `hivemind-core` emits `hive.client.connect` / `disconnect` / `connection.error` events on the [OVOS messagebus](https://openvoiceos.github.io/beta-technical-manual/bus-service/), and logs most rejected connections at `ERROR`.
     - SQLite and JSON backends are single-node; Redis is the shared backend for running multiple `hivemind-core` instances against one store.
 
 ---
@@ -17,8 +25,10 @@ of it needs special flags: `hivemind-core listen` takes none. It's all
 ## TLS
 
 TLS is configured **per network protocol** in `server.json`, not on the command line. The
-relevant keys live under `network_protocol.hivemind-websocket-plugin` (and the HTTP
-plugin, if used):
+relevant keys live under `network_protocol.hivemind-websocket-plugin`, the
+[WebSocket listener](https://github.com/JarbasHiveMind/hivemind-websocket-protocol) (and the
+[HTTP plugin](https://github.com/JarbasHiveMind/hivemind-http-protocol), if used). See also
+[Transports](transports.md).
 
 ```json
 {
@@ -37,16 +47,30 @@ plugin, if used):
 Set `ssl` to `true` and point `cert_dir`/`cert_name` at the certificate to serve
 (`<cert_dir>/<cert_name>.crt` and `.key`). `cert_dir` must be an absolute path, because `~`
 is not expanded. Without the key, the server uses `hivemind` in the user data folder. If
-the files do not exist, the server creates a self-signed certificate. TLS is off by default.
+neither file exists, the server creates a self-signed certificate and key. If only one of the
+two files exists, the listener does not start, and the log names the missing file. The server
+does not overwrite the file that is there. This needs `hivemind-websocket-protocol` 1.0.13a1 or
+later and, for the HTTP plugin, `hivemind-http-protocol` 0.0.23a1 or later. TLS is off by
+default.
 
 **Self-signed vs real certificates.** On a trusted local network a self-signed
 certificate is sufficient; satellites must then be told to accept it by passing the
 self-signed-cert flag on their connect commands: `--selfsigned` for
-`hivemind-voice-sat`/`hivemind-voice-relay`, `--self-signed` for HiveMind-cli. For
+[`hivemind-voice-sat`](../satellites/voice-sat.md)/[`hivemind-voice-relay`](../satellites/voice-relay.md),
+`--self-signed` for [HiveMind-cli](../satellites/cli.md). For
 anything exposed beyond the LAN, serve a CA-issued certificate so
 satellites validate it normally — or terminate TLS at a reverse proxy (below) and leave
 `hivemind-core` itself plaintext on the loopback interface. See
 [Security](../concepts/security.md) for the certificate guidance.
+
+A satellite must also connect with a `wss://` address, for example
+`--host wss://192.168.1.10`. The voice satellite and the voice relay add `ws://` to a host
+with no scheme, and a TLS listener does not accept that. HiveMind-cli refuses a host with no
+scheme.
+
+To store the address in the [identity file](../concepts/security.md#identity-file),
+give it as the `--host` value of `set-identity`. The command keeps the values that the file
+already has. When the application has no identity file of its own, give all the values.
 
 ---
 
@@ -58,7 +82,59 @@ certificate on `443` and forwards to `hivemind-core` on `127.0.0.1:5678`, upgrad
 WebSocket connection. When you do this, do **not** also expose `5678`/`5679` directly to
 the internet — only the proxy should be reachable.
 
-The Docker deployment guide covers a concrete proxy setup; see
+This nginx example is for a proxy on the same host:
+
+```nginx
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen 443 ssl;
+    server_name hive.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/hive.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/hive.example.com/privkey.pem;
+
+    location = /_healthz { return 404; }
+
+    location / {
+        proxy_pass http://127.0.0.1:5678;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Host $host;
+        proxy_read_timeout 86400;
+    }
+}
+```
+
+In `server.json`, bind the listener to the loopback address and name the proxy that
+`hivemind-core` can trust:
+
+```json
+{
+  "network_protocol": {
+    "hivemind-websocket-plugin": {
+      "host": "127.0.0.1",
+      "port": 5678,
+      "ssl": false,
+      "trusted_proxy_cidrs": ["127.0.0.1/32"]
+    }
+  }
+}
+```
+
+Without `trusted_proxy_cidrs`, `hivemind-core` sees the proxy address for every satellite.
+The [limit of failed handshakes per IP address](../reference/config.md#handshake_failures_per_key-handshake_failures_per_ip-handshake_failure_window)
+then applies to all satellites together. The proxy must send the `X-Forwarded-For` or
+`X-Real-IP` header.
+
+The command [`hivemind-core set-bind-host 127.0.0.1`](../reference/cli.md#set-bind-host) also
+sets the bind address. Restart `hivemind-core` after the change. Satellites then connect with
+`--host wss://hive.example.com --port 443`. For a container deployment, see
 [Docker Deployment](docker.md#with-ssl-via-reverse-proxy).
 
 ---
@@ -73,7 +149,7 @@ Run `hivemind-core` as a managed service. Reuse the unit from the
 [Unit]
 Description=HiveMind Core
 After=network.target ovos-messagebus.service
-Requires=ovos-messagebus.service
+Wants=ovos-messagebus.service
 
 [Service]
 Type=simple
@@ -92,19 +168,32 @@ sudo systemctl enable hivemind-core
 sudo systemctl start hivemind-core
 ```
 
-The `After=`/`Requires=ovos-messagebus.service` lines are for an **OVOS skills server**,
-whose agent protocol talks to `ovos-messagebus`. They start the bus first. If the bus is late,
+The `After=`/`Wants=ovos-messagebus.service` lines are for an **OVOS skills server**,
+whose agent protocol talks to `ovos-messagebus`. They start the bus first when
+`ovos-messagebus.service` is a **system** unit. If the bus is late or absent,
 `hivemind-core` still starts and reconnects by itself. An
-[A2A server](a2a-server.md) or [persona server](persona-server.md) does not require `ovos-messagebus`
-— drop those two lines if you are not running OVOS.
+[A2A server](a2a-server.md) or [persona server](persona-server.md) does not require `ovos-messagebus`.
+If you are not running OVOS, delete the `Wants=` line and remove `ovos-messagebus.service`
+from `After=`.
+
+A pip install of `ovos-messagebus` makes no unit. [ovos-installer](https://github.com/OpenVoiceOS/ovos-installer)
+makes user units, except on a Raspberry Pi with performance tuning, where it makes system units.
 
 ---
 
 ## Connection errors and observability
 
 When `hivemind-core` rejects a connection, it closes the socket with code `1008` and a reason,
-such as `invalid api key`. If it cannot read the client database, the code is `1011` and the
-reason is `client database unavailable`. A current client logs that reason. Server-side, `hivemind-core` emits
+such as `invalid api key`. `hivemind-bus-client` 1.0.7a1 or later logs the reason when a `1008`
+close refuses its identity. If `hivemind-core` cannot read the client database, the code is
+`1011` and the reason is `client database unavailable`.
+
+A connection also has a time limit for its handshake: `handshake_timeout` in `server.json`. The
+default is `120` seconds, and `0` sets no limit. After that time, `hivemind-core` closes the
+connection with code `1013` and the reason `handshake not complete in time`. It logs this at
+`WARNING` and emits no `hive.client.connection.error`.
+
+Server-side, `hivemind-core` emits
 internal-bus events on the OVOS messagebus that its agent protocol is wired to (in OVOS
 mode this is `ovos-messagebus`):
 
@@ -133,8 +222,9 @@ ends the v3 handshake of a valid key. Then `error` is
 `protocol v3 handshake failed`, and the log line is
 `rejecting <peer>: the protocol v3 Noise handshake failed`.
 
-A connection that cannot offer the v3 Noise handshake — no Noise primitive available, or no password presented — is rejected
-the same way, via `handle_invalid_protocol_version`, which emits `{"error": "protocol
+A connection that cannot offer the v3 Noise handshake is rejected the same way. This occurs when
+the server has no Noise primitive, or when the client record in the server database has no
+password. `handle_invalid_protocol_version` then emits `{"error": "protocol
 error", "peer": <peer>}` on the same event. It also logs
 `rejecting <peer>: this node requires protocol v3 (the Noise handshake) and this connection
 cannot offer it` at `WARNING` and
@@ -161,8 +251,10 @@ password is correct, but the Noise key is not the pinned one:
 With a wrong password, the signs of the second row occur one time for each start of the satellite. The next attempts of the same
 process give the signs of the first row. In both rows the satellite logs
 `protocol v3 Noise handshake FAILED (wrong password or tampered negotiation)`, so look in the log of
-the satellite first. `hivemind-client test-identity` also reports `could not reach HiveMind` for a wrong
-password. After too many failures it reports `too many failed handshakes`.
+the satellite first. For a wrong password, `hivemind-client test-identity` reports
+`HiveMind refused this identity: the password is wrong: the server rejected the Noise PSK derived from it`.
+This message needs `hivemind-bus-client` 1.3.16a1 or later. After too many failures it reports
+`too many failed handshakes`.
 
 `hivemind-core` refuses the next handshake after 5 failures of one access key, or 20 from one IP
 address, in 60 seconds. The
@@ -209,12 +301,20 @@ more than one instance against the same state:
 
 - **SQLite** (default) and **JSON** are single-node — the database is a local file; only
   one `hivemind-core` process should own it.
-- **Redis** ([`hivemind-redis-database`](../concepts/databases.md)) is the shared backend.
+- **Redis** ([`hivemind-redis-database`](https://github.com/JarbasHiveMind/hivemind-redis-database)) is the shared backend.
   Point multiple `hivemind-core` instances at the same Redis and they share client
   records and permissions, so you can run several instances (behind a load balancer, or for
   redundancy) without each maintaining its own client list. Add a client once and every
   instance sees it. A satellite pins the key of its server, so it refuses an instance that has a
   different server identity.
+
+Give all instances the same server identity, because the Redis database does not hold it. After
+the first instance accepts one satellite, copy its identity directory to each other instance
+before you start that instance.
+
+The directory is `~/.config/hivemind/hivemind-core/`, or
+`~/.config/hivemind/` when only the shared identity file exists. It holds private keys, so copy
+it over a secure channel.
 
 Select the backend in `server.json` under the `database` block; the same configuration is
 read by `listen` and by every client-management command, so they all operate on the same
@@ -238,13 +338,18 @@ practical rather than built-in:
   bus, with no `hive.client.disconnect` immediately after it, confirms an end-to-end healthy path.
 - **Service liveness.** Under systemd, `systemctl is-active hivemind-core` and the
   `Restart=on-failure` policy cover process-level health; pair that with the socket probe
-  above for the network path.
-- **Presence announce/scan.** When the optional `hivemind-presence` package is installed
+  above for the network path. A listener can fail to start, for example when its port is in use,
+  when only one of the `.crt` and `.key` files exists, or when it cannot write a
+  self-signed certificate. The process does not stop. `systemctl is-active` then shows
+  `active`, and systemd does not restart the service. When no listener is left, the log has
+  `Every network protocol has stopped, this node no longer accepts clients`.
+- **Presence announce/scan.** When the optional
+  [`hivemind-presence`](https://github.com/JarbasHiveMind/HiveMind-presence) package is installed
   and enabled, `hivemind-core listen` starts the announcer itself as a background thread
   in the same process; a `hivemind-presence scan` should then find its announcement on the
   local network — a coarse confirmation that the node is reachable and advertising. Both sides
   also need the `zeroconf` package, unless UPnP is enabled. Without it the announcer starts but
-  advertises nothing. The
+  advertises nothing. With UPnP, run the scan with `hivemind-presence scan --upnp true`. The
   package not being installed, or presence being disabled in config, does not by itself
   mean `hivemind-core` is down.
 
@@ -252,7 +357,7 @@ practical rather than built-in:
 
 ## Next
 
-- [Docker Deployment](docker.md) — containerized `hivemind-core`, Redis, and the reverse-proxy setup.
+- [Docker Deployment](docker.md) — containerized `hivemind-core`, Redis, and TLS notes for containers.
 - [Database Backends](../concepts/databases.md) — single-node vs shared (Redis) state.
 - [Security](../concepts/security.md) — certificates, keys, and permissions.
 - [Discovery](../concepts/discovery.md) — presence announce/scan for health and reach.
@@ -265,3 +370,5 @@ Validated against the HiveMind source:
 
 - [`hivemind_core/protocol.py`](https://github.com/JarbasHiveMind/HiveMind-core/blob/HEAD/hivemind_core/protocol.py) — the `hive.client.connect` / `disconnect` / `connection.error` events and the invalid-key vs protocol-version rejection paths
 - [`hivemind_core/config.py`](https://github.com/JarbasHiveMind/HiveMind-core/blob/HEAD/hivemind_core/config.py) — the `server.json` schema, per-protocol TLS keys, and the database block
+- [`hivemind_core/service.py`](https://github.com/JarbasHiveMind/HiveMind-core/blob/HEAD/hivemind_core/service.py) — listener threads, presence start, and the server identity
+- [`hivemind_websocket_protocol/__init__.py`](https://github.com/JarbasHiveMind/hivemind-websocket-protocol/blob/HEAD/hivemind_websocket_protocol/__init__.py) — TLS certificates, trusted proxy addresses, and close reasons of the WebSocket listener

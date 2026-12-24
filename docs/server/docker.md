@@ -1,4 +1,11 @@
 # Docker Deployment
+<!-- agent-hint
+covers: Running hivemind-core in Docker, with its mounts, agent, Redis backend, persona container and management commands.
+source: JarbasHiveMind/HiveMind-core:hivemind_core/config.py, JarbasHiveMind/HiveMind-core:hivemind_core/scripts.py, JarbasHiveMind/HiveMind-core:hivemind_core/service.py, JarbasHiveMind/hivemind-ovos-agent-plugin:hivemind_ovos_agent_plugin/__init__.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/identity.py, JarbasHiveMind/hivemind-websocket-protocol:hivemind_websocket_protocol/__init__.py, JarbasHiveMind/hivemind-sqlite-database:hivemind_sqlite_database/__init__.py
+generated: no
+verify: mkdocs build --strict
+see: ovos-server.md
+-->
 
 Prefer to keep hivemind-core boxed up — one command to start, one to stop, nothing
 scattered across your host? Docker is a clean way to run it: the server and its OVOS
@@ -8,7 +15,7 @@ hosts, ports, agent and database only from the `server.json` file you mount into
 container, exactly the same file you'd edit on bare metal.
 
 !!! abstract "In a nutshell"
-    - No published image contains hivemind-core and OVOS together. Run `smartgic/hivemind-listener` for hivemind-core alone, or build the `hivemind-skills-server-docker` compose stack locally.
+    - No published image contains hivemind-core and OVOS together. Run `smartgic/hivemind-listener:alpha` for hivemind-core alone. The `alpha` tag is required, because this page describes the prereleases of hivemind-core. Collaborators of the private `hivemind-skills-server-docker` repository can build its compose stack locally.
     - Hosts, ports, agent and database are not set by environment variables. They come from the `server.json` file mounted into the non-root `hivemind` user's config directory.
     - The stack runs hivemind-core with `network_mode: host`. SQLite is the default guest list; add Redis when several instances share one.
 
@@ -20,12 +27,23 @@ No published image contains both hivemind-core and the OVOS stack. Containers ar
   built `FROM debian:trixie-slim` with a non-root `hivemind` user), or
 - **run from the `smartgic/*` images** published from
   [`hivemind-docker`](https://github.com/JarbasHiveMind/hivemind-docker), which also has a
-  Compose file for them. `smartgic/hivemind-listener` runs `hivemind-core listen`. The
+  Compose file for them. `smartgic/hivemind-listener:alpha` runs `hivemind-core listen`. Use the
+  `alpha` tag, because `latest` is the stable channel, and its hivemind-core has no SQLite default,
+  no `add-client --allow` and no `set-bind-host`. The
   registry is `docker.io/smartgic`, with a mirror at
   `ghcr.io/jarbashivemind/hivemind-docker`.
 
 The examples below follow the `hivemind-skills-server-docker` stack, which builds
-its hivemind image locally.
+its hivemind image locally. That repository is private, so only its collaborators can
+build the stack.
+
+Related: [HiveMind-core](https://github.com/JarbasHiveMind/HiveMind-core) ·
+[Running OpenVoiceOS in containers](https://openvoiceos.github.io/beta-technical-manual/docker-deployment/) ·
+[Configuration](../reference/config.md) ·
+[Environment variables](../reference/config.md#environment-variables) ·
+[CLI commands](../reference/cli.md) ·
+[Database Backends](../concepts/databases.md) ·
+[Operations](operations.md)
 
 ---
 
@@ -40,14 +58,22 @@ non-root `hivemind` user:
 
 ```
 /home/hivemind/.config/hivemind-core   # server.json lives here
-/home/hivemind/.config/hivemind        # _identity.json
+/home/hivemind/.config/hivemind        # hivemind-core/_identity.json and the server keys
 /home/hivemind/.local/share/hivemind   # certificates
 /home/hivemind/.local/share/hivemind-core   # clients.db (default SQLite database)
 ```
 
+Keep the `.config/hivemind` folder. If the server key changes, satellites that pinned the old
+key refuse to connect.
+
 The paths are under `/home/hivemind`, not `/root`, because the image runs as the
 unprivileged `hivemind` user. Mount the `hivemind-core` data folder when you use the default
 SQLite database. Without that mount, a new container starts with no clients.
+
+Create the host folders before the first start, and make them writable for the container
+user. If a folder does not exist, Docker creates it as `root`, and the `hivemind` user cannot
+write to it. To see the user ID of that user, run
+`docker compose run --rm --no-deps --entrypoint id hivemind_core`.
 
 ---
 
@@ -75,7 +101,8 @@ services:
 ```
 
 This block is for SQLite, the default. For Redis, use the services in [Redis backend](#redis-backend).
-If you use SQLite, remove each `hivemind_redis` service from the file. If such a
+If you use SQLite, remove each `hivemind_redis` service and each `depends_on` entry that
+names it. Also remove a Redis `database` block from `server.json`. If such a
 service already runs, `docker compose up -d --remove-orphans` removes its container.
 
 `HIVEMIND_SERVER_CONFIG_FOLDER` is a host directory holding your `server.json`;
@@ -87,6 +114,24 @@ backend.
     and friends from a `.env` file you create next to `docker-compose.yml`. The
     stack ships an example `.env` directly (there is no separate `.env.example`) —
     copy it, fill in your host paths and ports, then `docker compose up`.
+
+The SQLite block above reads these three values. Write them in `.env` with absolute paths,
+and do not commit the file:
+
+```text
+HIVEMIND_CONFIG_FOLDER=/home/<user>/hivemind/identity
+HIVEMIND_SERVER_CONFIG_FOLDER=/home/<user>/hivemind/config
+HIVEMIND_SHARE_FOLDER=/home/<user>/hivemind/share
+```
+
+!!! note "hivemind-core needs an agent"
+    The default agent is the [OpenVoiceOS](https://openvoiceos.github.io/beta-technical-manual/)
+    plugin. It connects to the OVOS messagebus at `127.0.0.1:8181`. The compose block above starts
+    no messagebus. Run `ovos-messagebus` and `ovos-core` on the same host, or set `host` and
+    `port` in the `hivemind-ovos-agent-plugin` sub-block of the
+    [`agent_protocol`](../reference/config.md#agent_protocol) block in `server.json`.
+    Without the messagebus, hivemind-core starts and answers an utterance with the error code
+    `backend_unavailable`.
 
 Start:
 
@@ -100,8 +145,8 @@ View logs:
 docker compose logs -f hivemind_core
 ```
 
-> The stack uses `network_mode: host`, so the WebSocket (5678) and HTTP (5679)
-> listeners are reachable directly on the host, and `ports:` has no effect
+> The stack uses `network_mode: host`, so each listener that `server.json` enables (WebSocket
+> on 5678, HTTP on 5679) is reachable directly on the host, and `ports:` has no effect
 > for `hivemind_core`. It does have an effect for Redis, which does not use the host network.
 
 ---
@@ -128,9 +173,11 @@ It is **not** selected by an environment variable — set it in the `database` b
 
 Redis holds the access key and the password of each client, so it needs a password of its own.
 Use only letters and digits in it. Write the password and the port from `server.json` in the `.env`
-file next to `docker-compose.yml`. Do not commit this file:
+file next to `docker-compose.yml`. Add `DATA_BASE_DIR`, the host folder for the Redis data.
+Do not commit this file:
 
 ```text
+DATA_BASE_DIR=/home/<user>/hivemind/data
 HIVEMIND_REDIS_PORT=6379
 HIVEMIND_REDIS_PASSWORD=<redis password>
 ```
@@ -181,15 +228,27 @@ The correct answer is `NOAUTH Authentication required.` The answer `PONG` means 
 The default backend is SQLite (stdlib, transactional); switch to Redis only if you
 need it for a multi-instance / shared-store deployment.
 
+The clients of the SQLite database do not move to Redis when you change `server.json`. Add each
+client again with `hivemind-core add-client`. `hivemind-core migrate-db` cannot write to a Redis
+that has a password. See
+[Migrating between backends](../concepts/databases.md#migrating-between-backends).
+
 ---
 
 ## Persona service
 
-The same stack can run a [persona server](persona-server.md) container (`hivemind_persona`,
-built from `Dockerfile.persona`, which is `FROM smartgic/hivemind-base`) that exposes
-HiveMind to OpenAI/Ollama-compatible apps. Its `VOICE_SAT_*` env vars are *client
-credentials* it uses to connect back to `hivemind_core`; they must first be provisioned
-with `hivemind-core add-client`.
+The same stack can run a `hivemind_persona` container (built from `Dockerfile.persona`, which
+is `FROM smartgic/hivemind-base`) that exposes HiveMind to OpenAI/Ollama-compatible apps. It is
+a client of `hivemind_core`. It is not the [Persona Server](persona-server.md), which makes
+hivemind-core itself answer from an LLM.
+
+The `VOICE_SAT_*` env vars of the container are its *client credentials*. Create them with
+`hivemind-core add-client` before you start it. Allow the message type that carries utterances,
+because a client without an allowed type is denied on every message:
+
+```bash
+docker compose exec hivemind_core hivemind-core add-client --name persona --allow recognizer_loop:utterance
+```
 
 ---
 
@@ -199,7 +258,17 @@ For production you can terminate TLS at a reverse proxy (nginx, Caddy) in front 
 `hivemind-core`, or enable TLS natively per network protocol in `server.json`
 (`network_protocol.<plugin>.ssl = true`, plus `cert_dir`/`cert_name`).
 
-When proxying, don't also expose 5678/5679 directly to the internet.
+When proxying, don't also expose 5678/5679 directly to the internet. With the host network,
+`ports:` cannot limit the listeners, and by default they listen on `0.0.0.0`. For a proxy on the
+same host, bind them to the loopback address and restart the container:
+
+```bash
+docker compose exec hivemind_core hivemind-core set-bind-host 127.0.0.1
+docker compose restart hivemind_core
+```
+
+To keep the real client address behind the proxy, set `trusted_proxy_cidrs` to `127.0.0.1/32`
+in the WebSocket block of `server.json`. See [Operations: Reverse proxy](operations.md#reverse-proxy).
 
 ---
 
@@ -209,8 +278,9 @@ Run the CLI inside the container. Use the real service name and a **positional**
 node ID:
 
 ```bash
-# Add a client
-docker compose exec hivemind_core hivemind-core add-client --name "living-room"
+# Add a client and allow it to send utterances, under both names of that message type.
+# A client without an allowed type is denied on every message.
+docker compose exec hivemind_core hivemind-core add-client --name "living-room" --allow ovos.utterance.handle --allow recognizer_loop:utterance
 
 # List clients
 docker compose exec hivemind_core hivemind-core list-clients
@@ -230,7 +300,8 @@ docker compose exec hivemind_core hivemind-core blacklist-skill "skill-homeassis
 ## Troubleshooting
 
 **Satellite cannot reach `hivemind-core`**: with `network_mode: host`, check the host's port
-5678 (and 5679) is reachable from the satellite network and not firewalled.
+5678 (and 5679, if the HTTP transport is enabled) is reachable from the satellite network and
+not firewalled.
 
 **Cannot connect to Redis**: verify Redis is running (`docker compose ps hivemind_redis`) and that the
 `database` block in `server.json` has the right host, and the port and password from `.env`.
@@ -245,7 +316,7 @@ clients of their own. `hivemind-core list-clients` does not always show such a c
 4. Do the check again. Continue only when the answer is `NOAUTH Authentication required.`
 5. If other machines could connect, delete all client records:
    `docker compose exec hivemind_redis redis-cli -a '<redis password>' flushall`
-6. Run `docker compose restart hivemind_core`, because it reads `server.json` only when it starts.
+6. Run `docker compose restart hivemind_core`, because it opens the client database only when it starts.
 7. If you deleted the records, add each client again, with a new access key and password.
 
 **Config changes ignored**: confirm your `server.json` is on the host folder mounted at
@@ -256,9 +327,8 @@ change. The persona file is read once at startup.
 
 ## Source
 
-Validated against the HiveMind source. `hivemind-skills-server-docker` is a private
-repository — the three links below resolve only for collaborators; ask a maintainer for
-access.
+`hivemind-skills-server-docker` is a private repository, so the first three links resolve only
+for its collaborators. Ask a maintainer for access.
 
 - [`docker-compose.yml`](https://github.com/JarbasHiveMind/hivemind-skills-server-docker/blob/HEAD/docker-compose.yml) — the compose stack, mounts, `network_mode: host`, and Redis service
 - [`Dockerfile.hivemind`](https://github.com/JarbasHiveMind/hivemind-skills-server-docker/blob/HEAD/Dockerfile.hivemind) — `FROM debian:trixie-slim`, non-root `hivemind` user, `ovos/hivemind-server` image

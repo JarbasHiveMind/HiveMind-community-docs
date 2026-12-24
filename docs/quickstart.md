@@ -1,8 +1,15 @@
 # Quick Start
+<!-- agent-hint
+covers: one hivemind-core server with OpenVoiceOS and one voice satellite on a LAN, from install to a first spoken answer
+source: JarbasHiveMind/HiveMind-core:pyproject.toml, JarbasHiveMind/HiveMind-core:hivemind_core/scripts.py, JarbasHiveMind/HiveMind-core:hivemind_core/policy.py, JarbasHiveMind/HiveMind-core:hivemind_core/protocol.py, JarbasHiveMind/HiveMind-core:hivemind_core/config.py, JarbasHiveMind/HiveMind-voice-sat:pyproject.toml, JarbasHiveMind/HiveMind-voice-sat:hivemind_voice_satellite/__main__.py, JarbasHiveMind/HiveMind-voice-sat:hivemind_voice_satellite/service.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/scripts.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/identity.py, JarbasHiveMind/hivemind-ovos-agent-plugin:hivemind_ovos_agent_plugin/__init__.py, JarbasHiveMind/hivemind-persona-agent-plugin:pyproject.toml, OpenVoiceOS/ovos-config:ovos_config/mycroft.conf, OpenVoiceOS/ovos-core:pyproject.toml, OpenVoiceOS/ovos-messagebus:pyproject.toml, OpenVoiceOS/ovos-spec-tools:ovos_spec_tools/messages.py
+generated: no
+verify: mkdocs build --strict
+see: satellites/voice-sat.md
+-->
 
 By the end of this page you'll say "hey mycroft, what time is it?" to one device and
 hear the answer come back — proof that the whole path works. It takes about ten minutes:
-stand up hivemind-core on a machine you own, hand a satellite a key, and watch it join.
+stand up [hivemind-core](https://github.com/JarbasHiveMind/HiveMind-core) on a machine you own, hand a satellite a key, and watch it join.
 Everything after that is just adding more devices.
 
 ## What you're building
@@ -17,27 +24,30 @@ over your LAN:
  │  (hivemind-core listen)     │◄─ ws ────►│  (hivemind-voice-sat)    │
  │                             │  :5678    │                          │
  │  • client permissions       │           │  • microphone            │
- │  • OVOS skills (ovos-core)  │           │  • wakeword              │
- │  • intents / reasoning      │           │  • VAD                   │
- │                             │           │  • STT + TTS plugins     │
+ │                             │           │  • wakeword              │
+ │  ovos-core + messagebus     │           │  • VAD                   │
+ │  • OVOS skills, intents     │           │  • STT + TTS plugins     │
  └─────────────────────────────┘           └──────────────────────────┘
 ```
 
 The voice satellite captures audio and turns it into text, then sends that text to
-hivemind-core; hivemind-core runs the skill and sends a spoken reply back. (Other
-satellite types push more of that work onto the server — see
-[Choosing a Satellite](satellites/index.md).)
+hivemind-core. hivemind-core checks the permissions of the client and passes the text to
+[`ovos-core`](https://github.com/OpenVoiceOS/ovos-core) over the OVOS messagebus, and
+`ovos-core` runs the skill. The reply comes back as text, and the satellite speaks it.
+
+Other satellite types push more of that work onto the server. See
+[Choosing a Satellite](satellites/index.md).
 
 !!! tip "Just want the simplest possible first run — an LLM to chat with, no OVOS?"
     This guide builds a full **voice assistant** on OpenVoiceOS. If you'd rather stand up
     a plain **LLM/chatbot**, follow the
     [Persona Server](server/persona-server.md) guide instead. It needs the
-    `hivemind-persona-agent-plugin` package and one change in `server.json`. The HiveMind half — pairing
-    a client, connecting a satellite — is identical; you just skip the OVOS install and
+    [`hivemind-persona-agent-plugin`](https://github.com/JarbasHiveMind/hivemind-persona-agent-plugin) package and one change in `server.json`. The HiveMind half (pairing
+    a client, connecting a satellite) is identical. You just skip the OVOS install and
     point hivemind-core at a persona backend. Pick one path and follow it start to finish.
 
 !!! abstract "In a nutshell"
-    - Install `ovos-core` with its skills + `ovos-messagebus` (the assistant), then `hivemind-core` (the gateway), then register a client and connect a satellite with its access key and password.
+    - Install `ovos-core` with its skills + [`ovos-messagebus`](https://github.com/OpenVoiceOS/ovos-messagebus) (the assistant), then `hivemind-core` (the gateway). Register a client, grant it the utterance message types, and connect a satellite with its access key and password.
     - `hivemind-core listen` runs with sensible defaults — no config file needed for a first run.
     - Success is a full round trip: wakeword → speech → the server's skill → a spoken answer on the satellite.
 
@@ -58,8 +68,9 @@ flag is required: the HiveMind and OVOS line that this guide describes ships as
 prereleases. Without it you get an older `hivemind-core` that does not start on a new
 install. With `pip` the same flag is `--pre`: `pip install --pre hivemind-core`.
 
-Create a virtual environment on each machine, and activate it in every terminal that you
-use:
+Each machine needs Python 3.11 or later. Create a virtual environment on each machine, and
+activate it in every terminal that you use. If the system Python is older than 3.11, run
+`uv venv --python 3.11` in place of `uv venv`:
 
 ```bash
 uv venv
@@ -80,6 +91,7 @@ The `plugins` extra installs the intent engines, and `skills-essential` installs
 skills, such as date and time. A plain `ovos-core` has neither.
 
 See the [OVOS documentation](https://openvoiceos.github.io/beta-technical-manual) for a full OVOS setup.
+For the HiveMind side of an OVOS server, see [OVOS Skills Server](server/ovos-server.md).
 
 ---
 
@@ -103,8 +115,8 @@ That's the whole command — **no configuration required for a first run.** `lis
 no flags; it comes up with sensible defaults and accepts satellite connections on port
 5678 (WebSocket). HTTP is an [optional transport](server/transports.md). When you later want to change ports, turn on TLS, or
 switch the database backend, those live in `~/.config/hivemind-core/server.json` — see
-[Server Configuration](reference/config.md), or run `hivemind-core print-config` to see
-what's currently in effect. For now, leave it on defaults and move on.
+[Server Configuration](reference/config.md), or run `hivemind-core print-config` to print the
+configuration in effect. Keep the defaults for the first run.
 
 ---
 
@@ -170,7 +182,7 @@ A denial is reported on both sides. The server logs a `policy denied` line at IN
 level and sends the client a `hive.policy.denied` bus message with the denied type, a
 code and a reason. This holds for every denial, a denied binary payload included.
 
-`HiveMind-voice-sat` logs each denial at WARNING. If the denied type
+[`HiveMind-voice-sat`](https://github.com/JarbasHiveMind/HiveMind-voice-sat) logs each denial at WARNING. If the denied type
 is an utterance, `recognizer_loop:utterance` or `ovos.utterance.handle`, it also plays
 the error sound, so you hear that hivemind-core refused instead of getting silence. A denial
 of any other type is in the satellite log only. Read both logs.
@@ -179,8 +191,8 @@ of any other type is in the satellite log only. Read both logs.
 
 ## Step 6 — Install and configure the satellite (ON THE SATELLITE)
 
-Now move to the device that will do the listening. Pick a satellite package — for a full
-voice satellite:
+Go to the device that will do the listening. Pick a satellite package. For a full
+voice satellite, run these commands:
 
 ```bash
 # Debian/Ubuntu: the ALSA microphone plugin compiles against these
@@ -195,8 +207,9 @@ microphone plugin.
 
 Not sure which satellite fits your hardware? See [Choosing a Satellite](satellites/index.md).
 
-`HiveMind-voice-sat` also installs the `hivemind-client` CLI, used below to register the
-satellite's identity. Hand it the credentials from Step 4 by writing its identity file:
+`HiveMind-voice-sat` also installs the `hivemind-client` CLI from
+[hivemind-websocket-client](https://github.com/JarbasHiveMind/hivemind-websocket-client).
+You use it below to register the satellite's identity. Hand it the credentials from Step 4 by writing its identity file:
 
 ```bash
 hivemind-client --app voice-sat set-identity \
@@ -277,8 +290,8 @@ plus Steps 6 to 8 (connect) again.
 
 ## Legacy and spec message type names
 
-OVOS is renaming its bus topics to an `ovos.*` namespace, and both spellings are on the
-wire during the move. A client record keeps the type exactly as you typed it, so
+An OVOS bus topic can have two spellings: a legacy name and a spec name in the `ovos.*`
+namespace. Both spellings are on the wire. A client record keeps the type exactly as you typed it, so
 `allow-msg` with one spelling does not grant the other. Grant the spelling your satellite
 sends, or grant both.
 
@@ -291,7 +304,8 @@ sends, or grant both.
 | `mycroft.mic.listen` | `ovos.mic.listen` |
 | `mycroft.audio.play_sound` | `ovos.audio.play_sound` |
 
-The full list is `MIGRATION_MAP` in `ovos_spec_tools`.
+The full list is `MIGRATION_MAP` in
+[`ovos_spec_tools`](https://github.com/OpenVoiceOS/ovos-spec-tools).
 
 ---
 
@@ -313,7 +327,7 @@ hivemind-core delete-client <NODE_ID>
 hivemind-core allow-msg ovos.mic.listen <NODE_ID>
 
 # Blacklist a skill
-hivemind-core blacklist-skill "skill-homeassistant.openvoiceos" <NODE_ID>
+hivemind-core blacklist-skill "skill-homeassistant.oscillatelabsllc" <NODE_ID>
 ```
 
 For the full CLI reference see [CLI Reference](reference/cli.md) and [Permissions](concepts/security.md#permissions).
@@ -327,7 +341,30 @@ For the full CLI reference see [CLI Reference](reference/cli.md) and [Permission
 - [Auto Discovery](concepts/discovery.md) — find hivemind-core automatically over the local network
 - [Docker Deployment](server/docker.md) — run hivemind-core in a container
 - [Nested Hives](concepts/nested-hives.md) — connect hivemind-core instances to other instances
+- [HiveMind CLI](satellites/cli.md): test the server from a terminal, without a microphone
+- [Operations](server/operations.md): TLS, a systemd service and health checks
 
 ---
 
-**Next:** [Choosing a Satellite](satellites/index.md) to pick the right device for your hardware, or [Core Concepts](concepts/protocol.md) to understand how the protocol works.
+**Next:** [Choosing a Satellite](satellites/index.md) helps you pick the right device for your hardware. [Protocol & Message Types](concepts/protocol.md) explains how the protocol works.
+
+---
+
+## Source
+
+Validated against the HiveMind and OpenVoiceOS source:
+
+- [`hivemind_core/scripts.py`](https://github.com/JarbasHiveMind/HiveMind-core/blob/HEAD/hivemind_core/scripts.py): the `listen`, `add-client`, `allow-msg`, `list-clients`, `delete-client`, `blacklist-skill` and `policy test` commands
+- [`hivemind_core/policy.py`](https://github.com/JarbasHiveMind/HiveMind-core/blob/HEAD/hivemind_core/policy.py): the message type whitelist that denies by default
+- [`hivemind_core/config.py`](https://github.com/JarbasHiveMind/HiveMind-core/blob/HEAD/hivemind_core/config.py): the default `server.json`, with WebSocket port `5678` and the OVOS agent plugin
+- [`hivemind_ovos_agent_plugin/__init__.py`](https://github.com/JarbasHiveMind/hivemind-ovos-agent-plugin/blob/HEAD/hivemind_ovos_agent_plugin/__init__.py): the link from hivemind-core to the OVOS messagebus
+- [`hivemind_voice_satellite/__main__.py`](https://github.com/JarbasHiveMind/HiveMind-voice-sat/blob/HEAD/hivemind_voice_satellite/__main__.py): the `hivemind-voice-sat` options and the `voice-sat` identity
+- [`hivemind_voice_satellite/service.py`](https://github.com/JarbasHiveMind/HiveMind-voice-sat/blob/HEAD/hivemind_voice_satellite/service.py): the WARNING log and the error sound for a denied message
+- [`pyproject.toml`](https://github.com/JarbasHiveMind/HiveMind-voice-sat/blob/HEAD/pyproject.toml): the `linux` and `mac` extras of `HiveMind-voice-sat`
+- [`hivemind_bus_client/scripts.py`](https://github.com/JarbasHiveMind/hivemind-websocket-client/blob/HEAD/hivemind_bus_client/scripts.py): `hivemind-client --app`, `set-identity` and `test-identity`
+- [`hivemind_bus_client/identity.py`](https://github.com/JarbasHiveMind/hivemind-websocket-client/blob/HEAD/hivemind_bus_client/identity.py): the path of the identity file for each application
+- [`pyproject.toml`](https://github.com/JarbasHiveMind/hivemind-persona-agent-plugin/blob/HEAD/pyproject.toml): the `hivemind-persona-agent-plugin` agent
+- [`pyproject.toml`](https://github.com/OpenVoiceOS/ovos-core/blob/HEAD/pyproject.toml): the `plugins` and `skills-essential` extras and the `ovos-core` command
+- [`pyproject.toml`](https://github.com/OpenVoiceOS/ovos-messagebus/blob/HEAD/pyproject.toml): the `ovos-messagebus` command
+- [`ovos_config/mycroft.conf`](https://github.com/OpenVoiceOS/ovos-config/blob/HEAD/ovos_config/mycroft.conf): the `hey_mycroft` wake word and its `ovos-ww-plugin-precise-onnx` module
+- [`ovos_spec_tools/messages.py`](https://github.com/OpenVoiceOS/ovos-spec-tools/blob/HEAD/ovos_spec_tools/messages.py): `MIGRATION_MAP`, the legacy and spec topic names

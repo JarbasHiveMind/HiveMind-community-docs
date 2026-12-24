@@ -1,5 +1,13 @@
 # Security
 
+<!-- agent-hint
+covers: the credentials, Noise v3 handshake, password strength check, INTERCOM keys, identity file, client permissions, policy chain and TLS of HiveMind
+source: JarbasHiveMind/HiveMind-core:hivemind_core/protocol.py, JarbasHiveMind/HiveMind-core:hivemind_core/scripts.py, JarbasHiveMind/HiveMind-core:hivemind_core/config.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/identity.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/protocol.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/scripts.py, JarbasHiveMind/poorman_handshake:poorman_handshake/noise/__init__.py, JarbasHiveMind/hivemind-websocket-protocol:hivemind_websocket_protocol/__init__.py, JarbasHiveMind/hivemind-ovos-agent-plugin:hivemind_ovos_agent_plugin/policy.py
+generated: no
+verify: mkdocs build --strict
+see: ../server/operations.md
+-->
+
 Think of adding a device to your hive like handing someone a key to the house. Before
 they get in, they have to prove they hold the right key — without ever sliding it under
 the door where someone could copy it. Once they're inside, they still can't touch
@@ -12,7 +20,7 @@ and encrypt every connection.
 !!! abstract "In a nutshell"
     - The `access_key` is a non-secret identifier sent in the clear; the `password` is the only secret and is never transmitted — both sides derive the session key from it.
     - Protocol v3 runs a Noise handshake (`Noise_XXpsk2_25519_ChaChaPoly_SHA256`) for an always-encrypted, forward-secret session. hivemind-core accepts no other handshake.
-    - Permissions are fail-closed: the agent gets no message from a new client until you `allow-msg` its type, and the admin flag never bypasses the `allowed_types` ACL.
+    - Permissions are fail-closed: the agent gets no message from a new client until you grant its type, and the admin flag never bypasses the `allowed_types` ACL.
     - A new client can still send `PROPAGATE` and `ESCALATE` frames, which hivemind-core relays. Turn them off with `blacklist-propagate` and `blacklist-escalate`.
     - TLS is optional defence-in-depth; HiveMind's own handshake already encrypts every payload.
 
@@ -57,7 +65,7 @@ v3-capable client (Noise primitive available, password configured) actually nego
 - **Default suite:** `Noise_XXpsk2_25519_ChaChaPoly_SHA256` — mutual static-key authentication over X25519, per-handshake ephemeral Diffie-Hellman (forward secrecy), ChaCha20-Poly1305 AEAD, SHA-256. This is the suite browser and JavaScript clients ([HiveMind-js](https://github.com/JarbasHiveMind/HiveMind-js)) negotiate too: they pair the native Web Crypto API with the pure-JS [`@noble/ciphers`](https://github.com/paulmillr/noble-ciphers) + [`@noble/hashes`](https://github.com/paulmillr/noble-hashes) for the two primitives Web Crypto lacks (ChaCha20-Poly1305 and argon2id), giving **full cipher parity with hivemind-core** — no server-side configuration required. A `Noise_XXpsk2_25519_AESGCM_SHA256` suite is also registered as an AES-GCM alternative for minimal Web-Crypto-only peers (see the browser caveat below).
 - **PSK derivation:** the shared secret mixed into the handshake is `PSK = argon2id(password, salt = SHA-256(node_id))`. Salting with the server's `node_id` makes the PSK server-specific, so the same password on two servers yields two different PSKs. A full browser client derives this **in-browser** with `@noble/hashes` argon2id (same parameters as the server), so a password alone is enough — no provisioning and no server-side KDF change. A pre-provisioned 32-byte `psk` is also an option.
 - **Pinned-key case:** once a client's static key has been pinned by a prior `XXpsk2` handshake, both ends may use `Noise_KKpsk0_25519_ChaChaPoly_SHA256` (both static keys known in advance).
-- **The client pins the server too.** On the first completed `XXpsk2` handshake the client stores the server's Noise static key. It goes in the client identity file, under `pinned_noise_keys`, keyed by the `host:port` that the client connects to. Every later handshake compares against that pin, and a changed key aborts the session with a man-in-the-middle warning. If you regenerate a server identity or restore a node from backup, run `hivemind-client --app <app> forget-server` on each satellite. `<app>` is the identity name of the satellite, for example `voice-sat`. Then restart the satellite. Until you do, every satellite refuses to connect.
+- **The client pins the server too.** On the first completed `XXpsk2` handshake the client stores the server's Noise static key. It goes in the client identity file, under `pinned_noise_keys`, keyed by the `host:port` that the client connects to. A client on the HTTP transport uses the server `node_id` as the key. Every later handshake compares against that pin, and a changed key aborts the session with a man-in-the-middle warning. If you regenerate a server identity or restore a node from backup, run `hivemind-client --app <app> forget-server` on each satellite. `<app>` is the identity name of the satellite, for example `voice-sat`. For a pin under a `node_id`, the command prints a `--pinned-key` option. Run the command again with that option. Then restart the satellite. A satellite that keeps the old pin refuses to connect.
 - **There is no cleartext v3 session.** Only the initial `HANDSHAKE`/`HELLO` exchange, sent
   before the Noise session is established, travels as plaintext JSON — inherent to Noise's own
   handshake messages, not a permanent exemption. Once `noise_transport` is set, every later
@@ -76,9 +84,16 @@ v3-capable client (Noise primitive available, password configured) actually nego
 ### There is no legacy path
 
 There is no crypto-key, and there is no plaintext or legacy v1/v2 handshake to fall back to.
-A client either completes the v3 Noise handshake with an access key and a password, or it is
-refused. The server closes the connection with code `1008` and the reason `this node requires
-protocol v3 (the Noise handshake)`. The `ProtocolVersion` enum has the values
+A client either completes the v3 Noise handshake with an access key and a password, or its
+connection closes. When hivemind-core refuses a client, the close code is `1008`, or `1011` if it
+cannot read the client database. With a wrong password, the client can close the connection
+itself. A client that does not complete the handshake in time (by default, 120 seconds) gets
+`1013`.
+[Operations](../server/operations.md#connection-errors-and-observability) tells more about these
+codes. A client that sends a legacy handshake gets the reason
+`this node requires the v3 Noise handshake`. Some connections cannot use protocol v3, for
+example the connection of a client record with no password. Such a connection gets the reason
+`this node requires protocol v3 (the Noise handshake)`. The `ProtocolVersion` enum has the values
 `ZERO`/`ONE`/`TWO`/`THREE`, but hivemind-core accepts only `THREE` (Noise). A v3 client reads
 `max_protocol_version` in the `HANDSHAKE` payload to select the Noise handshake. The Python
 client also contains the older PBKDF2 password handshake, which it uses only with an old
@@ -87,8 +102,9 @@ server.
 The cipher used inside the Noise session is **negotiated, not fixed**. The server offers its
 list of Noise suites, and the client takes the first suite of its own preference list that
 the server offers. ChaCha20-Poly1305 comes first, and AES-GCM is the alternative. The
-`allowed_ciphers` setting does not limit the Noise suites. Each message carries a unique
-nonce and an authentication tag.
+`allowed_ciphers` setting does not limit the Noise suites. Each message has an authentication
+tag and uses a unique nonce. The nonce is a counter that each side keeps, so a replayed or
+reordered message does not decrypt.
 
 ### Weak-password refusal
 
@@ -96,8 +112,10 @@ Because the password is the only secret and its verifier is offline-crackable, `
 
 The check runs in **two places**:
 
-1. **At `add-client` (ingestion)** — a weak `--password` is rejected before the credential is ever stored. Override for a known high-entropy machine-generated secret with `--allow-weak-password`.
-2. **At handshake time (runtime backstop)** — re-checked when a client connects, in case the credential database was edited by hand. Disable this backstop with config `runtime_password_strength_check: false` or the env var `HIVEMIND_DISABLE_PASSWORD_STRENGTH_CHECK=1`.
+1. **At `add-client` (ingestion)**: a weak `--password` is rejected before the credential is ever stored. The option `--allow-weak-password` skips only this check.
+2. **At handshake time (runtime backstop)**: re-checked when a client connects, in case the credential database was edited by hand. Disable this backstop with config [`runtime_password_strength_check: false`](../reference/config.md#min_password_bits-runtime_password_strength_check) or the env var `HIVEMIND_DISABLE_PASSWORD_STRENGTH_CHECK=1`.
+
+The second check also refuses a weak password that `--allow-weak-password` let in. A WebSocket connection then closes with code `1008` and the reason `password below strength policy`. To use such a password, you must also disable the second check.
 
 ??? note "Advanced: exact handshake parameters"
     - The pre-shared key is `argon2id(password, salt)` with a **32-byte** output.
@@ -115,6 +133,14 @@ Each node maintains an **RSA 2048-bit** key pair, PEM-encoded and stored as `Hiv
 
 Reset the RSA key at any time with `hivemind-client --app <app> reset-pgp`. The command recreates the RSA key pair of that application. Use `--shared` in place of `--app <app>` for the shared identity.
 
+If the application has no identity file of its own, use `--shared`. With `--app`, the command makes a file that holds only the new key. The application then reads that file, and not the shared file.
+
+A new key has these effects:
+
+- hivemind-core keeps the old public key of a satellite pinned, and drops the `INTERCOM` messages that this satellite sends to it. To correct this, restart the satellite first, so that it uses the new key. Then remove the pin with `hivemind-core set-metadata <node_id> --unset intercom_pubkey`, and restart hivemind-core. If hivemind-core restarts before the satellite, it can pin the old key again.
+- A peer that holds the old key in `trusted_keys` needs the new one.
+- The public key of the server is its `node_id`, which salts every PSK. After a reset of the server key, restart hivemind-core. Then derive each provisioned PSK again with `hivemind-core derive-psk`.
+
 ??? note "Advanced: how INTERCOM actually encrypts arbitrary-length payloads"
     Bare RSA-OAEP can only encrypt a few hundred bytes, so INTERCOM uses a **hybrid RSA + AES-256-GCM** scheme (`hybrid_encrypt` in `hivemind_bus_client/encryption.py`): a fresh random 256-bit AES key encrypts the payload with AES-GCM, and only that 32-byte AES key is wrapped with the recipient's RSA public key (PKCS#1 OAEP). This removes the RSA size limit while keeping end-to-end confidentiality.
 
@@ -128,7 +154,7 @@ A node accepts an INTERCOM only from a peer whose public key it holds. There are
 
 **Trust on first use, on the server.** hivemind-core reads the public key a client sends in its `HELLO`. It pins that key against the client's access key, in `trusted_pubkeys` (`hivemind_core/protocol.py`). INTERCOM signature checks use the pin. A later `HELLO` presenting a different key does not move an existing pin, and the server logs the mismatch.
 
-A `HELLO` only asserts a public key. It does not prove the sender holds the matching private key. So the first party to connect with an access credential owns its pin. Treat the credential as the thing that must stay secret, and pin keys out of band when you cannot control who connects first.
+A `HELLO` only asserts a public key. It does not prove the sender holds the matching private key. So the first party that completes the handshake with an access key and its password owns the pin. Keep the password secret, and pin keys out of band when you cannot control who connects first.
 
 **Verification is fail-closed.** The target node checks the origin signature on an INTERCOM before it delivers the message. For a frame from a client, hivemind-core makes this check before it decrypts. The Python client decrypts first, then checks. hivemind-core does the same for a frame from its own upstream. The node rejects the message when the signature does not verify, when the payload carries no signature, and when it holds no key for the sender. For its clients, hivemind-core checks against the key of the connection that delivered the frame. That is the originator only when the originator connects directly. An INTERCOM for the root that comes through a child fails the check. hivemind-core does not relay or escalate a message that it rejected from a client. A frame from its upstream is different: hivemind-core relays it to its own clients even when it rejected the INTERCOM inside.
 
@@ -169,18 +195,20 @@ hivemind-client --app voice-sat set-identity \
 - Give all the values. The application reads only its own file when that file exists, so a value that is absent there is not taken from the shared file.
 - The option goes before `set-identity`. To test this identity, run `hivemind-client --app voice-sat test-identity`.
 
+A satellite can get a new Noise key and keep its access key, for example after a reinstall or with a new identity file. The server still holds the old key. It closes the connection with the reason `client Noise static key contradicts the pinned key`. Run `hivemind-core reset-noise-pin <node_id>` on the server, then restart the satellite. Run it only when you know why the key changed. [Operations](../server/operations.md) tells how to find the cause.
+
 The application name is fixed in the code of the application. These are examples:
 
 | Application | `--app` name |
 |---|---|
-| HiveMind-voice-sat | `voice-sat` |
-| HiveMind-voice-relay | `voice-relay` |
-| hivemind-mic-satellite | `mic-satellite` |
-| HiveMind-cli | `hivemind-cli` |
-| HiveMind-matrix-bridge | `matrix-bridge` |
-| hivemind-telegram-bridge | `telegram-bridge` |
+| [HiveMind-voice-sat](../satellites/voice-sat.md) | `voice-sat` |
+| [HiveMind-voice-relay](../satellites/voice-relay.md) | `voice-relay` |
+| [hivemind-mic-satellite](../satellites/mic-satellite.md) | `mic-satellite` |
+| [HiveMind-cli](../satellites/cli.md) | `hivemind-cli` |
+| [HiveMind-matrix-bridge](../integrations/matrix.md) | `matrix-bridge` |
+| [hivemind-telegram-bridge](../integrations/telegram.md) | `telegram-bridge` |
 
-The page of each bridge gives its name.
+The [page of each bridge](../integrations/index.md) gives its name.
 
 With a wrong name, the command reports success but writes a file that no application reads. The satellite continues with the shared file, or has no identity when there is no shared file.
 
@@ -194,11 +222,11 @@ Here's what lives in the identity file:
 | `password` | The only secret; used to derive the v3 Noise PSK. Never transmitted |
 | `default_master` | Server host address |
 | `default_port` | Server port (default 5678 for WebSocket) |
-| `site_id` | Physical location identifier injected into OVOS context |
+| `site_id` | Physical location identifier injected into [OpenVoiceOS](https://openvoiceos.github.io/beta-technical-manual/) context |
 | `public_key` | RSA public key string |
 | `secret_key` | Path to the RSA private key (PEM) file |
 | `noise_key` | Path to the protocol v3 Noise handshake's X25519 static private key |
-| `pinned_noise_keys` | TOFU-pinned Noise static keys for known servers, keyed by `host:port` |
+| `pinned_noise_keys` | TOFU-pinned Noise static keys for known servers, keyed by `host:port`. The HTTP client uses the server `node_id` |
 | `trusted_keys` | Alias → public-key mapping for INTERCOM origin verification |
 
 Write the shared identity file:
@@ -229,7 +257,7 @@ the default posture is refusal: the agent gets no message from a new device unti
 otherwise. Relayed `PROPAGATE` and `ESCALATE` frames are separate, and both are on for a new
 client.
 
-Routing permissions are separate from `allowed_types`: `can_escalate` gates `QUERY` and `ESCALATE`, and `can_propagate` gates `CASCADE` and `PROPAGATE`. `BROADCAST` requires both `is_admin` and `can_broadcast`. The same client record applies over HTTP and WebSocket, including `can_broadcast`, `intent_blacklist`, and `skill_blacklist`.
+Routing permissions are separate from `allowed_types`: `can_escalate` gates `QUERY` and `ESCALATE`, and `can_propagate` gates `CASCADE` and `PROPAGATE`. [Protocol](protocol.md) describes these message types. `BROADCAST` requires both `is_admin` and `can_broadcast`. The same client record applies over HTTP and WebSocket, including `can_broadcast`, `intent_blacklist`, and `skill_blacklist`.
 
 For `QUERY` and `CASCADE`, the permission check runs before a frame marked `is_response` is routed. A response goes only to the connection that the request with the same `query_id` came from. A client-supplied `originator_peer` does not change that.
 
@@ -243,7 +271,7 @@ order:
 
 2. **Reserved-session guard** (`DefaultSessionPolicy`) — a backstop that denies the bare `"default"` session to a non-admin client with `SESSION_ID_DEFAULT_FORBIDDEN`. A client may declare `"default"`: hivemind-core renames it to `<namespace>:default` before this gate, so the message passes.
 
-3. **Policy plugins** — configured policies run in order. The default policy is `OVOSAgentPolicy`, which reads `Client.metadata` to build per-client session blacklists (skills and intents).
+3. **Policy plugins**: configured policies run in order. The default policy is `OVOSAgentPolicy` from [hivemind-ovos-agent-plugin](https://github.com/JarbasHiveMind/hivemind-ovos-agent-plugin), which reads `Client.metadata` to build per-client session blacklists (skills and intents).
 
 `MessageTypeACLPolicy` and `DefaultSessionPolicy` are both always force-prepended to the
 chain and cannot be removed by configuration — see [CLI Reference](../reference/cli.md),
@@ -253,17 +281,17 @@ Admin flag (`make-admin`) does **not** bypass the `allowed_types` check. It sign
 
 ### Writing a custom policy
 
-Admission control beyond the `allowed_types` ACL is an extension point. A custom policy is a plugin that subclasses `PolicyPlugin` (from `hivemind_plugin_manager.policy`) and is registered under the `hivemind.policy` entry-point group. hivemind-core loads it into an ordered **policy chain** and calls it for every message that goes to the agent. Relayed `PROPAGATE`, `ESCALATE`, `BROADCAST`, `SHARED_BUS` and `RENDEZVOUS` frames do not pass the chain.
+Admission control beyond the `allowed_types` ACL is an extension point. A custom policy is a plugin that subclasses `PolicyPlugin` (from `hivemind_plugin_manager.policy`, in [hivemind-plugin-manager](https://github.com/JarbasHiveMind/hivemind-plugin-manager)) and is registered under the `hivemind.policy` entry-point group. hivemind-core loads it into an ordered **policy chain** and calls it for every message that goes to the agent. Relayed `PROPAGATE`, `ESCALATE`, `BROADCAST`, `SHARED_BUS` and `RENDEZVOUS` frames do not pass the chain.
 
 **The contract.** Override any of three hooks:
 
 - `review(message, client)` — inspect a Mycroft `Message` before it is emitted onto the agent bus. Return a `Verdict`.
 - `review_binary(payload, client)` — same, for binary payloads (e.g. raw audio). The built-in ACL policy implements this too: a client whose `allowed_types` whitelist is empty is denied binary payloads, exactly as it is denied bus messages. Your policy adds to that gate rather than replacing it.
-- `observe(message, client)` — fire-and-forget hook called *after* a message was successfully emitted. Use for counters, audit logs, telemetry. Must not raise.
+- `observe(message, client)`: fire-and-forget hook. hivemind-core calls it after it emits a message to the agent bus, and after it admits the utterance of a `QUERY` or `CASCADE`. It is not called for binary payloads. Use it for counters, audit logs and telemetry. It must not raise.
 
 A `Verdict` is either an allow or a deny:
 
-- `Verdict.allow(*mutations)` — let the message proceed. Optionally carries one or more `Mutation` objects describing changes to apply before the next policy runs. (Concrete mutation types are agent-specific and ship with the agent plugin, e.g. the OVOS bridge's skill/intent blacklist mutations — they are not part of the base primitives.)
+- `Verdict.allow(*mutations)` — let the message proceed. Optionally carries one or more `Mutation` objects describing changes to apply before the next policy runs. (Concrete mutation types are agent-specific and ship with the agent plugin, e.g. the OVOS bridge's skill/intent blacklist mutations — they are not part of the base primitives.) A mutation can change the message in place or return a replacement `Message`. The agent gets the replacement with hivemind-core 5.4.21a1 or later. Copy the session into a replacement. A replacement without it drops the restrictions that an earlier policy wrote into the session, for example skill blacklists.
 - `Verdict.deny(code, reason="", **data)` — drop the message and short-circuit the chain. `code` is a stable machine-readable string; the `DenyCodes` enum provides the built-in codes (`POLICY_ERROR`, `POLICY_CHAIN_UNAVAILABLE`, `ACL_DISALLOWED_TYPE`, `SESSION_ID_DEFAULT_FORBIDDEN`), but custom policies may emit their own string codes.
 
 The chain is **fail-closed**: an exception raised inside `review` / `review_binary` (or a mutation's `apply`) is converted to `Verdict.deny("policy_error", ...)`. The only exception is an error in the `review` or `review_binary` of a policy that the operator marks `optional: true` (see *The chain* below). The same rule covers the client database. If the ACL cannot read a client's `allowed_types` row, it denies with `POLICY_ERROR` rather than trust the permissions snapshot taken at connect time. A database outage therefore denies every client. That is deliberate: a revocation issued while the database was down would otherwise never take effect. `Client.is_admin` is informational only — the chain runner never skips a policy based on it; a policy that wants to treat admins specially checks `client.is_admin` itself.
@@ -317,7 +345,9 @@ See [Writing Plugins — Policy plugins](../developers/writing-plugins.md#5-poli
 In practice you'll do all of this from the command line, one grant at a time. The pattern
 is always the same — a verb, what you're granting, and which client — so once you've seen
 a few they all read the same way. (The node ID is a **positional** argument, not a
-`--node-id` option; leave it off and the command lets you pick a client from a list.)
+`--node-id` option. If you leave it off, the command lets you pick a client from a list.
+With only one client, it selects that client without a question. With two or more message
+types, `allow-msg` reads the last argument as the node ID, so you cannot leave it off.)
 
 ```bash
 # Allow one or more message types that the client sends
@@ -334,17 +364,22 @@ hivemind-core blacklist-escalate 2
 hivemind-core allow-propagate 2
 hivemind-core blacklist-propagate 2
 
+# Allow/deny BROADCAST from a client. The client must also be an admin
+hivemind-core allow-broadcast 2
+hivemind-core blacklist-broadcast 2
+
 # Blacklist a skill (OVOS-policy)
-hivemind-core blacklist-skill "skill-homeassistant.openvoiceos" 2
+hivemind-core blacklist-skill "skill-homeassistant.oscillatelabsllc" 2
 
 # Un-blacklist a skill
-hivemind-core allow-skill "skill-homeassistant.openvoiceos" 2
+hivemind-core allow-skill "skill-homeassistant.oscillatelabsllc" 2
 
-# Blacklist an intent (OVOS-policy)
-hivemind-core blacklist-intent "HomeAssistant.DeviceControllerIntent" 2
+# Blacklist an intent (OVOS-policy). The name is <skill_id>:<intent_name>
+# With ovos-workshop older than 9.3.11a2, also blacklist the name with .intent: turn.on.intent
+hivemind-core blacklist-intent "skill-homeassistant.oscillatelabsllc:turn.on" 2
 
 # Un-blacklist an intent
-hivemind-core allow-intent "HomeAssistant.DeviceControllerIntent" 2
+hivemind-core allow-intent "skill-homeassistant.oscillatelabsllc:turn.on" 2
 
 # Grant admin flag
 hivemind-core make-admin 2
@@ -359,9 +394,24 @@ hivemind-core set-metadata 2 --key role --value guest
 `allow-msg` controls only the types that a client *sends*. A client receives `speak` and
 other replies with no grant.
 
+To revoke a device, for example a lost or stolen satellite, remove its credentials:
+
+```bash
+hivemind-core delete-client 2
+```
+
+The command asks for confirmation, and the credentials do not work again. hivemind-core can
+accept messages on an open connection of that client for up to 5 seconds more. It closes the
+connection at the first message after that time, or at its next check of the connected clients.
+hivemind-core 5.4.17a1 and later make this check every 30 seconds by default, on every
+transport, also when the client is idle. The key `revoke_check_interval` in `server.json` sets the
+interval, and `0` turns the check off.
+
 ### Per-client defaults
 
-When a client is added via `add-client`, its `allowed_types` whitelist is **empty** — the agent refuses its messages until you explicitly `allow-msg` each message type it needs. This applies to admin clients too: the admin flag does **not** exempt a client from the `allowed_types` ACL (see *How the policy chain works* above). `can_propagate` and `can_escalate` are **on** for a new client, so stolen credentials still let an attacker relay frames to other nodes. With `can_propagate`, a client can also [put a message on the bus of a satellite](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/406) through a `CASCADE`, also when its own `allowed_types` list is empty. For a client that needs no relay, turn both off:
+When a client is added via `add-client`, its `allowed_types` whitelist is **empty**, unless you name types with `--allow <type>` (you can repeat the option). hivemind-core refuses every message to the agent if you did not grant its type. Grant more types with `allow-msg`. This applies to admin clients too: the admin flag does **not** exempt a client from the `allowed_types` ACL (see *How the policy chain works* above).
+
+`can_propagate` and `can_escalate` are **on** for a new client, so stolen credentials still let an attacker relay frames to other nodes. On a satellite with `hivemind-bus-client` older than 1.3.18a1, a client with `can_propagate` can also [put a message on the bus of the satellite](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/406) through a `CASCADE`, also when its own `allowed_types` list is empty. For a client that needs no relay, turn both off:
 
 ```bash
 hivemind-core blacklist-propagate <node_id>
@@ -393,9 +443,13 @@ read a hive over plain WebSocket. Add TLS only as defence-in-depth — chiefly t
 }
 ```
 
-**For local networks**: a self-signed certificate is sufficient. Start the satellite with a `wss://` host and pass `--selfsigned` to `hivemind-voice-sat` or `hivemind-voice-relay`. For `hivemind-cli` the option is `--self-signed`. `hivemind-mic-satellite` has no such option.
+**For local networks**: a self-signed certificate is sufficient. Start the satellite with a `wss://` host and pass `--selfsigned` to `hivemind-voice-sat` or `hivemind-voice-relay`. For `hivemind-cli` the option is `--self-signed`. `hivemind-mic-satellite` and the `hivemind-client` commands have no such option, because they do not check the server certificate. On these clients the Noise handshake, not TLS, authenticates the server.
 
 **For internet-facing deployments**: use a reverse proxy (nginx, Caddy, Traefik) with valid certificates from Let's Encrypt. Keep HiveMind on an internal port and expose only the proxy externally. Do not expose port 5678 directly to the internet.
+
+hivemind-core limits failed handshakes. By default, it refuses new handshakes after 5 failures of one access key, or 20 from one IP address, in 60 seconds. The [rate limit keys](../reference/config.md#handshake_failures_per_key-handshake_failures_per_ip-handshake_failure_window) set these limits, and [Operations](../server/operations.md) shows the signs of a refusal.
+
+Behind a reverse proxy, every client has the address of the proxy. Set `trusted_proxy_cidrs` in the `hivemind-websocket-plugin` block to the network of the proxy. The server then reads the client address from the `X-Forwarded-For` or `X-Real-IP` header that the proxy sends.
 
 ---
 
@@ -409,6 +463,7 @@ internet call for very different care.
 
 - [ ] Use the password that `add-client` generates, or a long passphrase
 - [ ] Restrict the permissions of the satellite identity file, which stores the password in clear text
+- [ ] Restrict access to the server [client database](databases.md) and its backups. It holds the passwords in clear text and the derived keys. The SQLite and JSON databases are in `~/.local/share/hivemind-core/`
 - [ ] Firewall port 5678 to trusted subnets only
 - [ ] Monitor logs for repeated failed handshakes
 
@@ -427,7 +482,7 @@ internet call for very different care.
 - Security is proportional to password entropy. Weak passwords are the primary attack surface — which is why `poorman_handshake` refuses guessable ones (see [Weak-password refusal](#weak-password-refusal)).
 - Without TLS, a network observer can see the encrypted ciphertext and connection metadata but not payload content. TLS adds metadata-hiding defence-in-depth; it is not required for confidentiality.
 - INTERCOM authentication needs the receiver to hold the sender's public key, either exchanged through a trusted channel or pinned from the sender's first `HELLO`. A message it cannot verify is dropped, not delivered.
-- A pin taken from a `HELLO` is only as good as the access credential that carried it. The first party to connect with that credential owns the pin.
+- A pin taken from a `HELLO` is only as good as the password of that client. The first party that completes the handshake with the access key and the password owns the pin.
 
 ---
 

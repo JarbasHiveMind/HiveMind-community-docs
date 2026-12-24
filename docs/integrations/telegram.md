@@ -1,17 +1,29 @@
 # Telegram Bridge
 
+<!-- agent-hint
+covers: the HiveMind Telegram bridge: bot token, install, permissions, run flags, identity and failure cases
+source: JarbasHiveMind/hivemind-telegram-bridge:hivemind_telegram_bridge/__init__.py, JarbasHiveMind/hivemind-telegram-bridge:hivemind_telegram_bridge/__main__.py, JarbasHiveMind/hivemind-telegram-bridge:Dockerfile, JarbasHiveMind/hivemind-telegram-bridge:docker-compose.yml, JarbasHiveMind/HiveMind-core:hivemind_core/scripts.py, JarbasHiveMind/HiveMind-core:hivemind_core/protocol.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/identity.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/scripts.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/protocol.py
+generated: no
+verify: mkdocs build --strict
+see: integrations/index.md
+-->
+
 Give your hive a Telegram bot. The
 [hivemind-telegram-bridge](https://github.com/JarbasHiveMind/hivemind-telegram-bridge)
-turns any text message sent to the bot into a HiveMind utterance, and posts the hive's
-spoken reply back as a text message in the same chat.
+turns each text message sent to the bot into a HiveMind
+[utterance](../reference/glossary.md#utterance), and posts the hive's spoken reply back as a
+text message in the same chat. The bridge ignores bot commands such as `/start`.
+
+You need a running hivemind-core with an agent behind it: see the
+[Quick Start](../quickstart.md). [Integrations](index.md) lists the other bridges.
 
 !!! abstract "In a nutshell"
     - Runs the `hivemind-telegram-bridge` console command, using `python-telegram-bot`'s async, long-polling `Application`.
-    - Forwards each text message as `recognizer_loop:utterance`; posts `speak` replies back into the originating chat.
+    - Forwards each text message that is not a bot command as `recognizer_loop:utterance`, and posts `speak` replies back into the originating chat.
     - Waits for the HiveMind handshake to complete before forwarding anything, so an early message can't get the connection killed.
 
 !!! tip "Beginner's mental model"
-    Message the bot like you'd message a friend. Whatever you type is forwarded to your
+    Message the bot like you'd message a friend. The bridge forwards your plain text to your
     hive, and the hive's answer comes back as the bot's reply.
 
 ---
@@ -37,22 +49,38 @@ spoken reply back as a text message in the same chat.
 pip install --pre hivemind-telegram-bridge
 ```
 
-Or with Docker — see the repository README for the full `docker run` /
-`docker-compose.yml` invocation.
+Or with Docker. The
+[setup page](https://github.com/JarbasHiveMind/hivemind-telegram-bridge/blob/dev/docs/setup.md#run-with-docker) gives
+the build and run commands. Add a volume for `/root/.config/hivemind`, because the bridge keeps
+its Noise key there:
+
+- For `docker run`, add `-v hivemind-telegram-bridge:/root/.config/hivemind`.
+- In `docker-compose.yml`, add the same volume to the service, and declare it in a top-level
+  `volumes:` block.
+
+Without the volume, each new container makes a new key. hivemind-core then refuses the
+container until you run `hivemind-core reset-noise-pin <id>` on the server.
 
 ---
 
 ## Permissions
+
+Run these commands on the [hivemind-core](https://github.com/JarbasHiveMind/HiveMind-core)
+server:
 
 ```bash
 hivemind-core add-client --name telegram-bridge
 hivemind-core allow-msg "recognizer_loop:utterance" <id>
 ```
 
+`add-client` prints the access key, the password and the Node ID (`<id>`). See the
+[CLI reference](../reference/cli.md#add-client) and
+[Permissions](../concepts/security.md#permissions).
+
 A freshly added client cannot send any bus message by default. Skipping this step is
 the classic failure mode: the bot receives your message fine, but nothing ever comes
-back. hivemind-core does send an explicit `hive.policy.denied` error over the connection, but
-the bridge doesn't currently surface that error to the chat, so it looks silent.
+back. hivemind-core sends a `hive.policy.denied` error over the connection, but the bridge
+does not show that error in the chat, so the bot looks silent.
 
 ---
 
@@ -75,9 +103,12 @@ bridge, and omit `--access-key`, `--password` and `--host`:
 hivemind-client --app telegram-bridge set-identity --key KEY --password PASSWORD --host HOST
 ```
 
-The bridge has this identity of its own since release 0.1.1a1. If the bridge used the shared
-identity before with the same access key, hivemind-core refuses the new one. Run
-`hivemind-core reset-noise-pin <id>` on the server.
+The bridge uses the identity of the application `telegram-bridge`, in
+`~/.config/hivemind/telegram-bridge/`. When that directory has no identity file and the shared
+`~/.config/hivemind/_identity.json` exists, the bridge uses the shared file. Suppose that the
+bridge connected with the shared identity, and you then give it its own identity with the same
+access key. hivemind-core refuses that connection. Run `hivemind-core reset-noise-pin <id>` on
+the server. See [Identity file](../concepts/security.md#identity-file).
 
 The port does not come from the
 identity, so pass `--port` when it is not `5678`. `--site-id` only labels the location of the
@@ -89,9 +120,34 @@ the messages (default: `en-us`).
 By default the bridge answers in any chat it's part of. Restrict it to specific chats
 with repeated `--allowed-chat <chat_id>` flags.
 
-Message your bot to try it. You should see the bridge log the incoming message, the
-hivemind-core log show the utterance and its `speak` reply, and the bot post that reply back into the
-chat.
+Send your bot a plain text message to try it. The hivemind-core log shows
+`Forwarding message 'recognizer_loop:utterance' to agent bus from client: <client>`. When the
+reply arrives, the bridge log shows `BUS: speak`, and the bot posts that reply into the chat.
+If the grant is missing, the hivemind-core log shows `policy denied 'recognizer_loop:utterance'`
+instead.
+
+When no skill answers a message, the bot sends no reply: see
+[issue #18](https://github.com/JarbasHiveMind/hivemind-telegram-bridge/issues/18).
+
+If the server was reinstalled, the bridge can refuse its new key. Run this command on the
+bridge machine, with the host and port that the bridge uses, then start the bridge again:
+
+```bash
+hivemind-client --app telegram-bridge forget-server --host HOST --port 5678
+```
+
+With Docker, the pinned key is in the volume, so run the command in a container that mounts it:
+
+```bash
+docker run --rm --entrypoint hivemind-client \
+  -v hivemind-telegram-bridge:/root/.config/hivemind hivemind-telegram-bridge \
+  --app telegram-bridge forget-server --host HOST --port 5678
+```
+
+With Docker Compose, use
+`docker compose run --rm --entrypoint hivemind-client hivemind-telegram-bridge --app telegram-bridge forget-server --host HOST --port 5678`.
+
+See [forget-server](../reference/cli.md#forget-server).
 
 ---
 

@@ -1,17 +1,24 @@
 # Microphone Satellite
+<!-- agent-hint
+covers: install, quickstart, configuration and audio flow of hivemind-mic-satellite
+source: JarbasHiveMind/hivemind-mic-satellite:hivemind_mic_sat/__init__.py, JarbasHiveMind/hivemind-mic-satellite:pyproject.toml, JarbasHiveMind/HiveMind-core:hivemind_core/policy.py, JarbasHiveMind/HiveMind-core:hivemind_core/protocol.py, JarbasHiveMind/hivemind-audio-binary-protocol:hivemind_audio_binary_protocol/protocol.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/client.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/scripts.py, OpenVoiceOS/ovos-config:ovos_config/mycroft.conf, OpenVoiceOS/ovos-utils:ovos_utils/sound.py, OpenVoiceOS/ovos-PHAL:ovos_PHAL/service.py
+generated: no
+verify: mkdocs build --strict
+see: ../server/audio-binary-protocol.md
+-->
 
 Take an old Raspberry Pi Zero, plug in a microphone, and let it do almost nothing but
-listen. The mic satellite runs just enough to notice *when* someone is speaking — a
+listen. The [mic satellite](https://github.com/JarbasHiveMind/hivemind-mic-satellite) runs just enough to notice *when* someone is speaking — a
 microphone and voice-activity detection — and streams that audio straight to
-hivemind-core. It doesn't even wait for a wake word; the server handles that too, along
+[hivemind-core](https://github.com/JarbasHiveMind/HiveMind-core). It doesn't even wait for a wake word; the server handles that too, along
 with the transcription, the skills, and the spoken reply. That makes it the simplest
 software satellite to run and the least demanding on the device. The trade-off is candid:
 because it forwards every scrap of detected speech, it's chatty on the network and leans
 hard on the server, so it's happiest on a small, fast home LAN.
 
 !!! abstract "In a nutshell"
-    - **On the device:** a microphone and VAD. That's it.
-    - **On hivemind-core:** wakeword, STT, intents, and TTS — which means the server needs `hivemind-audio-binary-protocol` installed.
+    - **On the device:** a microphone and VAD to listen. A speaker and an audio player program play the replies.
+    - **On hivemind-core:** wakeword, STT, intents, and TTS — which means the server needs [`hivemind-audio-binary-protocol`](https://github.com/JarbasHiveMind/hivemind-audio-binary-protocol) installed.
     - It streams every VAD-gated segment of speech as binary `RAW_AUDIO`, so it's bandwidth-heavy — a good fit for a handful of devices on a homelab LAN.
     - Serving many users or running at scale? Reach for [voice-relay](voice-relay.md) instead — it holds audio back until a local wake word fires.
 
@@ -33,6 +40,16 @@ mic-satellite streams every detected voice segment to hivemind-core continuously
 
 ## Install
 
+The ALSA microphone plugin needs `pyalsaaudio`. PyPI has it as source only, so `pip`
+compiles it when your package index has no wheel. On Debian or Ubuntu, install the build
+tools first:
+
+```bash
+sudo apt-get install -y build-essential python3-dev libasound2-dev
+```
+
+Then install the satellite:
+
 ```bash
 pip install --pre hivemind-mic-satellite ovos-microphone-plugin-alsa ovos-vad-plugin-silero
 ```
@@ -40,13 +57,32 @@ pip install --pre hivemind-mic-satellite ovos-microphone-plugin-alsa ovos-vad-pl
 The package itself depends on no microphone or VAD plugin. Install the ones that your
 `mycroft.conf` names. The two above match the [example](#configuration).
 
+The satellite plays sounds and replies through an audio player program. For WAV audio,
+install one of `play` (SoX), `pw-play`, `paplay` or `aplay`. For MP3 audio, install one of
+`play`, `pw-play` or `mpg123`.
+
 Requires Python 3.11 or later.
+
+!!! warning "32-bit ARM, which includes the first Pi Zero"
+    `ovos-vad-plugin-silero` does not install on 32-bit ARM. It needs `onnxruntime`, and
+    PyPI has no `onnxruntime` package for that platform. Use the WebRTC VAD plugin:
+
+    ```bash
+    pip install --pre hivemind-mic-satellite ovos-microphone-plugin-alsa ovos-vad-plugin-webrtcvad
+    ```
+
+    Set `listener.VAD.module` to `ovos-vad-plugin-webrtcvad` in `mycroft.conf`. PyPI has no
+    32-bit ARM wheel of `webrtcvad-wheels`, which the plugin needs. When your package index
+    has no wheel, `pip` compiles it with the build tools above.
 
 ---
 
 ## Server requirements
 
 hivemind-core must have `hivemind-audio-binary-protocol` installed and configured. On its own, hivemind-core does not handle audio.
+
+hivemind-core also needs an agent behind it. Without an agent, each question gets silence.
+The [Quick Start](../quickstart.md) sets up OpenVoiceOS as the agent.
 
 See [Audio Binary Protocol](../server/audio-binary-protocol.md).
 
@@ -70,11 +106,15 @@ hivemind-core allow-msg "recognizer_loop:utterance" "speak:synth" <node_id>
 ```
 
 A client with an empty whitelist cannot send bus messages or the binary audio this
-satellite streams. The first type admits that audio and its transcript; leaving out the second is the most common
-reason the satellite transcribes fine but never speaks a reply — this client requests TTS
-by emitting `speak:synth` back into the bus, and the server-side policy drops it if it isn't
-granted — hivemind-core does send a `hive.policy.denied` response, but this satellite does
-not currently surface it, so it looks silent.
+satellite streams. Any granted type admits the audio. The first type admits the transcript
+that the server injects for this client.
+
+The second type admits the request for the reply audio. The satellite sends `speak:synth`
+to get it. Without this grant, the server policy drops the request, and you hear no spoken
+reply.
+
+hivemind-core answers with `hive.policy.denied`. This satellite has no handler for that
+message, so it looks silent.
 
 **3. On the satellite** — write the identity file:
 
@@ -100,10 +140,23 @@ hivemind-mic-sat --key <key> --password <password> --host <host> --port 5678 --s
 The full flag set is `--key --password --host --port --siteid`. Each falls back to the
 identity file written by `hivemind-client --app mic-satellite set-identity`.
 
+**5. Check it.** The log shows `== connected to HiveMind` and `Listener Loop Started`.
+
+Say the wake word of the server, then a command. The satellite plays a sound when the
+server detects the wake word. The log then shows `UTTERANCE:` and `SPEAK:`, and you hear
+the reply.
+
+The server selects the wake word. It is `wake_word` in the plugin block under
+`binary_protocol` (`hey_mycroft` in the
+[example](../server/audio-binary-protocol.md#configuration)). When the block does not set
+it, the server uses `listener.wake_word` from its `mycroft.conf`.
+
 !!! note
-    mic-satellite has **no** `--selfsigned` flag. If hivemind-core uses a self-signed
-    certificate, prefer a plain `ws://` LAN connection or a properly issued
-    certificate.
+    mic-satellite has no `--selfsigned` flag and does not need one. It accepts a
+    self-signed certificate, and it does not check the server certificate. For a server
+    with TLS, give a `wss://` URL and the port, for example
+    `--host wss://server.local --port 5678`. The
+    [Noise handshake](../concepts/security.md) authenticates both ends with the password.
 
 ---
 
@@ -111,11 +164,38 @@ identity file written by `hivemind-client --app mic-satellite set-identity`.
 
 mic-satellite reads the standard OVOS configuration at `~/.config/mycroft/mycroft.conf`.
 
-| Plugin type | Config key | Notes |
-|---|---|---|
-| Microphone | `listener.microphone.module` | Required |
-| VAD | `listener.VAD.module` | Required |
-| PHAL | `PHAL.ovos-phal-...` | Optional, platform support |
+| Plugin type | Config key | Default | Use |
+|---|---|---|---|
+| Microphone | `listener.microphone.module` | `ovos-microphone-plugin-alsa` | Captures audio |
+| VAD | `listener.VAD.module` | `ovos-vad-plugin-silero` | Detects speech |
+| PHAL | `PHAL.<plugin entry point name>` | none | Optional platform support (LEDs, buttons) |
+| Audio transformers | `audio_transformers` | none | Optional, changes each microphone chunk before it is sent |
+| TTS transformers | `tts_transformers` | none | Optional, changes the reply audio before playback |
+
+The server does not run its audio transformers on the microphone stream of this satellite.
+To change the microphone audio, enable the audio transformer plugin on the satellite.
+
+Enable a TTS transformer plugin on the server, not on the satellite. The satellite applies its
+`tts_transformers` two times to each reply: when the audio arrives, and again before playback.
+
+PHAL runs only when `ovos-PHAL` is installed. Without it, the satellite logs
+`PHAL is not available` and runs. Install the prerelease, because the stable release does
+not accept the bus client of the satellite:
+
+```bash
+pip install --pre ovos-PHAL
+```
+
+`lang` sets the language of the satellite's session. The satellite sends no language with
+the microphone audio, so the server transcribes the audio in the language of its own STT
+plugin. Set the STT language on the server.
+
+The OpenVoiceOS manual describes
+[the configuration file](https://openvoiceos.github.io/beta-technical-manual/config/),
+[microphone plugins](https://openvoiceos.github.io/beta-technical-manual/mic-plugins/),
+[VAD plugins](https://openvoiceos.github.io/beta-technical-manual/vad-plugins/),
+[transformer plugins](https://openvoiceos.github.io/beta-technical-manual/transformer-plugins/)
+and [PHAL](https://openvoiceos.github.io/beta-technical-manual/phal/).
 
 Example `mycroft.conf` excerpt:
 
@@ -136,9 +216,9 @@ Example `mycroft.conf` excerpt:
 
 ## How audio flows
 
-It helps to trace one spoken sentence end to end. The device does only the first two
-steps; the moment there's sound, everything else happens on the server and comes back as
-audio to play:
+It helps to trace one spoken sentence end to end. The device detects speech and sends the
+audio. The server does the processing and sends the reply text. The satellite then asks
+for the reply audio and plays it:
 
 ```
 [Microphone] → [VAD] → raw audio chunks → [hivemind-core]
@@ -147,18 +227,28 @@ audio to play:
                                               ↓
                                     WakeWord → STT → IntentService
                                               ↓
+                                    `speak` (reply text) → satellite
+                                              ↓
+                                    satellite sends `speak:synth`
+                                              ↓
                                     TTS synthesis → audio back to satellite
                                               ↓
                                     [Satellite plays TTS audio]
 ```
 
-Audio is sent as `BINARY` messages with payload type `RAW_AUDIO` (type 1). hivemind-core's `AudioBinaryProtocol.handle_microphone_input()` processes the stream.
+Audio is sent as `BINARY` messages with payload type `RAW_AUDIO` (type 1). hivemind-core
+passes each chunk to `AudioBinaryProtocol.handle_microphone_input()`. This method belongs
+to the `hivemind-audio-binary-protocol` plugin.
 
 ---
 
 ## Next
 
 Set up the server side: [Audio Binary Protocol](../server/audio-binary-protocol.md).
+
+Compare the other devices in [Choosing a Satellite](index.md), or read about the
+[voice satellite](voice-sat.md). Read [Security](../concepts/security.md) for TLS and
+access control.
 
 ---
 

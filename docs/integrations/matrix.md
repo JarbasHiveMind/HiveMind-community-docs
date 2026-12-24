@@ -1,11 +1,19 @@
 # Matrix Bridge
+<!-- agent-hint
+covers: the HiveMind Matrix bridge: access token, install, run options, identity, answer behaviour and permissions
+source: JarbasHiveMind/HiveMind-matrix-bridge:hm_matrix_bridge/__main__.py, JarbasHiveMind/HiveMind-matrix-bridge:hm_matrix_bridge/__init__.py, JarbasHiveMind/HiveMind-matrix-bridge:hm_matrix_bridge/matrixapi.py, JarbasHiveMind/ovos-solver-hivemind-plugin:ovos_hivemind_solver/__init__.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/client.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/identity.py, JarbasHiveMind/HiveMind-core:hivemind_core/policy.py, JarbasHiveMind/HiveMind-core:hivemind_core/scripts.py, JarbasHiveMind/hivemind-ovos-agent-plugin:hivemind_ovos_agent_plugin/policy.py
+generated: no
+verify: mkdocs build --strict
+see: ../concepts/security.md
+-->
 
-Drop your assistant into a group chat and let anyone in the room talk to it. The Matrix
-bridge logs into a [Matrix](https://matrix.org/) room as a bot, listens to what's said,
+Drop your assistant into a group chat and let anyone in the room talk to it. The
+[Matrix bridge](https://github.com/JarbasHiveMind/HiveMind-matrix-bridge)
+logs into a [Matrix](https://matrix.org/) room as a bot, listens to what's said,
 and relays it to your hive. The reply lands back in the room as an ordinary message. To
 everyone chatting, it's just another member who happens to know the weather and can set
 timers. Behind the scenes it's a HiveMind satellite like any other, holding an access
-key and forwarding utterances to hivemind-core.
+key and forwarding utterances to hivemind-core. [Integrations](index.md) lists the other bridges.
 
 !!! abstract "In a nutshell"
     - Logs into Matrix as a bot with an access token and relays room messages to `hivemind-core`.
@@ -14,10 +22,12 @@ key and forwarding utterances to hivemind-core.
 
 Matrix is a federated chat protocol with optional end-to-end encryption per room. You register a bot account at any Matrix provider and the bridge logs in as that bot. The bridge reads only unencrypted messages, so use a room without encryption.
 
+To get the access token, log in to the bot account in Element. Copy the token from *Settings → Help & About → Advanced → Access Token*. If the room is private, invite the bot account to it. To get the token without Element, see the [operator setup](https://github.com/JarbasHiveMind/HiveMind-matrix-bridge/blob/HEAD/docs/operator-setup.md#1-get-the-bot-a-matrix-account-and-access-token) of the bridge.
+
 !!! tip "Beginner's mental model"
     The bridge logs into Matrix as a bot using an access token, joins a room, and
     relays whatever is said there to `hivemind-core`. Its HiveMind credentials come from the
-    [identity](../reference/glossary.md#node) you set once with `hivemind-client --app matrix-bridge set-identity`.
+    [identity](../concepts/security.md#identity-file) you set once with `hivemind-client --app matrix-bridge set-identity`.
 
 Before this page, register a client with [`hivemind-core add-client`](../reference/cli.md)
 (Quick Start Step 4). Then [install the bridge](#install), and store the credentials of the client on
@@ -57,7 +67,7 @@ Options:
   --key TEXT          HiveMind access key (default: from the identity file)
   --password TEXT     HiveMind password (default: from the identity file)
   --host TEXT         HiveMind host, e.g. ws://127.0.0.1 (default: from the identity file)
-  --port INTEGER      HiveMind port (default: from the identity file, or 5678)
+  --port INTEGER      HiveMind port (default: the port in the identity file)
   --self-signed       Accept a self-signed TLS certificate of the HiveMind server
   --lang TEXT         Language of the messages in the room (default: en-us)
 ```
@@ -66,6 +76,9 @@ Always pass `--room`. Without it, the bot joins the public default room.
 
 To keep the secrets out of the process list, set the variables `MATRIX_TOKEN`,
 `HIVEMIND_ACCESS_KEY` and `HIVEMIND_PASSWORD` in place of the flags.
+The variables `HIVEMIND_HOST`, `HIVEMIND_PORT` and `HIVEMIND_LANG` set `--host`, `--port` and `--lang` in the same way.
+
+If no identity file stores a port, add `--port 5678`. Without a port, the bridge uses the `websocket.port` value of the [OpenVoiceOS](https://openvoiceos.github.io/beta-technical-manual/) configuration (default 8181). The connection to `hivemind-core` then fails. `hivemind-client set-identity` stores port 5678 when you give no `--port` and the file has no port.
 
 Example:
 
@@ -81,23 +94,32 @@ HiveMind-matrix run \
 
 ## How it works
 
-The bridge runs as a HiveMind client. Each Matrix message from a room member is wrapped in a `recognizer_loop:utterance` OVOS message and sent to `hivemind-core` via `BUS`. `hivemind-core` processes the utterance and returns a `speak` response; the bridge posts the spoken text back to the Matrix room.
+The bridge runs as a HiveMind client. It handles the text messages (`m.text`) of the other room members. With `--botname`, it handles only a message that contains the bot name, and it removes the name from the text. Each such message is wrapped in a `recognizer_loop:utterance` OpenVoiceOS message and sent to `hivemind-core` in a `BUS` message. `hivemind-core` processes the utterance and returns a `speak` response; the bridge posts the spoken text back to the Matrix room.
+
+The bridge waits 5 seconds for the answer. If no `speak` arrives in that time, the bridge posts `Error` in the room. A slow skill or language model can cause this. The bridge also posts `Error` if the utterance ends (`ovos.utterance.handled`) with no `speak`.
+
+After a `speak`, the bridge waits for the end of the utterance. It stops waiting when a further period of 5 seconds brings no `speak`. Then it posts all the replies as one message, with one reply on each line.
 
 ---
 
 ## Permissions required
 
-The bridge client needs at minimum:
+The bridge client needs one grant:
 
 ```bash
 hivemind-core allow-msg "recognizer_loop:utterance" <id>
 ```
 
-Skipping this grant is the most common reason the bridge joins the room fine but posts
-"Error" back on every message instead of a reply. The bridge receives `speak` without a grant.
+Without this grant, the bridge joins the room but posts `Error` in reply to each message that it handles. The bridge receives `speak` without a grant.
 
-Add further permissions if your use case
-requires access to specific skills or message types.
+The bridge sends no other message type, so it needs no other grant. Everyone in the room can use the skills and intents that this client can reach. With the OpenVoiceOS agent, you can block a skill or an intent for the room. Run one of these commands on the server:
+
+```bash
+hivemind-core blacklist-skill <skill_id> <id>
+hivemind-core blacklist-intent <intent_id> <id>
+```
+
+See [CLI Commands](../reference/cli.md#blacklist-skill-allow-skill).
 
 ---
 

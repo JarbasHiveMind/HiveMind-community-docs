@@ -1,9 +1,17 @@
 # OVOS Skills Server
 
+<!-- agent-hint
+covers: How to run hivemind-core with an OpenVoiceOS backend: install, server.json, client management, audio plugin, systemd unit and other agent plugins.
+source: JarbasHiveMind/HiveMind-core:hivemind_core/config.py, JarbasHiveMind/HiveMind-core:hivemind_core/scripts.py, JarbasHiveMind/hivemind-ovos-agent-plugin:hivemind_ovos_agent_plugin/__init__.py, JarbasHiveMind/hivemind-ovos-agent-plugin:pyproject.toml, JarbasHiveMind/hivemind-websocket-protocol:hivemind_websocket_protocol/__init__.py, JarbasHiveMind/hivemind-http-protocol:hivemind_http_protocol/__init__.py, OpenVoiceOS/ovos-core:pyproject.toml, OpenVoiceOS/ovos-messagebus:pyproject.toml, OpenVoiceOS/ovos-installer:ansible/roles/ovos_installer/defaults/main.yml
+generated: no
+verify: mkdocs build --strict
+see: ../quickstart.md
+-->
+
 This is the setup that turns your hive into a real voice assistant — weather, timers,
 music, home control, hundreds of skills. Behind hivemind-core sits a full
 [OpenVoiceOS](https://openvoiceos.github.io/beta-technical-manual) install, and every satellite
-that connects gets the whole thing: ask any of them a question and an OVOS skill answers.
+that you allow to send utterances gets the whole thing: ask any of them a question and an OVOS skill answers.
 It's the default flavour, and the one most people want when they picture "a private
 smart speaker I actually own." hivemind-core is the gateway; OVOS is the brain behind it.
 
@@ -16,10 +24,24 @@ smart speaker I actually own." hivemind-core is the gateway; OVOS is the brain b
 
 ## Prerequisites
 
-This setup needs `ovos-core` and `ovos-messagebus` on the same machine. Start them first if you can. If the messagebus is not up yet, `hivemind-core` still starts, tells clients that the backend is unavailable, and reconnects by itself. For a minimal OVOS install:
+This setup needs [`ovos-core`](https://github.com/OpenVoiceOS/ovos-core) and [`ovos-messagebus`](https://github.com/OpenVoiceOS/ovos-messagebus) on the same machine. Start them first if you can. If the messagebus is not up yet, `hivemind-core` still starts, tells clients that the backend is unavailable, and reconnects by itself. For a minimal OVOS install:
 
 ```bash
-pip install --pre ovos-core ovos-messagebus
+pip install --pre "ovos-core[plugins,skills-essential]" ovos-messagebus
+```
+
+The `plugins` extra installs the intent engines. The `skills-essential` extra installs the
+basic skills, such as date and time. A plain `ovos-core` has neither. Other extras add more
+skills: `skills-internet` includes weather.
+
+Start the two services, each in its own terminal:
+
+```bash
+ovos-messagebus
+```
+
+```bash
+ovos-core
 ```
 
 See the [OVOS documentation](https://openvoiceos.github.io/beta-technical-manual) for a complete OVOS setup guide.
@@ -32,19 +54,19 @@ See the [OVOS documentation](https://openvoiceos.github.io/beta-technical-manual
 pip install --pre hivemind-core hivemind-http-protocol
 ```
 
-The second package adds the HTTP transport. `hivemind-core` itself depends only on the WebSocket transport.
+The second package, [`hivemind-http-protocol`](https://github.com/JarbasHiveMind/hivemind-http-protocol), adds the HTTP transport. `hivemind-core` itself depends only on the WebSocket transport.
 
 ---
 
 ## Configuration
 
-All server configuration lives at `~/.config/hivemind-core/server.json`. `hivemind-core listen` takes no command-line flags — edit the file to change any setting. Run `hivemind-core print-config` to dump the effective configuration.
+All server configuration lives at `~/.config/hivemind-core/server.json`. `hivemind-core listen` takes no command-line flags — edit the file to change any setting. Run `hivemind-core print-config` to dump the effective configuration. The [Configuration Reference](../reference/config.md) describes the keys.
 
 Don't be daunted by the block below — for a standard OVOS server you barely touch it. It
 shows the keys relevant to a standard setup. `hivemind-core print-config` shows the rest at
 their own defaults: password policy, presence, rendezvous, upstream, transformers and timing. The one line that matters for this setup is the
-`agent_protocol` block pointing at your OVOS messagebus. Everything else already does the
-right thing:
+`agent_protocol` block pointing at your OVOS messagebus. On a new install, everything else
+already does the right thing:
 
 ```json
 {
@@ -93,6 +115,17 @@ right thing:
 }
 ```
 
+!!! warning "A server that uses the JSON database"
+    The `database` block shows a new install, with the
+    [`hivemind-sqlite-database`](https://github.com/JarbasHiveMind/hivemind-sqlite-database)
+    plugin. A server that has `~/.local/share/hivemind-core/clients.json` and no `clients.db`
+    uses `hivemind-json-db-plugin`.
+
+    On such a server, do not replace the `database` block with the one above: the server
+    then reads an empty database and refuses every satellite. To move the clients to SQLite,
+    run [`hivemind-core migrate-db`](../reference/cli.md#migrate-db), then set
+    `database.module` yourself. See [Database Backends](../concepts/databases.md).
+
 The WebSocket plugin defaults to port `5678` and the HTTP plugin defaults to `5679` — the
 `port` keys above are the defaults spelled out explicitly, not an override.
 
@@ -105,11 +138,13 @@ The entry-point names above — `hivemind-ovos-agent-plugin`,
 `hivemind-ovos-agent-policy`, `hivemind-websocket-plugin`, `hivemind-http-plugin`, and
 `hivemind-sqlite-db-plugin` — are the strings `hivemind-core` resolves at startup.
 
-TLS is enabled per network protocol by setting `ssl` to `true` and pointing `cert_dir`/`cert_name` at the certificate to serve. `cert_dir` must be an absolute path, because `~` is not expanded. Without the key, the server uses `hivemind` in your user data folder (`~/.local/share/hivemind` by default).
+TLS is enabled per network protocol by setting `ssl` to `true` and pointing `cert_dir`/`cert_name` at the certificate to serve. The server reads `<cert_dir>/<cert_name>.crt` and `<cert_dir>/<cert_name>.key`. When neither file exists, the server creates a self-signed certificate and key, and writes both files under these names. When only one of the two files exists, the listener does not start: it logs an error that names both paths, and it writes nothing. This applies to `hivemind-websocket-protocol` 1.0.13a1 or later and `hivemind-http-protocol` 0.0.23a1 or later.
+
+`cert_dir` must be an absolute path, because `~` is not expanded. Without `cert_dir`, the server uses `hivemind` in your user data folder (`~/.local/share/hivemind` by default). See [Operations: TLS](operations.md#tls).
 
 !!! tip "More transports than WebSocket + HTTP"
     The first start writes an entry for each installed transport of these two, but the carrier is
-    pluggable — MQTT and an experimental Usenet transport also exist. See
+    pluggable — an MQTT transport also exists. See
     [Transports](transports.md) for the full status table.
 
 ---
@@ -120,17 +155,20 @@ TLS is enabled per network protocol by setting `ssl` to `true` and pointing `cer
 hivemind-core listen
 ```
 
-All behaviour comes from `server.json`; there are no flags to pass here.
+The settings come from `server.json`; there are no flags to pass here. A few settings can also come from [environment variables](../reference/config.md#environment-variables).
 
 ---
 
 ## Managing clients
 
-Client commands take the node ID as a **positional** argument (omit it and the CLI prompts you to pick one from a table):
+Client commands take the node ID as a **positional** argument. If you omit it, the CLI shows a table and asks you to pick a client. With only one client, the CLI selects that client without a question (`delete-client` still asks you to confirm). With two or more message types, `allow-msg` reads the last argument as the node ID, so you cannot omit it there.
 
 ```bash
-# Add a new satellite
+# Add a new satellite (the command prints its Node ID, Access Key and Password)
 hivemind-core add-client --name "living-room"
+
+# Let it send utterances (use the Node ID that add-client printed)
+hivemind-core allow-msg ovos.utterance.handle recognizer_loop:utterance <NODE_ID>
 
 # List all registered satellites
 hivemind-core list-clients
@@ -142,13 +180,21 @@ hivemind-core delete-client 2
 hivemind-core rename-client --name "new-name" 2
 ```
 
+A new client has an empty whitelist. The server denies its messages to the agent until you
+grant a type.
+
+A [mic satellite](../satellites/mic-satellite.md) and a
+[voice relay](../satellites/voice-relay.md) need more types: their pages list them. The
+[Quick Start](../quickstart.md) shows the full round trip, and
+[`add-client`](../reference/cli.md#add-client) lists its options.
+
 See [CLI Reference](../reference/cli.md) for all commands and [Security](../concepts/security.md#permissions) for permission management.
 
 ---
 
 ## Adding server-side audio processing
 
-To support mic-satellite and voice-relay, install the audio binary protocol plugin:
+To support the [mic satellite](../satellites/mic-satellite.md) and the [voice relay](../satellites/voice-relay.md), install the [audio binary protocol plugin](https://github.com/JarbasHiveMind/hivemind-audio-binary-protocol):
 
 ```bash
 pip install --pre hivemind-audio-binary-protocol
@@ -161,16 +207,23 @@ Then configure `server.json` to enable it. See [Audio Binary Protocol](audio-bin
 ## Systemd service
 
 Once it works from the terminal, you'll want it to come back on its own after a reboot.
-The unit below does that — the one detail worth copying carefully is the ordering. The
-`After=` / `Requires=` lines start OVOS's messagebus service before hivemind-core. If the bus
-is slow to accept connections, hivemind-core reconnects by itself.
+The unit below starts `hivemind-core` after a reboot. The `After=` and `Wants=` lines start
+the messagebus first only when `ovos-messagebus.service` is a system unit.
+
+`pip` installs no unit file. [ovos-installer](https://github.com/OpenVoiceOS/ovos-installer) creates user
+units, which these lines do not reach. On a Raspberry Pi with performance tuning, it creates
+system units.
+
+Without a system unit for the messagebus, `hivemind-core` still starts, and it
+connects when the bus is up. `ExecStart` expects the packages in the virtual environment
+`/home/ovos/.venvs/ovos`.
 
 ```ini
 # /etc/systemd/system/hivemind-core.service
 [Unit]
 Description=HiveMind Core
 After=network.target ovos-messagebus.service
-Requires=ovos-messagebus.service
+Wants=ovos-messagebus.service
 
 [Service]
 Type=simple
@@ -218,6 +271,7 @@ links below resolve only for collaborators.
 
 Validated against the HiveMind source:
 
-- [`hivemind_ovos_agent_plugin/__init__.py`](https://github.com/JarbasHiveMind/hivemind-ovos-agent-plugin/blob/HEAD/hivemind_ovos_agent_plugin/__init__.py) — the `host` / `port` / `connection_timeout` agent keys and the `hivemind-ovos-agent-plugin` / `hivemind-ovos-agent-policy` entry points
+- [`hivemind_ovos_agent_plugin/__init__.py`](https://github.com/JarbasHiveMind/hivemind-ovos-agent-plugin/blob/HEAD/hivemind_ovos_agent_plugin/__init__.py): the `host` / `port` / `connection_timeout` agent keys
+- [`pyproject.toml`](https://github.com/JarbasHiveMind/hivemind-ovos-agent-plugin/blob/HEAD/pyproject.toml): the `hivemind-ovos-agent-plugin` / `hivemind-ovos-agent-policy` entry points
 - [`hivemind_websocket_protocol/__init__.py`](https://github.com/JarbasHiveMind/hivemind-websocket-protocol/blob/HEAD/hivemind_websocket_protocol/__init__.py) — the WebSocket plugin's default port `5678` and TLS keys
 - [`hivemind_core/config.py`](https://github.com/JarbasHiveMind/HiveMind-core/blob/HEAD/hivemind_core/config.py) — the default `server.json` (encodings, ciphers, network/agent/database blocks)

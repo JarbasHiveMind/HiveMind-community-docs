@@ -1,18 +1,25 @@
 # Testing Guide
+<!-- agent-hint
+covers: how to test HiveMind message routing, sessions and access control in one process with hivescope
+source: JarbasHiveMind/hivescope:hivescope/topology.py, JarbasHiveMind/hivescope:hivescope/node.py, JarbasHiveMind/hivescope:hivescope/pytest_fixtures.py, JarbasHiveMind/hivescope:hivescope/assertions.py, JarbasHiveMind/hivescope:hivescope/plugins/loopback.py, JarbasHiveMind/hivescope:hivescope/plugins/ovoscope_agent.py, JarbasHiveMind/HiveMind-core:hivemind_core/protocol.py, JarbasHiveMind/HiveMind-core:hivemind_core/policy.py
+generated: no
+verify: mkdocs build --strict
+see: testing-mesh.md
+-->
 
 Testing distributed software usually means standing up servers, opening sockets, and
 praying the timing lines up. [`hivescope`](https://github.com/JarbasHiveMind/hivescope)
 throws that whole ceremony out. You build a hive — a master, a couple of satellites,
 maybe a relay — as plain Python objects wired directly together in memory. By default there
 are no real sockets and no other processes. For an external client,
-`add_master(..., use_loopback=True)` opens a real WebSocket on localhost. Every `HiveMessage` that flows between
-them is recorded, so you can assert exactly what was routed where, whether an ACL held,
+`add_master(..., use_loopback=True)` opens a real WebSocket on localhost. The nodes record the
+`HiveMessage`s that they receive, so you can assert what was routed where, whether an ACL held,
 and whether a session survived the trip. A whole multi-node topology becomes a fast,
 ordinary unit test.
 
 !!! abstract "In a nutshell"
     - Assemble a test topology from `MasterNode`, `SatelliteNode`, and `RelayNode` objects to validate message routing, session handling, ACL enforcement, and protocol compliance.
-    - Every node carries a `MessageRecorder`; the master's `TestAgentProtocol` records every OVOS message injected onto its agent bus.
+    - `MasterNode` and `SatelliteNode` each carry a `MessageRecorder`. The master's `TestAgentProtocol` records every OVOS message on its agent bus.
     - `hivescope.scenarios` ships pre-wired topology builders and `hivescope.assertions` ships ready-made checks; `pytest` fixtures wire the common ones up automatically.
 
 `hivemind-test-harness` builds on top of hivescope for cross-repo stress and
@@ -38,27 +45,88 @@ For OVOS skill-level tests backed by a live MiniCroft instance, install the
 pip install --pre "hivescope[ovos]" pytest
 ```
 
+MiniCroft comes from [ovoscope](https://github.com/OpenVoiceOS/ovoscope). See
+[Testing Skills with ovoscope](https://openvoiceos.github.io/beta-technical-manual/ovoscope-overview/)
+in the OpenVoiceOS manual.
+
+To run a real skill behind the master, give it an `OvoscopeAgentProtocol`. This example
+needs the hello world skill:
+
+```bash
+pip install --pre ovos-skill-hello-world
+```
+
+```python
+from hivescope import TopologyBuilder
+from hivescope.plugins.ovoscope_agent import OvoscopeAgentProtocol
+from ovos_bus_client.message import Message
+
+def test_skill_reply():
+    agent = OvoscopeAgentProtocol(skill_ids=["ovos-skill-hello-world.openvoiceos"])
+    b = TopologyBuilder()
+    m = b.add_master("M0", agent_protocol=agent)
+    s = b.add_satellite("S0", upstream=m,
+                        allowed_types=["recognizer_loop:utterance"])
+    b.start_all()
+    try:
+        s.send(Message("recognizer_loop:utterance",
+                       {"utterances": ["hello world"]}))
+        agent.wait_for_skill_emission("ovos.utterance.speak", timeout=10)
+    finally:
+        b.stop_all()
+```
+
+`wait_for_skill_emission` polls the messages that the agent recorded, and raises
+`AssertionError` when the timeout ends with no match. A skill speaks with the message type
+`ovos.utterance.speak`, and the agent records that type.
+
 ---
 
 ## Overview
 
 A test topology is assembled by a `TopologyBuilder` and made of nodes:
 
-- **`MasterNode`** — wraps the `HiveMindListenerProtocol` (hivemind-core). Its
+- **`MasterNode`** — wraps the `HiveMindListenerProtocol` of
+  [hivemind-core](https://github.com/JarbasHiveMind/HiveMind-core). Its
   `agent_protocol` is a `TestAgentProtocol` that records every OVOS message
   injected onto the agent bus.
 - **`SatelliteNode`** — simulates a connected satellite client (slave protocol)
   with its own `internal_bus` (a `FakeBus`).
 - **`RelayNode`** — a dual-role node (satellite upstream, master downstream).
 
-Every node carries a **`MessageRecorder`** (`node.recorder`) that captures inbound
-and outbound `HiveMessage`s as `RecordedMessage` entries.
+`MasterNode` and `SatelliteNode` carry a **`MessageRecorder`** (`node.recorder`) that
+captures inbound and outbound `HiveMessage`s as `RecordedMessage` entries. A `RelayNode`
+has no recorder of its own. Use `relay.listener.recorder` for its downstream side and
+`relay.upstream.recorder` for its upstream side.
+
+A `MasterNode` records each inbound `HiveMessage` with its type. It records each frame that
+it sends after the handshake as `_raw`, because the frame is encrypted. To assert what a
+server sent, use the recorder of the satellite that receives it, for example
+`satellite.recorder.assert_received("bus", count=1, direction="in")`.
 
 `hivescope.scenarios` provides pre-wired builders (`single_satellite`,
 `three_satellites`, `with_relay`, `star_topology`, `with_acl_enforcement`, …) and
 `hivescope.assertions` provides ready-made checks. All scenario builders return a
 **not-yet-started** builder — call `.start_all()` before testing and
 `.stop_all()` in a `finally` block.
+
+To connect an external client, register its credentials and read the URL of the server:
+
+```python
+from hivescope import TopologyBuilder
+b = TopologyBuilder()
+m = b.add_master("M0", use_loopback=True)
+m.register_satellite(key="my-key", password="<long random password>",
+                     allowed_types=["recognizer_loop:utterance"])
+b.start_all()
+url = m.network_protocol.url  # ws://127.0.0.1:<port>/
+# connect the external client to url, run the test, then call b.stop_all()
+```
+
+The server starts at `start_all()`. An in-process `SatelliteNode` does not use this
+WebSocket. To connect one to this master, give it a
+[`Link`](https://github.com/JarbasHiveMind/hivescope/blob/HEAD/docs/faults.md): its frames
+then cross the link in process, with no socket.
 
 ---
 
@@ -216,6 +284,28 @@ def test_with_fixtures(master_node, restricted_satellite):
     )
 ```
 
+`satellite_node` and `admin_satellite` have an empty `allowed_types` list, so hivemind-core
+denies every `BUS` message that they send. Admin status does not change this.
+
+To inject a message, add your own satellite with
+`topology.add_satellite("S1", upstream=master_node, allowed_types=["recognizer_loop:utterance"])`,
+then call `topology.start_all()`.
+
+To prove a denial, assert the `hive.policy.denied` reply that the satellite gets. The
+recorder of the master logs a message before the policy chain runs, so
+`assert_bus_message_routed` also passes for a denied message.
+
+```python
+from ovos_bus_client.message import Message
+from hivescope.assertions import assert_policy_denied
+
+def test_type_denied(master_node, restricted_satellite):
+    restricted_satellite.send(Message("speak", {"utterance": "hi"}))
+    assert_policy_denied(master_node, restricted_satellite, "speak",
+                         deny_code="acl_disallowed_type")
+    master_node.agent_protocol.assert_not_injected("speak")
+```
+
 ---
 
 ## Common assertions
@@ -227,8 +317,9 @@ m.agent_protocol.assert_not_injected("recognizer_loop:utterance")
 last = m.agent_protocol.last_injected("speak")
 assert last.data["utterance"] == "hello world"
 
-# HiveMessages routed through any node (recorder; msg_type is the lowercase
-# HiveMessageType value, e.g. "bus", "propagate", "shake")
+# HiveMessages at a MasterNode or SatelliteNode (recorder; msg_type is the
+# lowercase HiveMessageType value, e.g. "bus", "propagate", "shake").
+# A master records the encrypted frames that it sends as "_raw".
 node.recorder.assert_received("bus", count=1)
 node.recorder.assert_not_received("propagate")
 
@@ -254,9 +345,11 @@ SatelliteNode.send(HiveMessage | Message)
 MasterNode.hm_protocol.handle_message(message, connection)
   ↓
 HiveMindListenerProtocol routes by HiveMessageType:
-  ├─ BUS:       inject onto the agent bus (TestAgentProtocol records it)
-  ├─ PROPAGATE: relay to peers
-  └─ INTERCOM:  satellite-to-satellite tunnel
+  ├─ BUS:       policy chain, then inject onto the agent bus (TestAgentProtocol
+  │             records it); a denied message gets a hive.policy.denied reply
+  ├─ PROPAGATE: deliver locally, then relay to the other peers and upstream
+  └─ INTERCOM:  consumed or dropped here; to reach another satellite, send it
+                inside a PROPAGATE
   ↓
 TestAgentProtocol.bus (FakeBus) — skill response emitted here
   (or simulate one with MasterNode.emit_on_bus(message))
@@ -312,9 +405,10 @@ pytest tests/test_routing.py -v
 
 ## See also
 
-- [Client Library](client-library.md) — `HiveMessageBusClient` API
-- [Writing Plugins](writing-plugins.md) — building HiveMind plugins
-- [Protocol Concepts](../concepts/protocol.md) — message types and routing
+- [Client Library](client-library.md): `HiveMessageBusClient` API
+- [Testing Mesh](testing-mesh.md): a three-tier mesh in Docker, with real sockets and relays
+- [Writing Plugins](writing-plugins.md): building HiveMind plugins
+- [Protocol Concepts](../concepts/protocol.md): message types and routing
 
 ---
 
@@ -322,6 +416,6 @@ pytest tests/test_routing.py -v
 
 Validated against the HiveMind source:
 
-- [`hivescope/scenarios.py`](https://github.com/JarbasHiveMind/hivescope/blob/HEAD/hivescope/scenarios.py) — `single_satellite`, `three_satellites`, `with_relay`, `star_topology`, `with_acl_enforcement` and the other pre-wired builders
-- [`hivescope/assertions.py`](https://github.com/JarbasHiveMind/hivescope/blob/HEAD/hivescope/assertions.py) — `assert_message_received_by`, `assert_bus_message_routed`, `assert_handshake_complete` and the rest of the ready-made checks
-- [`hivemind-test-harness/docs/index.md`](https://github.com/JarbasHiveMind/hivemind-test-harness/blob/HEAD/docs/index.md) — cross-repo / multi-topology stress suites built on top of hivescope
+- [`hivescope/scenarios.py`](https://github.com/JarbasHiveMind/hivescope/blob/HEAD/hivescope/scenarios.py): `single_satellite`, `three_satellites`, `with_relay`, `star_topology`, `with_acl_enforcement` and the other pre-wired builders
+- [`hivescope/assertions.py`](https://github.com/JarbasHiveMind/hivescope/blob/HEAD/hivescope/assertions.py): `assert_message_received_by`, `assert_bus_message_routed`, `assert_handshake_complete` and the rest of the ready-made checks
+- [`hivemind-test-harness/docs/index.md`](https://github.com/JarbasHiveMind/hivemind-test-harness/blob/HEAD/docs/index.md): cross-repo / multi-topology stress suites built on top of hivescope

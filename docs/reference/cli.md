@@ -1,11 +1,27 @@
 # CLI Reference
+<!-- agent-hint
+covers: the commands and flags of hivemind-core, hivemind-client and hivemind-presence
+source: JarbasHiveMind/HiveMind-core:hivemind_core/scripts.py, JarbasHiveMind/HiveMind-core:hivemind_core/protocol.py, JarbasHiveMind/HiveMind-core:hivemind_core/service.py, JarbasHiveMind/HiveMind-core:hivemind_core/config.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/scripts.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/identity.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/client.py, JarbasHiveMind/HiveMind-presence:hivemind_presence/scripts.py, JarbasHiveMind/HiveMind-presence:hivemind_presence/presence.py, JarbasHiveMind/HiveMind-presence:hivemind_presence/discovery.py
+generated: no
+verify: mkdocs build --strict
+see: config.md
+-->
 
 When you can't quite remember whether it's `--node-id` or a positional argument (it's
 positional), this is the page to keep open. Every command and flag across the three
 HiveMind command-line tools, grouped by the tool that provides them — `hivemind-core` for
-the server, `hivemind-client` for satellites, `hivemind-presence` for discovery. The page
-describes the pre-release line, so install the packages with `--pre`, for example
-`pip install --pre hivemind-core`.
+the server, `hivemind-client` for satellites, `hivemind-presence` for discovery.
+
+The page describes the pre-release line, so install the packages with `--pre`.
+`pip install --pre hivemind-core` gives the `hivemind-core` command. `pip install --pre
+hivemind-bus-client` gives the `hivemind-client` command, and hivemind-core also installs it.
+`pip install --pre hivemind-presence zeroconf` gives the `hivemind-presence` command.
+
+The text client `hivemind-cli` is a different tool: see [HiveMind CLI](../satellites/cli.md).
+Related pages are [Permissions](../concepts/security.md#permissions),
+[Database Backends](../concepts/databases.md) and [Auto Discovery](../concepts/discovery.md).
+The `send-mycroft`, `escalate` and `propagate` commands send
+[OpenVoiceOS](https://openvoiceos.github.io/beta-technical-manual/) bus messages.
 
 !!! abstract "In a nutshell"
     - `hivemind-core` — server-side management: client credentials, permissions, policy, and database.
@@ -73,7 +89,7 @@ Prints the effective server configuration loaded from `~/.config/hivemind-core/s
 Usage: hivemind-core listen
 ```
 
-`listen` takes no options. Configuration comes from `~/.config/hivemind-core/server.json`, and a few settings can also come from [environment variables](config.md#environment-variables). Edit that file (see the [Configuration Reference](config.md)) to change ports, database backend, agent/binary protocols, and the policy chain.
+`listen` takes no options. Configuration comes from `~/.config/hivemind-core/server.json`, and a few settings can also come from [environment variables](config.md#environment-variables). In hivemind-core 5.4.16a1 and later, `listen` writes this file with the default values when it does not exist, and never changes an existing file. Edit that file (see the [Configuration Reference](config.md)) to change ports, database backend, agent/binary protocols, and the policy chain.
 
 ### set-bind-host
 
@@ -85,7 +101,8 @@ Options:
 ```
 
 Saves the bind address of the enabled WebSocket and HTTP listeners in `server.json`. `HOST` is
-an IPv4 or IPv6 address, such as `127.0.0.1` or `::1`. Ports do not change. Restart
+an IPv4 or IPv6 address, such as `127.0.0.1` or `::1`. Ports and the other settings do not
+change, but the command removes the comments from the file, with a warning. Restart
 hivemind-core to apply it.
 
 ### add-client
@@ -111,9 +128,10 @@ Node ID and friendly name instead. Use `rename-client`, `allow-msg`, or `delete-
 existing client, or omit `--access-key` to generate a fresh one.
 
 There is no crypto-key. The access key admits the client, and the password derives the v3 Noise
-PSK (see `derive-psk`) — the Noise handshake is the sole key exchange. A weak, guessable
-`--password` is refused unless you pass `--allow-weak-password`. That option skips only this
-check. The server checks the password again when the client connects, unless
+PSK (see `derive-psk`) — the Noise handshake is the sole key exchange.
+
+A weak, guessable `--password` is refused unless you pass `--allow-weak-password`. That option
+skips only this check. The server checks the password again when the client connects, unless
 [`runtime_password_strength_check`](config.md#min_password_bits-runtime_password_strength_check)
 is `false`.
 
@@ -161,12 +179,14 @@ revokes its credentials, so the command confirms interactively unless `--yes`
 is passed.
 
 The command does not disconnect a connected client at once. hivemind-core can accept its messages
-for up to 5 seconds more, and closes the connection at the first message after that time. A client
-that sends nothing stays connected for longer, and still receives relayed messages. On a WebSocket,
-a keepalive check closes it, which can take more than a minute. MQTT closes a silent client after
-`idle_timeout`, 300 seconds or more by default. HTTP
-[has no such check](https://github.com/JarbasHiveMind/HiveMind-core/issues/445). To disconnect the
-client at once, restart hivemind-core.
+for up to 5 seconds more, and closes the connection at the first message after that time.
+
+hivemind-core 5.4.17a1 and later also checks each connected client that has sent its `HELLO`, every
+`revoke_check_interval` seconds (a key of `server.json`, default `30`). This check closes a client
+that sends nothing, on every transport. Until then, the client still receives relayed messages. With
+the value `0` there is no such check.
+
+To disconnect the client at once, restart hivemind-core.
 
 ### allow-msg / blacklist-msg
 
@@ -219,7 +239,7 @@ Usage: hivemind-core blacklist-skill SKILL_ID [NODE_ID]
 Usage: hivemind-core allow-skill SKILL_ID [NODE_ID]
 ```
 
-`SKILL_ID` and `NODE_ID` are positional arguments. These are OVOS-policy-specific and require `OVOSAgentPolicy` in the server's `policy.chain`.
+`SKILL_ID` and `NODE_ID` are positional arguments. These are OVOS-policy-specific and require `OVOSAgentPolicy` from [hivemind-ovos-agent-plugin](https://github.com/JarbasHiveMind/hivemind-ovos-agent-plugin) in the `policy.chain` of the server (module `hivemind-ovos-agent-policy`, which the default chain contains).
 
 ### blacklist-intent / allow-intent
 
@@ -228,7 +248,7 @@ Usage: hivemind-core blacklist-intent INTENT_ID [NODE_ID]
 Usage: hivemind-core allow-intent INTENT_ID [NODE_ID]
 ```
 
-`INTENT_ID` and `NODE_ID` are positional arguments. These are OVOS-policy-specific and require `OVOSAgentPolicy` in the server's `policy.chain`.
+`INTENT_ID` and `NODE_ID` are positional arguments. `INTENT_ID` is `<skill_id>:<intent_name>`. A name without the skill id matches no intent, and the command gives no error. These commands are OVOS-policy-specific and require `OVOSAgentPolicy` in the `policy.chain` of the server, as for the skill commands.
 
 ### make-admin / revoke-admin
 
@@ -261,8 +281,8 @@ Usage: hivemind-core migrate-db [OPTIONS]
 Options:
   --from MODULE  Source database backend module (default: hivemind-json-db-plugin)
   --to MODULE    Target database backend module (default: hivemind-sqlite-db-plugin)
-  --replace      Replace the clients of the target that have the id of another client
-                 in the source
+  --replace      Let the source win: overwrite each client of the target that
+                 has an id of the source
 ```
 
 `--from` and `--to` take full plugin module names (e.g. `hivemind-json-db-plugin`, `hivemind-sqlite-db-plugin`, `hivemind-redis-db-plugin`).
@@ -271,10 +291,26 @@ The command ignores the `database` block of `server.json`: it always uses the na
 the subfolder `hivemind-core` and the default Redis address. It also does not change
 `database.module`, so set that yourself afterwards.
 
-When the target holds a different client with the same id, the command copies nothing and names
-the ids. Repeat it with `--replace` to overwrite those clients. A deleted client counts as a
-different client, so `--replace` can bring back the access key of a client that you deleted in
-the target.
+The target can already hold clients, for example from an earlier run. Without `--replace`, such
+a client keeps the values of the target, and the command names the fields that differ. The
+command copies nothing and names the ids in two cases that `--replace` can solve:
+
+- The target holds another access key under an id of the source.
+- The target holds an access key of the source under another id.
+
+Repeat the command with `--replace` to let the source win. `--replace` overwrites every client of
+the target that has an id of the source, with all its fields: the password, the allowed message
+types, the flags and the metadata. A change that you made only in the target is lost, and a
+permission that you removed there can come back.
+
+`--replace` also revokes a client of the target that holds an access key of the source under
+another id. A deleted client counts as a different client, so `--replace` can bring back the
+access key of a client that you deleted in the target.
+
+The command also copies nothing when the source holds one access key under two ids, and `--replace`
+does not change that. `delete-client` and `add-client` work on the database that `server.json` names.
+While that is the source, revoke both ids with one `delete-client` call, then add the client again
+with `add-client --access-key`.
 
 ### policy
 
@@ -305,10 +341,18 @@ Options:
 
 Derives the 32-byte v3 Noise pre-shared key for a microcontroller client that cannot run
 argon2id. The client still does the full Noise handshake, with this key in place of the
-password. The node ID of the server is its RSA public key, the full PEM string in
-`public_key` of `~/.config/hivemind/hivemind-core/_identity.json`. Any other value gives a
-wrong key and no error. Do not copy the text from the JSON file, which shows each line break as
-`\n`. Use the command in
+password.
+
+The node ID of the server is its RSA public key, the full PEM string in `public_key` of the
+identity file that the server reads. That file is
+`~/.config/hivemind/hivemind-core/_identity.json`, or the shared
+`~/.config/hivemind/_identity.json` when the server has only the shared file.
+
+Start hivemind-core one time first, because the first start creates the key. Use the files of the user
+that runs it.
+
+Any other node ID gives a wrong key and no error. Do not copy the text from the JSON file, which
+shows each line break as `\n`. Use the command in
 [Provisioned PSK](../satellites/microcontrollers.md#provisioned-psk).
 
 ### reset-noise-pin
@@ -320,7 +364,8 @@ Usage: hivemind-core reset-noise-pin [NODE_ID]
 Clears the trust-on-first-use pinned Noise static key for one client, so it can re-pair
 after a reinstall or reflash. `NODE_ID` is positional; omit it to pick from a prompt. The command
 [keeps the pinned RSA key](https://github.com/JarbasHiveMind/HiveMind-core/issues/479). If the
-reinstalled client sends `INTERCOM` to hivemind-core, delete it and add a new one.
+reinstalled client sends `INTERCOM` to hivemind-core, also run
+`hivemind-core set-metadata <NODE_ID> --unset intercom_pubkey`, then restart hivemind-core.
 
 ### allow-broadcast / blacklist-broadcast
 
@@ -367,6 +412,12 @@ Commands:
 `voice-sat`, `voice-relay`, `mic-satellite`, `hivemind-cli`, or the `app_name` of your own
 program. Every command that reads the identity needs the same option. With neither option, a
 command reads the shared file if it exists and never creates it.
+
+The `terminal`, `send-mycroft`, `escalate`, `propagate` and `ping` commands pin the key of the
+server in the identity file at the first connection. When there is no shared file, give them
+`--app NAME` or `--shared`, also when you pass `--key`, `--password` and `--host`. With `--key`,
+`--password` and `--host` but none of these options, they stop with
+`refusing to pin a server key in the shared ...`.
 
 ### set-identity
 
@@ -512,13 +563,33 @@ Usage: hivemind-client --app NAME reset-pgp
 
 Recreates the RSA key pair of the application, which signs and decrypts `INTERCOM` messages.
 It does not change the Noise key. The server keeps the old RSA key pinned for the access key of
-this client.
+this client, so hivemind-core
+[drops each `INTERCOM`](https://github.com/JarbasHiveMind/HiveMind-core/issues/479) that the
+client then sends to it.
+
+To correct this, restart the satellite first, so that it uses the new key. Then remove the old pin on
+the server with `hivemind-core set-metadata <NODE_ID> --unset intercom_pubkey`, and restart
+hivemind-core. The server pins the RSA key that the client sends at its next connection. If
+hivemind-core restarts before the satellite, it can pin the old key again.
+
+If the application has no identity file of its own, run `reset-pgp` with `--shared` in place of
+`--app NAME`. With `--app`, the command makes a file that holds only the new key, and the
+application then reads that file and not the shared one.
 
 ---
 
 ## hivemind-presence
 
-Discovery commands from the `hivemind-presence` package.
+Discovery commands from the `hivemind-presence` package. The default transport, mDNS/Zeroconf,
+needs the `zeroconf` package, which `hivemind-presence` does not install:
+
+```bash
+pip install --pre hivemind-presence zeroconf
+```
+
+Without `zeroconf`, and with UPnP off, `announce` advertises nothing and `scan` finds nothing,
+with no warning. Both commands run until you press Ctrl+C. See
+[Auto Discovery](../concepts/discovery.md).
 
 ```
 Usage: hivemind-presence [OPTIONS] COMMAND [ARGS]...

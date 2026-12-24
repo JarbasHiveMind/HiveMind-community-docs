@@ -1,18 +1,31 @@
 # Voice Satellite
+<!-- agent-hint
+covers: install, quickstart, CLI flags, plugin configuration and failure behaviour of HiveMind-voice-sat
+source: JarbasHiveMind/HiveMind-voice-sat:hivemind_voice_satellite/__main__.py, JarbasHiveMind/HiveMind-voice-sat:hivemind_voice_satellite/service.py, JarbasHiveMind/HiveMind-voice-sat:hivemind_voice_satellite/gui.py, JarbasHiveMind/HiveMind-voice-sat:pyproject.toml, JarbasHiveMind/HiveMind-core:hivemind_core/scripts.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/scripts.py, OpenVoiceOS/ovos-config:ovos_config/mycroft.conf, OpenVoiceOS/ovos-dinkum-listener:ovos_dinkum_listener/service.py, OpenVoiceOS/ovos-stt-plugin-onnx-asr:pyproject.toml, TigreGotico/phoonnx:docs/ovos_plugin.md
+generated: no
+verify: mkdocs build --strict
+see: mic-satellite.md
+-->
 
 At the thick end of the spectrum, the device does the listening *and* the hearing. The
-voice satellite runs the whole speech stack itself — microphone, wake word,
-transcription, and speech synthesis — and hands hivemind-core nothing but the finished
-sentence: plain text, never audio. The reply comes back as text and the device speaks it
-aloud on its own. Point it at local speech plugins and your voice never leaves the
-room; the connection to the server carries only words. It's the most private and the
-most connection-tolerant option — a flaky network can't garble audio that was never
-sent — in exchange for needing a board with real CPU behind it (a Pi 4, a laptop, a
-mini PC).
+[voice satellite](https://github.com/JarbasHiveMind/HiveMind-voice-sat) runs the whole speech
+stack itself: microphone, wake word, transcription, and speech synthesis. It sends
+[hivemind-core](https://github.com/JarbasHiveMind/HiveMind-core) text, never audio. The reply
+comes back as text and the device speaks it aloud on its own.
+
+To get an answer, you must grant only the utterance message types (see
+[Quickstart](#quickstart)). The listener and the audio service also send their own bus events.
+hivemind-core refuses each message type that you did not grant, and the satellite logs a
+warning for it.
+
+Point it at local speech plugins and your voice never leaves the room. The connection to the
+server carries only text. It's the most private and the most connection-tolerant option. A
+flaky network can't garble audio that was never sent. In exchange, it needs a board with real
+CPU behind it (a Pi 4, a laptop, a mini PC).
 
 !!! abstract "In a nutshell"
     - **On the device:** microphone, VAD, wake word, *and* STT + TTS.
-    - **On hivemind-core:** skills, intents, reasoning — and no `hivemind-audio-binary-protocol` required.
+    - **On hivemind-core:** skills, intents, reasoning. No [`hivemind-audio-binary-protocol`](../server/audio-binary-protocol.md) is required.
     - It sends only text, so audio never reaches the server and you pick your own STT/TTS regardless of what the server runs.
     - Heads-up: the *shipped defaults* (`ovos-stt-plugin-server` / `ovos-tts-plugin-server`) are remote HTTP services, so out of the box audio still leaves the device for transcription. Swap in local plugins for a fully on-device, offline satellite.
 
@@ -34,7 +47,7 @@ mini PC).
 - Maximum audio privacy — **only if** you swap in local STT/TTS plugins. The shipped
   defaults (`ovos-stt-plugin-server` / `ovos-tts-plugin-server`) send audio and
   reply text to public community servers.
-- Low-latency interaction (no round-trip for audio)
+- Low-latency interaction with local STT/TTS plugins (no audio round trip)
 - Fully offline operation after initial model downloads — again, only with local
   STT/TTS plugins in place of the remote-server defaults
 
@@ -42,18 +55,28 @@ mini PC).
 
 ## Install
 
-```bash
-pip install --pre HiveMind-voice-sat ovos-ww-plugin-precise-onnx
+HiveMind-voice-sat needs Python 3.11 or later. On an older Python, the install fails.
 
+On a Raspberry Pi, use a 64-bit operating system. The satellite installs
+`ovos-vad-plugin-silero`, which needs `onnxruntime`, and PyPI has no `onnxruntime` package for
+32-bit ARM.
+
+```bash
 # Linux (with the ALSA microphone plugin)
-pip install --pre "HiveMind-voice-sat[linux]>=2.1.0a1" ovos-ww-plugin-precise-onnx
+# Debian/Ubuntu: pip can compile the ALSA binding, which needs these packages
+sudo apt-get install -y build-essential python3-dev libasound2-dev
+pip install --pre "HiveMind-voice-sat[linux]>=2.3.2a2" ovos-ww-plugin-precise-onnx
 
 # macOS (with the SoundDevice microphone plugin)
-pip install --pre "HiveMind-voice-sat[mac]>=2.1.0a1" ovos-ww-plugin-precise-onnx
+pip install --pre "HiveMind-voice-sat[mac]>=2.3.2a2" ovos-ww-plugin-precise-onnx
 ```
 
+Use the commands for your platform. The package without an extra installs no microphone
+plugin, and without one the listener does not start.
+
 The second package runs the default `hey_mycroft` wake word. The satellite package does not
-install it. Without it, the satellite uses a fallback whose model does not know the word `mycroft`.
+install it. Without it, the satellite uses a fallback whose model does not know the word
+`mycroft` ([HiveMind-voice-sat#111](https://github.com/JarbasHiveMind/HiveMind-voice-sat/issues/111)).
 
 ---
 
@@ -82,7 +105,9 @@ refuses each utterance. The satellite then plays an error sound and logs a warni
 hivemind-voice-sat --host <server_host> --key <access_key> --password <password>
 ```
 
-Say your wakeword. The satellite transcribes locally and sends the utterance text to hivemind-core.
+Say your wakeword. The STT plugin of the satellite gives the text, and the satellite sends the
+utterance text to hivemind-core. With the default STT plugin, a remote server makes the
+transcription.
 
 !!! tip "Pairing by sound (no `--password`)"
     If you start voice-sat **without** a `--password` (and none is stored in the
@@ -100,16 +125,21 @@ Say your wakeword. The satellite transcribes locally and sends the utterance tex
 ```
 Usage: hivemind-voice-sat [OPTIONS]
 
+  connect to HiveMind
+
 Options:
-  --host TEXT      HiveMind host (ws:// or wss://)
-  --key TEXT       Access key
+  --host TEXT      hivemind host
+  --key TEXT       Access Key
   --password TEXT  Password for key derivation
-  --port INTEGER   HiveMind port number (default: 5678)
-  --selfsigned     Accept self-signed TLS certificates
-  --siteid TEXT    Location identifier for message context
+  --port INTEGER   HiveMind port number
+  --selfsigned     accept self signed certificates
+  --siteid TEXT    location identifier for message.context
+  --help           Show this message and exit.
 ```
 
-All flags except `--selfsigned` fall back to the identity file. Write that file with
+All flags except `--selfsigned` fall back to the identity file. The satellite adds `ws://` to a
+host that has no `ws://` or `wss://` prefix. The port is 5678 when the flag and the identity
+file give none. Write that file with
 `hivemind-client --app voice-sat set-identity --key KEY --password PASSWORD --host HOST`.
 
 ---
@@ -118,7 +148,7 @@ All flags except `--selfsigned` fall back to the identity file. Write that file 
 
 Because the whole speech stack runs here, this is where you get to choose every piece of
 it — which recogniser, which voice, which wake word. It's standard OVOS configuration in
-`~/.config/mycroft/mycroft.conf`. The example below shows the shipped remote STT/TTS; to
+`~/.config/mycroft/mycroft.conf`. The example below shows the shipped remote STT/TTS. To
 go fully offline, this is the block where you swap in local plugins.
 
 Example:
@@ -145,13 +175,49 @@ Example:
 }
 ```
 
+### Local STT and TTS
+
+For a local setup, install a local STT plugin and a local TTS plugin:
+
+```bash
+pip install --pre "ovos-stt-plugin-onnx-asr[cpu]" "phoonnx[espeak]"
+```
+
+Then replace the `stt` and `tts` blocks. This example has an English voice:
+
+```json
+{
+  "stt": {
+    "module": "ovos-stt-plugin-onnx-asr"
+  },
+  "tts": {
+    "module": "ovos-tts-plugin-phoonnx",
+    "ovos-tts-plugin-phoonnx": {
+      "voice": "OpenVoiceOS/pipertts_en-US_miro"
+    }
+  }
+}
+```
+
+Each plugin downloads its model the first time it needs it. See
+[ovos-stt-plugin-onnx-asr](https://github.com/OpenVoiceOS/ovos-stt-plugin-onnx-asr) and
+[phoonnx](https://github.com/TigreGotico/phoonnx).
+
+### Plugin slots
+
 All plugin slots are swappable via [ovos-plugin-manager](https://github.com/OpenVoiceOS/ovos-plugin-manager).
+The OpenVoiceOS manual describes the
+[listener](https://openvoiceos.github.io/beta-technical-manual/speech-service/),
+[STT plugins](https://openvoiceos.github.io/beta-technical-manual/stt-plugins/),
+[TTS plugins](https://openvoiceos.github.io/beta-technical-manual/tts-plugins/),
+[wake word plugins](https://openvoiceos.github.io/beta-technical-manual/wake-word-plugins/) and
+[PHAL](https://openvoiceos.github.io/beta-technical-manual/phal/).
 
 | Plugin type | Config key | Required |
 |---|---|---|
 | Microphone | `listener.microphone.module` | Yes |
 | VAD | `listener.VAD.module` | Yes |
-| Wakeword | `listener.wake_word` | Yes (can skip with continuous listening) |
+| Wakeword | `hotwords.<name>.module` (`listener.wake_word` selects `<name>`) | Yes (can skip with continuous listening) |
 | STT | `stt.module` | Yes |
 | TTS | `tts.module` | Yes |
 | G2P | `g2p.module` | No |
@@ -159,13 +225,58 @@ All plugin slots are swappable via [ovos-plugin-manager](https://github.com/Open
 | Audio/Dialog transformers | various | No |
 | PHAL | `PHAL.ovos-phal-...` | No |
 
+The satellite starts PHAL only when `ovos-PHAL` is installed (`pip install --pre ovos-PHAL`).
+
+---
+
+## Display
+
+The satellite can show the GUI of the skills on its own display. It needs these items:
+
+- The `gui` extra (`HiveMind-voice-sat[gui]`), which installs ovos-gui.
+- A GUI adapter plugin for your display.
+- `gui.satellite.enabled` set to `true` in `mycroft.conf`.
+
+On Linux, use `ovos-microphone-plugin-sounddevice>=0.0.4a1` with the `gui` extra, in place of the
+`linux` extra. The `gui` extra needs ovos-plugin-manager 3, and `ovos-microphone-plugin-alsa` does
+not accept that version. The SoundDevice plugin needs the PortAudio library (`libportaudio2` on
+Debian and Ubuntu).
+
+The [GUI host guide](https://github.com/JarbasHiveMind/HiveMind-voice-sat/blob/HEAD/docs/gui.md)
+gives the configuration. It names the
+[ovos-legacy-mycroft-gui-plugin](https://github.com/OpenVoiceOS/ovos-legacy-mycroft-gui-plugin)
+adapter, which has no release on PyPI.
+
+---
+
+## When something fails
+
+While the link to hivemind-core is down, the satellite drops the messages for the server. For
+a lost question it plays the error sound.
+
+The satellite exits with status 1 when the listener fails or when hivemind-core refuses the
+client, for example for an access key that hivemind-core does not know. A wrong password does
+not stop the satellite at the first attempt. The satellite logs the handshake failure and tries
+the connection again. By default, after 5 failed handshakes for one access key in 60 seconds,
+hivemind-core refuses the next attempt, and the satellite exits with status 1.
+
+Run the satellite under a service manager that restarts it on failure. See the
+[deployment guide](https://github.com/JarbasHiveMind/HiveMind-voice-sat/blob/HEAD/docs/deployment.md).
+
 ---
 
 ## How it differs from other satellites
 
-Unlike mic-satellite and voice-relay, voice-sat sends **text utterances** to hivemind-core — no audio reaches hivemind-core. hivemind-core only needs to run skills and return text responses. It does not need `hivemind-audio-binary-protocol`. (With the default remote STT/TTS plugins, audio is still sent to the configured speech server for transcription; use local plugins to keep all audio on-device.)
+Unlike the [mic satellite](mic-satellite.md) and the [voice relay](voice-relay.md), voice-sat
+sends **text utterances** to hivemind-core. No audio reaches hivemind-core. hivemind-core only
+needs to run skills and return text responses. It does not need the
+[audio binary protocol](../server/audio-binary-protocol.md).
+
+With the default remote STT/TTS plugins, audio still goes to the configured speech server for
+transcription. Use local plugins to keep all audio on-device.
 
 You also choose your own STT and TTS plugins, independent of any hivemind-core configuration.
+[Choosing a Satellite](index.md) compares the satellites.
 
 ---
 
@@ -180,5 +291,5 @@ Give hivemind-core something to answer with: set up an [OVOS Skills backend](../
 Validated against the HiveMind source:
 
 - [`hivemind_voice_satellite/__main__.py`](https://github.com/JarbasHiveMind/HiveMind-voice-sat/blob/HEAD/hivemind_voice_satellite/__main__.py) — CLI flags (`--host --key --password --port --selfsigned --siteid`) and the ggwave audio-password pairing path
-- [`hivemind_voice_satellite/service.py`](https://github.com/JarbasHiveMind/HiveMind-voice-sat/blob/HEAD/hivemind_voice_satellite/service.py) — the local STT/TTS voice client
+- [`hivemind_voice_satellite/service.py`](https://github.com/JarbasHiveMind/HiveMind-voice-sat/blob/HEAD/hivemind_voice_satellite/service.py) — the listener (microphone, VAD, wake word and STT), and the behaviour when the link fails or hivemind-core refuses a message. `__main__.py` starts the TTS service of ovos-audio
 - [`pyproject.toml`](https://github.com/JarbasHiveMind/HiveMind-voice-sat/blob/HEAD/pyproject.toml) — shipped default plugins (`ovos-stt-plugin-server` / `ovos-tts-plugin-server`, remote HTTP) and `hivemind-ggwave`
