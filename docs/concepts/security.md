@@ -373,7 +373,7 @@ uv pip install --prerelease=allow "hivemind-bus-client>=1.3.18a1"
 uv pip install --prerelease=allow "hivemind-core>=4.13.13a1" "hivemind-bus-client>=1.3.18a1"
 ```
 
-After the update, the satellite or server does not take that message. A server still relays the request to its own clients. The `hivemind-core` update stops answers to a satellite that did not ask. When a satellite sends a `CASCADE` question, any client with `can_propagate` can still answer it with any message type, and that answer can reach the bus of the satellite.
+After the update, the satellite or server does not take that message. A server still relays the request to its own clients. The `hivemind-core` update stops answers to a satellite that did not ask. When a satellite sends a `CASCADE` question, any client with `can_propagate` can still answer it with any message type, and that answer can reach the bus of the satellite. It can also reach a server with an `upstream` block that the question went through, and can make that server send messages to the server above it.
 
 You can also turn both permissions off for a client that must not send to other nodes. hivemind-core then disconnects the client when it answers a `PING`, because the answer is a `PROPAGATE`. Not every client library [connects again](../developers/client-library.md#reconnection).
 
