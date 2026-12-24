@@ -355,14 +355,27 @@ intruder could also change a record:
   the name and the [rights](#rights-of-a-client-that-you-add-again) of each client with the command of
   step 5. If Redis has no password, omit `-a '<redis password>'`. Do not do step 5 again after step 4.
 - `server.json` does not select Redis, but the clients of the selected database came from this Redis, for
-  example with `migrate-db`. Then a client of an intruder can be in that database too.
-  [Write down the rights](#rights-of-a-client-that-you-add-again) of each client that you know, and delete all
-  clients of that database. Then add yours again with new credentials, and set their rights again.
+  example with `migrate-db`. Then a client of an intruder can be in that database too, and `list-clients`
+  does not always show it. Print the records with the command in
+  [Rights of a client that you add again](#rights-of-a-client-that-you-add-again), and write down the rights
+  of each client that you know. Then delete each record by its `api_key`, not by its ID, because the command
+  looks for an `api_key` first and an ID second:
+  `docker compose exec hivemind_core hivemind-core delete-client --yes -- '<api_key>'`
+  If an `api_key` has characters other than letters, digits, `-` and `_`, do not paste it, because an intruder
+  can hide a shell command in it. Delete such a record after all the others, with its `client_id` in place
+  of `'<api_key>'`. Print the records again. Continue only when each `api_key` is `revoked`. Then add your
+  clients again with new credentials, and set their rights again.
+
+If another hivemind-core uses this Redis, `flushall` deletes its clients too. Do step 1 also for that server.
+In step 6, stop both servers before you run `flushall` one time. Then do step 7 for both. Servers with the
+same Redis share one client list, so do steps 5 and 8 one time, with the service name of a server that uses
+Redis.
 
 Do these steps:
 
-1. Set the password in `.env` and in `server.json`. If `server.json` does not select Redis, do not change
-   it. Then also skip steps 5 and 8, but only if no other hivemind-core uses this Redis.
+1. In `.env`, set the password, and set `HIVEMIND_REDIS_PORT` to the port that Redis has now, normally `6379`.
+   If `server.json` selects Redis, set the same password there. If not, do not change `server.json`, and skip
+   steps 5 and 8 for this server.
 2. Look at the `ports:` line that the Redis service had while it was without a password. Without
    `127.0.0.1` in it, other machines could connect. Then replace the service with the one in
    [Redis backend](#redis-backend), but keep your line that ends with `:/data` if it is different. With a
