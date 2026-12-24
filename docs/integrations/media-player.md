@@ -10,7 +10,7 @@ the encrypted HiveMind connection; the device just listens and plays.
 
 !!! abstract "In a nutshell"
     - The `hivemind-player-protocol` package registers a `hivemind.agent.protocol` entry point exposing `HiveMindPlayerProtocol` — an agent plugin, not an OVOS skill.
-    - For devices with no voice assistant of their own; it plays OCP/audio bus messages through a local `ovos-audio` stack.
+    - For devices with no voice assistant of their own. It plays media through an embedded `ovos-media` daemon and speaks through an embedded `ovos-audio`.
     - Complements the [Home Assistant integration](home-assistant.md): player devices appear as Home Assistant media players.
 
 !!! tip "Beginner's mental model"
@@ -21,8 +21,8 @@ the encrypted HiveMind connection; the device just listens and plays.
 This is for devices that are **not** running a full voice assistant — a dedicated
 networked speaker, for example. It complements the
 [Home Assistant integration](home-assistant.md): with both installed, your HiveMind
-player devices show up as media players in Home Assistant (and Music Assistant can
-browse and play music to them).
+player devices show up as media players in Home Assistant, and Home Assistant can send
+music to them. The entity does not support media browsing.
 
 ---
 
@@ -47,16 +47,16 @@ messages to them.
 
 ## Install
 
-On the device that will become the player:
+On the device that will become the player, next to [`hivemind-core`](../server/index.md):
 
 ```bash
-pip install --pre hivemind-player-protocol
+pip install hivemind-player-protocol
 ```
 
 For the VLC playback backend, install the extras:
 
 ```bash
-pip install --pre "hivemind-player-protocol[extras]"
+pip install "hivemind-player-protocol[extras]"
 ```
 
 MPV playback needs `ovos-media-plugin-mpv` separately — it lives in `ovos-audio`'s own
@@ -69,14 +69,14 @@ pip install --pre "ovos-audio[extras]"
 Then enable the protocol in `hivemind-core` by setting it as the
 `agent_protocol` in `~/.config/hivemind-core/server.json`, configure `ovos-audio`,
 register a client credential, and start `hivemind-core listen`. See the repository
-README for the full step-by-step quickstart and the bundled `hivemind-player-ctl`
-control CLI.
+README for the full step-by-step quickstart. The repository also has a control script,
+`python hivemind-player-ctl.py`, which pip does not install.
 
 ---
 
 ## Permissions
 
-The player client needs at minimum the core audio and OCP playback messages, for
+A client that controls the player needs a grant for each message that it sends, for
 example:
 
 ```bash
@@ -95,22 +95,20 @@ daemon. `ovos.common_play.player.status` is the legacy OCP audio-service topic a
 nothing here. Readiness is per-daemon too: `mycroft.audio.is_ready` covers TTS, and
 `mycroft.media.is_ready` covers the embedded `ovos-media` playback daemon.
 
-The `disable_media` config key (previously `disable_ocp`/`enable_old_audioservice`)
-disables the embedded `ovos-media` daemon entirely, useful when testing the protocol
+The `disable_media` config key disables the embedded `ovos-media` daemon entirely. This is useful when testing the protocol
 plugin without a real media backend.
 
 The repository's permissions reference lists the full OCP, audio, and (optional) PHAL
 volume message sets. A freshly added client is denied every message type until you
-grant it — this is the step people skip. The hub denies the message and replies with
-`hive.policy.denied`, but the client isn't currently surfacing that error, so it looks
-like nothing happens — commands appear accepted but nothing plays.
+grant it. This is the step people skip. hivemind-core replies with `hive.policy.denied`, but the
+client doesn't show that error. Commands appear accepted but nothing plays.
 
 !!! warning "Headless devices need a null audio sink"
-    If the device has no physical speakers — a server, a container — point the OCP
-    backends (mpv, vlc) at a null sink instead of real hardware, for example
-    `mpv --ao=null` or `vlc --aout=dummy`. Without a working sink, real or null,
-    playback commands are accepted but nothing plays, and mpv/vlc can error out
-    trying to open a device that doesn't exist.
+    If the device has no physical speakers — a server, a container — give the
+    audio system a null sink, for example PulseAudio's `module-null-sink`. The VLC plugin
+    starts libVLC with fixed options, so a VLC flag such as `--aout=dummy` cannot be set
+    from the config. Without a working sink, real or null, playback commands are accepted
+    but nothing plays.
 
 ---
 

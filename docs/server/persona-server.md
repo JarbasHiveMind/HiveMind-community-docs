@@ -11,29 +11,24 @@ speaking before the model has finished thinking.
 !!! abstract "In a nutshell"
     - Swaps the `agent_protocol` for `hivemind-persona-agent-plugin`, so `hivemind-core` answers from an LLM / solver chain instead of skills.
     - A persona is just a JSON document naming the solver plugins (e.g. `ovos-chat-openai-plugin`) and their config.
-    - Text satellites and bridges work against it; audio-binary-protocol satellites don't apply — a persona serves words, not server-side audio.
+    - Text satellites and bridges work against it. A persona serves words, and on its own it processes no audio.
 
 Satellites built for `hivemind-core` (text-based ones like HiveMind-cli, voice-sat, or
-bridges) work against a persona server. Satellites that depend on the audio binary
-protocol (`hivemind-audio-binary-protocol`) do **not** apply here — a persona server
-exposes a text/query agent, not server-side audio processing.
+bridges) work against a persona server. The persona plugin is a text/query agent and does no
+audio processing of its own.
 
 ---
 
 ## Install
 
 ```bash
-pip install hivemind-core "hivemind-persona-agent-plugin>=0.0.4a1" --pre ovos-persona
+pip install --pre hivemind-core "hivemind-persona-agent-plugin>=0.0.6a1" ovos-persona
 ```
 
-You also need at least one solver plugin for the persona to call. For an
-OpenAI-compatible backend (OpenAI, LocalAI, Ollama, vLLM, …):
-
-```bash
-pip install ovos-openai-plugin
-```
-
-This provides the `ovos-chat-openai-plugin` solver.
+A persona needs at least one solver plugin to call. `ovos-persona` already installs
+`ovos-openai-plugin`, which provides the `ovos-chat-openai-plugin` solver for
+OpenAI-compatible backends (OpenAI, LocalAI, Ollama, vLLM, …). Install any other solver
+plugin yourself.
 
 ---
 
@@ -74,9 +69,15 @@ persona plugin, and give it the persona to run:
     "hivemind-persona-agent-plugin": {
       "persona": "~/.config/ovos_persona/persona.json"
     }
+  },
+  "policy": {
+    "chain": []
   }
 }
 ```
+
+The empty `policy.chain` drops the OVOS policy plugin, which is only for an OVOS agent. The
+built-in message type whitelist still applies.
 
 `persona` may be either a path to a persona JSON file (`~` is expanded) or an inline
 persona config dict. The file is read once at startup; restart `hivemind-core` to pick
@@ -117,10 +118,10 @@ See [OVOS Skills Server](ovos-server.md#managing-clients) for the full client wo
 
 ## Solver plugins
 
-Any `ovos-solver-*` plugin can back the persona. Common ones:
+Any question solver, chat or retrieval plugin that `ovos-persona` finds can back the persona, whatever its name. Common ones:
 
 - `ovos-chat-openai-plugin` — OpenAI or any OpenAI-compatible API (LocalAI, Ollama,
-  vLLM, …), installed via `pip install ovos-openai-plugin`.
+  vLLM, …), from the `ovos-openai-plugin` package that `ovos-persona` installs.
 - `ovos-solver-failure-plugin` — always returns a fallback response (useful for
   testing).
 

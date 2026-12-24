@@ -2,7 +2,7 @@
 
 Put the assistant where your team already works. The Mattermost bridge joins your
 [Mattermost](https://mattermost.com/) server as a bot user: message it directly, or
-@-mention it in a channel, and the answer from your hive comes back in the same thread.
+@-mention it in a channel, and the answer from your hive comes back in the same channel.
 It's the same idea as a Slack bot, but pointed at your own private assistant instead of
 someone's cloud. Like every bridge, it's a HiveMind satellite forwarding what it hears to
 hivemind-core.
@@ -10,7 +10,7 @@ hivemind-core.
 !!! abstract "In a nutshell"
     - Runs as the `hivemind-mattermost-bridge` console command, logging into Mattermost as a bot user account (email/login and password).
     - HiveMind connection details default to the stored node identity; pass the Mattermost flags each run.
-    - The bridge client needs at minimum `allow-msg "recognizer_loop:utterance"` and `allow-msg "speak"`.
+    - The bridge client needs `allow-msg "recognizer_loop:utterance"`.
 
 !!! tip "Beginner's mental model"
     The bridge logs into Mattermost as a normal **bot user account** (an email/login
@@ -31,12 +31,13 @@ This installs the `hivemind-mattermost-bridge` console command.
 
 ## Set your HiveMind identity
 
-HiveMind connection details (access key, password, host, port) default to the values
-stored by [`hivemind-client set-identity`](../reference/cli.md). Set it once on the
+The access key, password and host default to the values
+stored by [`hivemind-client set-identity`](../reference/cli.md). Pass `--port` if
+`hivemind-core` does not listen on `5678`, because the bridge ignores a stored port. Set the identity once on the
 machine that runs the bridge, then you only need to pass the Mattermost flags:
 
 ```bash
-hivemind-client set-identity
+hivemind-client --app mattermost-bridge set-identity --key KEY --password PASSWORD --host HOST
 ```
 
 ---
@@ -49,7 +50,8 @@ Usage: hivemind-mattermost-bridge [OPTIONS]
 Mattermost (required):
   --mail TEXT      Mattermost bot account email / login id
   --pswd TEXT      Mattermost bot account password
-  --url TEXT       Mattermost server host (no scheme, e.g. chat.example.com)
+  --url TEXT       Mattermost server: a host name (https on port 443), or a URL
+                   such as https://chat.example.com:8443
 
 Mattermost (optional):
   --tag TEXT       Tag that triggers the bot in a channel (repeatable,
@@ -113,11 +115,10 @@ channel, addressed to the sender as `@user , <answer>`.
 
 ## Permissions
 
-The bridge client needs at minimum:
+The bridge client needs one message type. It receives `speak` replies without a grant:
 
 ```bash
 hivemind-core allow-msg "recognizer_loop:utterance" <id>
-hivemind-core allow-msg "speak" <id>
 ```
 
 ---

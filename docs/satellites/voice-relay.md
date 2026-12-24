@@ -11,7 +11,7 @@ nothing heavier.
 
 !!! abstract "In a nutshell"
     - **On the device:** microphone, VAD, and the wake word.
-    - **On hivemind-core:** STT and TTS — so the server needs `hivemind-audio-binary-protocol`.
+    - **On hivemind-core:** STT and TTS — see the [server requirements](#server-requirements).
     - Audio only leaves the device after the wake word fires, saving bandwidth and keeping more to yourself than the [mic satellite](mic-satellite.md) does.
     - The server operator owns the STT and TTS engines and voice — the "HiveMind as a service" model — so a relay can't swap in speech engines of its own.
 
@@ -37,8 +37,11 @@ This is the difference from voice-sat: a voice-sat can point at any STT/TTS plug
 ## Install
 
 ```bash
-pip install HiveMind-voice-relay
+pip install --pre HiveMind-voice-relay
 ```
+
+The package installs a microphone plugin, a VAD plugin, and the plugin of the default
+`hey_mycroft` wake word. It needs Python 3.11 or later.
 
 ---
 
@@ -52,9 +55,8 @@ See [Audio Binary Protocol](../server/audio-binary-protocol.md).
 
 ## Quickstart
 
-> **Pre-flight:** wakeword runs locally, but after activation this satellite sends audio to hivemind-core, so **hivemind-core MUST have the [Audio Binary Protocol](../server/audio-binary-protocol.md) configured** — it provides STT and TTS. Without it the satellite connects but its audio is dropped — hivemind-core does send a
-`hive.policy.denied` bus response, but this satellite does not currently surface that error
-to you, so it looks silent.
+> **Pre-flight:** wakeword runs locally, but after activation this satellite sends audio to hivemind-core, so **hivemind-core MUST have the [Audio Binary Protocol](../server/audio-binary-protocol.md) configured** — it provides STT and TTS. The [server requirements](#server-requirements) name an alternative.
+Without a speech service the satellite connects, but nothing answers its audio. The satellite logs `Timeout waiting for STT transcriptions` and looks silent.
 
 **1. On hivemind-core** — register a client:
 
@@ -63,22 +65,20 @@ hivemind-core add-client --name my-voice-relay
 ```
 
 **2. On hivemind-core** — grant the client the message types it needs. A new client
-starts with an empty whitelist and is denied every message until you grant one:
+starts with an empty whitelist and cannot send bus messages or binary audio until you grant a type:
 
 ```bash
-hivemind-core allow-msg "recognizer_loop:utterance" <node_id>
-hivemind-core allow-msg "recognizer_loop:b64_transcribe" <node_id>
-hivemind-core allow-msg "speak:b64_audio" <node_id>
+hivemind-core allow-msg "recognizer_loop:utterance" "recognizer_loop:b64_transcribe" "speak:b64_audio" <node_id>
 ```
 
-Skipping the third grant is the most common reason a relay hears fine but never speaks a
+Leaving out `speak:b64_audio` is the most common reason a relay hears fine but never speaks a
 reply — hivemind-core does send a `hive.policy.denied` response, but this satellite does
 not currently surface it, so it looks silent.
 
 **3. On the satellite** — write the identity file:
 
 ```bash
-hivemind-client set-identity \
+hivemind-client --app voice-relay set-identity \
   --key <access_key> \
   --password <password> \
   --host <server_host>
@@ -145,7 +145,9 @@ of that arrow is silent and local:
                               [Satellite plays TTS audio]
 ```
 
-After the wakeword triggers, audio is sent as base64-encoded audio via `recognizer_loop:b64_transcribe`. TTS audio comes back via `speak:b64_audio`.
+After the wakeword triggers, the relay sends base64 audio in `recognizer_loop:b64_transcribe`. It requests TTS with `speak:b64_audio`, and the audio comes back in `speak:b64_audio.response`.
+
+This is the default. The top-level `stt_transport` and `tts_transport` keys in `mycroft.conf` can each be set to `binary`. Binary mode needs `hivemind-audio-binary-protocol` on hivemind-core. Binary TTS needs a grant for `speak:synth` instead of `speak:b64_audio`.
 
 ---
 
@@ -159,6 +161,6 @@ Set up the server side: [Audio Binary Protocol](../server/audio-binary-protocol.
 
 Validated against the HiveMind source:
 
-- [`hivemind_voice_relay/service.py`](https://github.com/JarbasHiveMind/HiveMind-voice-relay/blob/HEAD/hivemind_voice_relay/service.py) — base64-over-bus transport: STT via `recognizer_loop:b64_transcribe`, TTS via `speak:b64_audio`
+- [`hivemind_voice_relay/service.py`](https://github.com/JarbasHiveMind/HiveMind-voice-relay/blob/HEAD/hivemind_voice_relay/service.py) — default base64-over-bus transport and the `stt_transport` / `tts_transport` options: STT via `recognizer_loop:b64_transcribe`, TTS via `speak:b64_audio`
 - [`hivemind_voice_relay/__main__.py`](https://github.com/JarbasHiveMind/HiveMind-voice-relay/blob/HEAD/hivemind_voice_relay/__main__.py) — CLI flags (`--host --key --password --port --selfsigned --siteid`)
 - [`docs/architecture.md`](https://github.com/JarbasHiveMind/HiveMind-voice-relay/blob/HEAD/docs/architecture.md) — local mic + VAD + wakeword, server-owned STT/TTS

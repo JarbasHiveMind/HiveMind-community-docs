@@ -11,10 +11,10 @@ hivemind-core.
 !!! abstract "In a nutshell"
     - Runs as the `hm-deltachat-bridge` console command, relaying between an email account and `hivemind-core`.
     - Needs two credential sets: an email account for DeltaChat and the stored HiveMind node identity.
-    - The bridge client needs at minimum `allow-msg "recognizer_loop:utterance"` and `allow-msg "speak"`.
+    - The bridge client needs `allow-msg "recognizer_loop:utterance"`.
 
-DeltaChat is an end-to-end encrypted messenger that rides on ordinary **email** — any
-mailbox works as its transport, so there is no separate chat server to run. To people
+DeltaChat is an end-to-end encrypted messenger that rides on ordinary **email** — a
+mailbox is its transport, so there is no separate chat server to run. To people
 chatting with it, the bot looks like a normal DeltaChat contact.
 
 !!! tip "Beginner's mental model"
@@ -41,7 +41,7 @@ The bridge reads its HiveMind connection (access key, password, host) from the s
 run the bridge:
 
 ```bash
-hivemind-client set-identity
+hivemind-client --app deltachat-bridge set-identity --key KEY --password PASSWORD --host HOST
 ```
 
 If no identity is stored and you don't pass the connection flags manually, the bridge
@@ -73,7 +73,7 @@ hm-deltachat-bridge \
 
 !!! note "HiveMind flags are optional"
     `--key`, `--password`, and `--host` only override what's already stored by
-    `hivemind-client set-identity`. In the common case you set the identity once and
+    `hivemind-client --app deltachat-bridge set-identity`. In the common case you set the identity once and
     pass just the two email flags.
 
 ??? note "Advanced: host normalization and shutdown"
@@ -94,14 +94,14 @@ conversation.
 
 ## Permissions
 
-The bridge client needs at minimum:
+The bridge client needs one message type:
 
 ```bash
 hivemind-core allow-msg "recognizer_loop:utterance" <id>
-hivemind-core allow-msg "speak" <id>
 ```
 
-Grant additional message types if your use case needs them.
+The bridge receives `speak` replies without a grant, because `allow-msg` controls only what
+a client sends.
 
 ---
 

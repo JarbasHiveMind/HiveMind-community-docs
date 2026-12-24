@@ -10,9 +10,9 @@ the envelope is always the same shape, so a satellite and hivemind-core never ha
 guess.
 
 !!! abstract "In a nutshell"
-    - Every message is a `HiveMessage` tagged with a `msg_type`. There are only three flavours: **payloads** that carry content (`BUS`, `SHARED_BUS`, `BINARY`), **routing verbs** that steer a message up, down, or across the mesh (`ESCALATE`, `BROADCAST`, `PROPAGATE`, `QUERY`, `CASCADE`, `INTERCOM`, `PING`), and **connection** frames for setup (`HELLO`, `HANDSHAKE`).
+    - Every message is a `HiveMessage` tagged with a `msg_type`. There are only three flavours: **payloads** that carry content (`BUS`, `SHARED_BUS`, `BINARY`), **routing verbs** that steer a message up, down, or across the mesh (`ESCALATE`, `BROADCAST`, `PROPAGATE`, `QUERY`, `CASCADE`, `INTERCOM`, `PING`, `RENDEZVOUS`), and **connection** frames for setup (`HELLO`, `HANDSHAKE`).
     - `BUS` is the one you'll meet most: a single hop from a satellite to the brain and back.
-    - hivemind-core tags each message with who asked and which session it belongs to, then uses `Message.reply()` to make sure the answer finds its way home to the right satellite.
+    - hivemind-core tags each message with who asked and which session it belongs to. OVOS answers with `Message.reply()`, which moves the satellite's ID to `destination`, and the agent plugin delivers the answer there.
 
 ## HiveMessage types
 
@@ -23,8 +23,8 @@ connection. Meet them a group at a time.
 
 ### Payload messages
 
-These are the ones with something *inside* — an OVOS `Message`, or your own application
-data. If a message is doing actual work, it's almost certainly one of these:
+These are the ones with something *inside*: an OVOS `Message` or raw bytes. For your own
+application data, send a `BUS` message with your own topic, or `BINARY`. If a message is doing actual work, it's almost certainly one of these:
 
 | Type | Purpose | Direction |
 |---|---|---|
@@ -32,28 +32,30 @@ data. If a message is doing actual work, it's almost certainly one of these:
 | **`SHARED_BUS`** | Passive monitoring of a satellite's local OVOS bus | Satellite → hivemind-core |
 | **`BINARY`** | Raw binary data (audio, images, files) | Bidirectional |
 
-Ninety-nine percent of the time you'll be sending `BUS`. The other three are for
-special jobs — mirroring a bus, smuggling your own payload, or shipping audio.
+Ninety-nine percent of the time you'll be sending `BUS`. The other two are for
+special jobs: `SHARED_BUS` mirrors a bus, and `BINARY` carries audio and files.
 
 ### Transport / routing messages
 
-The next group carries nothing of its own. Each one *wraps another `HiveMessage`* and
-exists only to steer it — up the tree, down the tree, or out in every direction. Read
-the Direction column as the shape of the journey:
+The next group is about the route. `ESCALATE`, `BROADCAST`, `PROPAGATE`, `QUERY` and
+`CASCADE` each *wrap another `HiveMessage`* and steer it up the tree, down the tree, or out
+in every direction. `INTERCOM` carries an encrypted envelope. `PING` and `RENDEZVOUS` carry
+a plain object. Read the Direction column as the shape of the journey:
 
 | Type | Purpose | Direction |
 |---|---|---|
 | **`ESCALATE`** | Multi-hop upward — satellite asks parent for help | Satellite → hivemind-core (up the chain) |
 | **`BROADCAST`** | Multi-hop downward — hivemind-core commands all satellites | hivemind-core → All satellites (down the chain) |
 | **`PROPAGATE`** | Flood in all directions — reaches all reachable nodes | Bidirectional |
-| **`QUERY`** | Routed request with a single expected response | Bidirectional |
+| **`QUERY`** | Routed request that one node answers, as a stream of responses | Bidirectional |
 | **`CASCADE`** | Scatter/gather — every node may answer; originator picks best | Bidirectional |
-| **`INTERCOM`** | End-to-end encrypted point-to-point tunnel | Between any two nodes |
+| **`INTERCOM`** | End-to-end encrypted point-to-point tunnel | To one node, within the [limits below](#intercom-end-to-end-encrypted-peer-to-peer) |
 | **`PING`** | Topology probe — always wrapped inside PROPAGATE | Bidirectional (via PROPAGATE) |
 | **`RENDEZVOUS`** | Store-and-forward mail for a peer that is offline | Bidirectional |
 
-These only earn their keep once you have more than one hivemind-core — a plain
-one-server hive never needs them. The [Mesh Topology](mesh.md) page shows them in
+Most of these matter once you have more than one hivemind-core. A one-server hive uses
+`BROADCAST` for a room announcement, `PROPAGATE` to carry `INTERCOM` between two
+satellites, and `PING` for the hive map. The [Mesh Topology](mesh.md) page shows them in
 motion; the deep dives on `QUERY`, `CASCADE`, `INTERCOM`, and `PING` are further down
 this page.
 
@@ -66,7 +68,7 @@ them in a packet capture, not because you have to do anything with them:
 | Type | Purpose |
 |---|---|
 | **`HELLO`** | Node announcement on connection (carries node ID and public key) |
-| **`HANDSHAKE`** | Cryptographic key exchange. Protocol **v3** runs a **Noise** handshake (always-encrypted session); the legacy **v1/v2** path uses a password (salted-hash + PBKDF2) or RSA envelope. See [Security](security.md#handshake-and-encryption). |
+| **`HANDSHAKE`** | Cryptographic key exchange: the protocol **v3** **Noise** handshake, which gives an encrypted session. See [Security](security.md#handshake-and-encryption). |
 
 ---
 
@@ -78,18 +80,18 @@ subscribe to different halves of the list. Here's who does what:
 
 ### hivemind-core (server side)
 
-- **Accepts**: `BUS`, `SHARED_BUS`, `PROPAGATE`, `ESCALATE`, `QUERY`, `CASCADE`, `INTERCOM`, `RENDEZVOUS`, and `BROADCAST` from an admin client
-- **Emits**: `BUS`, `PROPAGATE`, `BROADCAST`, `QUERY`, `CASCADE`, `INTERCOM`, `RENDEZVOUS`
+- **Accepts**: `BUS`, `SHARED_BUS`, `BINARY`, `PROPAGATE`, `ESCALATE`, `QUERY`, `CASCADE`, `INTERCOM`, `RENDEZVOUS`, and `BROADCAST` from an admin client
+- **Emits**: `BUS`, `BINARY`, `PROPAGATE`, `BROADCAST`, `QUERY`, `CASCADE`, `INTERCOM`, `RENDEZVOUS`, and `ESCALATE` to its own upstream
 
 ### Satellite (client protocol)
 
-- **Accepts**: `BUS`, `PROPAGATE`, `BROADCAST`, `QUERY`, `CASCADE`, `INTERCOM`, `RENDEZVOUS`
-- **Emits**: `BUS`, `SHARED_BUS`, `PROPAGATE`, `ESCALATE`, `QUERY`, `CASCADE`, `INTERCOM`, `RENDEZVOUS`, and `BROADCAST` when it is an admin client
+- **Accepts**: `BUS`, `BINARY`, `PROPAGATE`, `BROADCAST`, `QUERY`, `CASCADE`, `INTERCOM`, and the reply to a `RENDEZVOUS`
+- **Emits**: `BUS`, `SHARED_BUS`, `BINARY`, `PROPAGATE`, `ESCALATE`, `QUERY`, `CASCADE`, `INTERCOM`, `RENDEZVOUS`, and `BROADCAST` if it is an admin client
 
-Notice the asymmetry: only a satellite emits `ESCALATE` (it asks upward) and `SHARED_BUS`
-(it mirrors its own bus), and `BROADCAST` comes from hivemind-core or an admin client (it commands
-downward). The verb you're allowed to send depends on which end of the connection you
-are.
+Notice the asymmetry: `ESCALATE` always goes up, from a satellite or from a hivemind-core
+with an upstream. `BROADCAST` always goes down. An admin client with `can_broadcast` may
+send one, and hivemind-core relays it to the other clients. hivemind-core disconnects a client
+that sends `BROADCAST` without both rights, with close code `4003`.
 
 ---
 
@@ -101,17 +103,17 @@ answer home. It's a plain single hop: a satellite wraps an OVOS `Message` in a
 `HiveMessage(HiveMessageType.BUS, ovos_message)` and sends it to hivemind-core, which
 then walks four steps:
 
-1. Checks the client's `allowed_types` whitelist — if the OVOS message type is not allowed, the message is dropped
+1. Checks the client's `allowed_types` whitelist — if the OVOS message type is not allowed, hivemind-core drops the message and sends the client a `hive.policy.denied` message with the type, a code and a reason
 2. Runs the configured policy chain (by default `OVOSAgentPolicy`) which injects per-client session data including skill/intent blacklists
 3. Injects the OVOS message into the local bus with routing context (`source`, `destination`, `peer`, `session`)
-4. Routes all OVOS replies back to the originating satellite by reading `context["destination"]`
+4. Leaves the reply to the agent plugin, which sends each OVOS reply to the satellite named in `context["destination"]`
 
 Step 4 is the clever bit — how does a `speak` message that a skill emits *seconds later*
 know which satellite to go back to? The trick is `Message.reply()` (from
 `ovos-bus-client`). It swaps `source` ↔ `destination` on every reply, so every downstream
-skill message — `speak`, `intent.handled`, and the rest — automatically carries the
-originating satellite's peer ID in `destination`. hivemind-core reads that field and
-routes each reply to the right connection.
+skill message, `speak` included, automatically carries the
+originating satellite's peer ID in `destination`. The OVOS agent plugin reads that field and
+sends each reply to the right connection.
 
 The upshot for you: you send an utterance and the answer comes back to *your* device, not
 someone else's, without your ever addressing it. Two satellites can ask at the same
@@ -124,15 +126,17 @@ moment and neither hears the other's reply. Here it is, one hop each way:
 A non-admin client can declare `session_id: "default"` on a `BUS` payload, but that must
 never let a remote client reach the OVOS bus's own local, device-owned `"default"`
 session. That would let one satellite read or mutate another's device state.
-hivemind-core prevents this with a NAT-like rewrite. On the way in, it stamps every
-inbound `BUS` message with a Layer-1 session id, `"<session-namespace>:<declared-session-id>"`,
+hivemind-core prevents this with a NAT-like rewrite. On the way in, it stamps each
+`BUS` message from a non-admin client with a Layer-1 session id, `"<session-namespace>:<declared-session-id>"`,
 so a declared `"default"` becomes a namespaced id private to that client before the policy
 chain or the bus ever sees it. The namespace is derived from the client's durable database
 identity, `sha256(hub_salt:client_id)[:16]`, not from the live connection, so it stays the
 same across a reconnect. It falls back to a per-connection nonce only when no durable
 identity can be resolved. On the way out, `HiveMindClientConnection.send()` strips this
-client's own namespace prefix back off, so the client only ever sees the plain session id
-it originally declared. The internal namespace never crosses the wire in either direction.
+client's own namespace prefix back off a `BUS` message, so there the client sees the plain
+session id that it declared. The session id of an admin client passes unchanged. A relayed
+message can carry the internal id, for example a `CASCADE` with an utterance, so other clients can
+see it.
 This is symmetric and lives entirely in `hivemind-core`, so every agent and binary-protocol
 plugin built on it inherits the isolation automatically.
 
@@ -143,11 +147,21 @@ plugin built on it inherits the isolation automatically.
 `BUS` is a satellite *asking* hivemind-core to do something. `SHARED_BUS` is the
 opposite posture: a satellite letting hivemind-core *watch* its own local OVOS bus,
 read-only. hivemind-core sees the traffic but never injects it into its own bus — think
-one-way mirror, not a shared room. The [ovos-hivemind-pipeline-plugin](https://github.com/JarbasHiveMind/ovos-hivemind-pipeline-plugin),
-run with its `slave_mode` setting enabled, is the usual reason you'd reach for it.
-With `slave_mode` on, the plugin shares the satellite's local OVOS bus with the
-HiveMind client. The satellite emits `hive.send.upstream` with `msg_type` and `payload`
-to send a local bus message to hivemind-core.
+one-way mirror, not a shared room. The `slave_mode` setting of the
+[ovos-hivemind-pipeline-plugin](https://github.com/JarbasHiveMind/ovos-hivemind-pipeline-plugin)
+is made to send this mirror. It sends nothing, because the client library
+[loses the setting](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/368).
+
+![SHARED_BUS mirrors a satellite's local bus up to hivemind-core](https://raw.githubusercontent.com/JarbasHiveMind/HiveMind-core/dev/resources/shared_bus.gif)
+
+### Messages between the two buses
+
+`SHARED_BUS` only watches. Two bus messages send something across the connection instead.
+
+To send a message from a satellite to hivemind-core, emit `hive.send.upstream` on the local
+bus of the satellite, with `msg_type` and `payload`. The client must have that bus bound to
+the connection, and `slave_mode` does this. This part of `slave_mode` works.
+hivemind-core can then also put messages on that bus.
 
 For the other direction, emit `hive.send.downstream` on the OVOS bus of the server. The
 hivemind-ovos-agent-plugin reads it there. What `peer` does depends on `msg_type`:
@@ -160,8 +174,8 @@ hivemind-ovos-agent-plugin reads it there. What `peer` does depends on `msg_type
   {...}}`. Put `site_id` next to the outer `msg_type`, not in the nested message. A
   satellite acts on a nested `bus` message only when `site_id` equals its own site. When
   this event uses `propagate`, a satellite drops a nested `bus` message by default, so use
-  `broadcast` to reach a site. Keep `binarize` at its default, `false`, on the server: a
-  binary frame does not carry `site_id`.
+  `broadcast` to reach a site. Keep `binarize` at its default, `false`, on each
+  hivemind-core of the route: a binary frame does not carry `site_id`.
 
 This example makes one satellite speak:
 
@@ -176,8 +190,6 @@ bus.emit(Message("hive.send.downstream", {
 Read `peer` from `context["source"]` of a message that the satellite sent. Do not build it.
 In both directions, `payload` is an object. A serialized string is refused.
 
-![SHARED_BUS mirrors a satellite's local bus up to hivemind-core](https://raw.githubusercontent.com/JarbasHiveMind/HiveMind-core/dev/resources/shared_bus.gif)
-
 ---
 
 ## INTERCOM — end-to-end encrypted peer-to-peer
@@ -187,17 +199,25 @@ it. `INTERCOM` is for when two nodes want to say something that even the servers
 it can't overhear — a sealed letter passed hand to hand, where every courier can carry it
 but only the addressee can open it.
 
-The sealing is a **hybrid envelope**: a random AES-256-GCM session key is wrapped with the **recipient node's RSA public key** (PKCS#1 OAEP) and the payload is encrypted with AES-256-GCM. The envelope carries base64 fields `encrypted_key`, `ciphertext`, `tag`, `nonce`, and `signature`. Intermediate nodes — including hivemind-core — cannot read the payload. Only the target node, which holds the corresponding RSA private key, can unwrap the session key and decrypt it. The exact envelope hivemind-core itself accepts is narrower than this, and the [message-types reference](../reference/message-types.md#intercom) spells out both shapes.
+The sealing is a **hybrid envelope**: a random AES-256-GCM session key is wrapped with the **recipient node's RSA public key** (PKCS#1 OAEP) and the payload is encrypted with AES-256-GCM. The envelope carries base64 fields `encrypted_key`, `ciphertext`, `tag`, `nonce`, and `signature`. Intermediate nodes — including hivemind-core — cannot read the payload. Only the target node, which holds the corresponding RSA private key, can unwrap the session key and decrypt it. hivemind-core also accepts a plain-RSA envelope with no `encrypted_key`. The [message-types reference](../reference/message-types.md#intercom) describes both shapes.
 
-`INTERCOM` is usually the payload of a transport message (`ESCALATE` or `PROPAGATE`) so it reaches its destination through the mesh. Intermediate nodes forward it without being able to read it. The recipient is not hidden from them. The outer `target_pubkey` field is cleartext, and each node reads it to decide whether to consume the frame or pass it on.
+`INTERCOM` is usually the payload of a `PROPAGATE`, so it reaches its destination through the mesh. Intermediate nodes forward it without being able to read it. The recipient is not hidden from them. The outer `target_pubkey` field is cleartext, and each node reads it to decide whether to consume the frame or pass it on.
 
 !!! warning "Origin verification is fail-closed"
-    The receiving node verifies the sender's RSA signature (PSS over SHA-256) over the raw ciphertext bytes, **before** it decrypts, against the public key pinned from the sender's `HELLO`. A missing signature, a signature that fails to verify, or no pinned key for the sender each drop the frame. A dropped frame stops there: the node does not relay it to peers and does not escalate it upstream, and the sender receives no error.
+    The receiving node verifies the sender's RSA signature (PSS over SHA-256) over the raw ciphertext bytes **before** it delivers the message. For a frame from a client, hivemind-core verifies first and decrypts second. For a frame from its own upstream, it acts as a Python client. The Python client decrypts first, then verifies. For its clients, hivemind-core uses the key of the connection that delivered the frame, pinned from its `HELLO`. An `INTERCOM` for the root that a satellite sends through a child therefore fails, because the root holds the key of the child. A satellite uses its `trusted_keys` and the key of its own hivemind-core. A missing signature, a signature that fails to verify, or no pinned key for the sender each drop the frame. The sender receives no error. hivemind-core does not relay or escalate a frame that it dropped from a client. A `PROPAGATE` or `BROADCAST` from its upstream is different: hivemind-core relays it to its own clients even when it dropped the `INTERCOM` inside.
 
-    Every session is encrypted, so a hivemind-core node also drops any INTERCOM that carries
-    no signed envelope, with no opt-out, and logs `dropping unauthenticated message`. If
-    INTERCOM traffic stopped after an upgrade, this is why. The remedy is to sign the
-    envelope.
+    When a frame from a client has no `target_pubkey`, or has the key of hivemind-core itself,
+    it must carry a signed envelope. If it does not, hivemind-core drops it and logs a warning.
+    A plaintext payload gives `dropping unauthenticated message`. An envelope without a
+    signature gives `dropping unverifiable origin`.
+
+    To reach another satellite, put the `INTERCOM` in a `PROPAGATE`. An admin client can also use
+    a `BROADCAST`, for the satellites of its own server and of the servers below it. hivemind-core
+    relays it without a check, and the target node checks it. hivemind-core does not relay a bare `INTERCOM`.
+
+    A satellite can also send an `INTERCOM` to its own hivemind-core, but not to a server above
+    it, because the check there fails. Do not put an `INTERCOM` in a `QUERY` or a `CASCADE`:
+    those types do not use the `INTERCOM` check.
 
 See [Bootstrapping satellite-to-satellite trust](security.md#bootstrapping-satellite-to-satellite-trust) for the key-pinning rules.
 
@@ -205,9 +225,9 @@ See [Bootstrapping satellite-to-satellite trust](security.md#bootstrapping-satel
 
 ## Request/response — QUERY
 
-The next three types only matter once your hive is more than one server deep — when a
+`QUERY` and `CASCADE` matter most once your hive is more than one server deep — when a
 question might have to travel past the first hivemind-core to find an answer. `QUERY` is
-the first of them.
+the simpler one.
 
 Picture a guest assistant that can't answer "what's on my shared calendar?" on its own,
 so it passes the question up to the household server. `QUERY` is `ESCALATE` with a promise
@@ -218,7 +238,7 @@ definite answer from *one* node somewhere above you.
 **Request flow:**
 
 1. A satellite wraps an OVOS `Message` in `HiveMessage(HiveMessageType.QUERY, bus_hive_message)` and sends it to hivemind-core, including a `query_id` in the message metadata.
-2. Each instance in the chain attempts to answer from its local agent (within a timeout). If the local agent produces a response, that instance wraps it as a QUERY response and sends it back downstream.
+2. Each instance in the chain attempts to answer from its local agent. hivemind-core sets no time limit, but the OVOS agent plugin stops after 10 seconds without a reply. If the local agent answers, that instance sends one QUERY response for each `speak` chunk, then a response that wraps `hive.query.complete`. Read responses until that last message.
 3. If the local agent does not answer, the instance forwards the QUERY upstream via `query_to_master`. At the top-level master with no upstream, a `hive.query.timeout` error response is returned instead.
 
 **Response envelope:**
@@ -236,9 +256,9 @@ carries a little bookkeeping. A QUERY response is itself a `HiveMessage(HiveMess
 hivemind-core does not process a QUERY response (`is_response = True`) as a new request.
 When a request arrives, it records the connection that the `query_id` came from. It
 delivers a response only to that connection, and only when `originator_peer` or `route`
-also leads there. Those fields cannot send it to another connection. A response whose `query_id` matches no recorded request is dropped. A
-satellite does not make this check. It accepts each QUERY response that its own
-hivemind-core sends.
+also leads there. Those fields cannot send it to another connection. A response whose
+`query_id` matches no recorded request is dropped. A satellite does not make this check. It
+accepts each QUERY response that its own hivemind-core sends.
 
 ---
 
@@ -258,14 +278,15 @@ of you can handle this?"
 
 **Response collection:**
 
-On the client side, `CascadeAggregator` buffers responses for a configurable `cascade_timeout` (default 5 s). Once the timeout expires — or the expected number of responses has arrived (derived from `HiveMapper.nodes`) — a `cascade_select_callback` picks the winning response and delivers it. The default select callback chooses randomly; applications should supply a domain-appropriate selector.
+On the client side, `CascadeAggregator` buffers responses for a configurable `cascade_timeout` (default 5 s). Once the timeout expires — or the expected number of responses has arrived (derived from `HiveMapper.nodes`) — a `cascade_select_callback` picks the winning response and delivers it. Each streamed chunk counts as one response, so a node with a three-sentence answer adds three. The default select callback chooses one at random. Supply your own selector, and group the chunks by `responder_peer`.
 
 **Trust model:**
 
-Here's the catch worth remembering. A `QUERY` answer comes from a known node up your own
-chain; a `CASCADE` answer can come from *anywhere* in the hive, including nodes you have
-no particular reason to trust. So the select callback isn't just picking the prettiest
-reply — it's your one chance to vet who you're listening to before you act on it.
+Here's the catch worth remembering. A `QUERY` goes only up your own chain, so a node above
+you normally answers it. hivemind-core matches the `query_id` of the answer to the request,
+but it does not check which node sent the answer. A `CASCADE` answer can come from *anywhere*
+in the hive, including nodes you have no particular reason to trust. So the select callback
+isn't just picking the prettiest reply — it's your one chance to vet who you're listening to before you act on it.
 
 ---
 
@@ -277,16 +298,20 @@ works by echo rather than reply.
 
 A `PING` is always wrapped inside a `PROPAGATE`, so it floods to every reachable node.
 There's no `PONG`: each node that hears a `PING` simply re-emits *its own* `PING` carrying
-the same `flood_id`, which floods onward in turn. Receivers dedupe on `flood_id` so a
-probe is only ever processed once, and the payload each one carries is small —
-`{flood_id, peer, site_id, timestamp, public_key, lang}`. `HiveMapper` in `hivemind_bus_client.hive_map` sits and
+the same `flood_id`, which floods onward in turn. A node answers a `flood_id` once, and it
+forwards and maps each `(flood_id, peer)` pair once. hivemind-core sends one mesh-wide
+answer in `ping_flood_interval` seconds (30 by default). Inside that window it answers only
+the peer that asked. The payload of an answer is small:
+`{flood_id, peer, site_id, timestamp, public_key}`, and a client adds `lang`. `HiveMapper` in `hivemind_bus_client.hive_map` sits and
 watches those echoes come back, and from the pattern it draws a live map of the whole
 hive.
 
-`flood_id` dedup is specific to `PING`. Underneath it sits a generic rule that covers
+The `flood_id` rule is specific to `PING`. Underneath it sits a generic rule that covers
 `PROPAGATE`, `ESCALATE`, `CASCADE` and `PING` alike: every relaying node appends a `route`
-hop naming its own public key, and a node drops any message whose `route` already lists
-that key. There is no hop counter and no TTL. A client that relays without appending its
+hop naming its own public key, and a node does not forward a message whose `route` already
+lists that key. It still handles the message locally. There is no TTL. By default there is no
+hop limit. The [`max_flood_hops`](../reference/config.md#max_flood_hops) key of hivemind-core sets one
+for `PROPAGATE` and `CASCADE`. A client that relays without appending its
 own hop gives its peers nothing to suppress, so write that hop. See
 [ESCALATE](../reference/message-types.md#escalate) for the field detail.
 
@@ -304,19 +329,19 @@ For the `Session` object and `IntentService` themselves, see the
 
 | Key | Value | Purpose |
 |---|---|---|
-| `context["peer"]` | Satellite peer ID, e.g. `"HiveMindV0.0@127.0.0.1:8222/0"` | Identifies the originating satellite |
+| `context["peer"]` | Satellite peer ID, in the form `<name>::<session_id>`, e.g. `"HiveMessageBusClientV0.0.1::1::kitchen::5db820fa-fb1f-4039-be8d-bb46da99e153"` | Identifies the originating satellite |
 | `context["source"]` | Same as `peer` | OVOS origin identifier |
 | `context["destination"]` | The entry-point name of the agent plugin, or `"hivemind"` | Names the agent that acts on the message. The node writes this key and a peer never does. It carries no routing meaning on the way in |
 | `context["session"]` | Serialized `Session` dict | Per-satellite session state |
-| `context["session"]["session_id"]` | Stable UUID per satellite connection | Maintains conversational state across utterances |
+| `context["session"]["session_id"]` | `<namespace>:<declared id>`, e.g. `f838ea276adf2793:default`. The namespace is 16 hex characters, one per client record, and it survives a reconnect. The id of an admin client has no namespace | Maintains conversational state across utterances |
 | `context["session"]["blacklisted_skills"]` | List of skill IDs | Enforced by `IntentService` |
 | `context["session"]["blacklisted_intents"]` | List of intent names | Enforced by `IntentService` |
 
 And this is where the reply trick from the BUS section pays off: once OVOS calls
 `Message.reply()`, `source` and `destination` swap, so `destination` now holds the
-satellite's peer ID. The per-client OVOS bus subscription wired up in
-`HiveMindListenerProtocol.handle_inject_agent_msg()` reads that one field and the answer
-knows its way home.
+satellite's peer ID. The OVOS agent plugin listens to every message on the OVOS bus
+(`OVOSAgentProtocol.handle_internal_mycroft()`). It reads that one field and sends the
+answer to that satellite.
 
 ---
 
@@ -327,7 +352,10 @@ Every connection speaks protocol **v3**: the **Noise** handshake
 forward-secret session from an access key and a password. There is no negotiable range of
 older versions to fall back to, and no legacy plaintext or pre-shared-key path. A client
 that cannot complete the v3 Noise handshake is refused: the server closes the connection
-with code `1008` and the reason `this node requires protocol v3 (the Noise handshake)`. See
+with code `1008` and a reason. A connection that cannot offer v3, for example because it has
+no password, gets `this node requires protocol v3 (the Noise handshake)`. With a wrong password,
+the client or the server finds the fault, and only the server gives a reason.
+[Operations](../server/operations.md#connection-errors-and-observability) lists the signs. See
 [Security → There is no legacy path](security.md#there-is-no-legacy-path).
 
 The `ProtocolVersion` enum still enumerates `ZERO`/`ONE`/`TWO`/`THREE` on the wire for

@@ -5,14 +5,14 @@ microcontroller that has no keyboard is impossible. Discovery is how a satellite
 hivemind-core without you reciting its address — the server calls out "I'm over here" on
 the local network, and satellites that are listening simply hear it. And for that very
 first pairing on a device with no screen and no keys, there's a trick worthy of a
-sci-fi film: hivemind-core and the satellite can hand each other credentials *through
+sci-fi film: an experiment in handing over credentials *through
 sound*, a short chirp played across the room. None of this is required — a hive works
 fine with an address typed in by hand — but when you want it, it's here.
 
 !!! abstract "In a nutshell"
     - Discovery is optional and provided by the separate [HiveMind-presence](https://github.com/JarbasHiveMind/HiveMind-presence) package; `hivemind-core` runs fine with a manually configured host.
     - mDNS/Zeroconf is the default network transport; UPnP/SSDP is supported but off by default.
-    - GGWave audio pairing exchanges credentials through sound for keyboard-free first-time setup.
+    - GGWave audio pairing, which exchanges credentials through sound, is experimental. hivemind-core [does not start it](#audio-pairing-ggwave): you run a short script on the server.
 
 > **Auto-discovery is optional.** `hivemind-core` works fine with a manually configured `--host` (or a `default_master` in the identity file) — satellites connect straight to a known address with no discovery layer. Install [HiveMind-presence](https://github.com/JarbasHiveMind/HiveMind-presence) only if you want satellites to find hivemind-core automatically.
 
@@ -26,7 +26,7 @@ fine with an address typed in by hand — but when you want it, it's here.
 server can announce itself, and which one works depends on your network. The default
 covers almost everyone; the others are fallbacks for when it doesn't.
 
-**mDNS / Zeroconf (default)**: Standard multicast DNS service discovery. Enabled by default (`--zeroconf` defaults to `True`). Requires the optional `zeroconf` package (LGPL, imported lazily); without it, announce/scan silently fall back to UPnP only.
+**mDNS / Zeroconf (default)**: Standard multicast DNS service discovery. Enabled by default (`--zeroconf` defaults to `True`). Requires the optional `zeroconf` package (LGPL, imported lazily). There is no automatic fallback: without `zeroconf`, and with UPnP off, announce advertises nothing and scan finds nothing, with no warning.
 
 **UPnP / SSDP (legacy, off by default)**: An SSDP server advertises a UPnP device descriptor; satellites scan for it. Supported but disabled by default (`--upnp` defaults to `False`). Useful where mDNS is unavailable.
 
@@ -36,7 +36,13 @@ covers almost everyone; the others are fallbacks for when it doesn't.
 
 ## Integration with hivemind-core
 
-You do not have to start anything. Once `hivemind-presence` is installed, `hivemind-core listen` starts the announcer itself and stops it on shutdown.
+You do not have to start anything. Install the package together with `zeroconf`, which the default transport needs:
+
+```bash
+pip install --pre hivemind-presence zeroconf
+```
+
+`hivemind-core listen` then starts the announcer itself and stops it on shutdown.
 
 The `presence` block in `~/.config/hivemind-core/server.json` controls it:
 
@@ -112,14 +118,16 @@ Options:
 
 ## Audio pairing (GGWave)
 
-> **Note**: This feature is a proof-of-concept and is a work in progress.
+> **Note**: This feature is a proof-of-concept. It needs `hivemind-ggwave` 0.0.6a1 or later on the server and on the satellite, and `HiveMind-voice-sat` 2.3.2a1 or later. Check a device that is already installed with `uv pip show hivemind-ggwave`, or `pip show hivemind-ggwave` in an environment that has `pip`: when `ggwave-cli` is missing, an earlier `hivemind-ggwave` sends the pairing password and the access key to a public web service. For a dependable setup, use `hivemind-core add-client` and `hivemind-client --app NAME set-identity`, as in the [Quick Start](../quickstart.md).
 
-GGWave encodes data as audio tones, allowing hivemind-core and a satellite to exchange pairing credentials when they are in audible range of each other — useful for initial setup without a keyboard.
+GGWave encodes data as audio tones. The design lets hivemind-core and a satellite exchange pairing credentials when they are in audible range of each other.
 
 **Prerequisites:**
+
 - hivemind-core device with microphone and speaker
 - Satellite device with microphone and speaker
-- Any GGWave transmitter to initiate the exchange — the [browser GGWave tool](https://jarbashivemind.github.io/hivemind-ggwave/) **or** the native `ggwave-cli` / `ggwave-rx` binaries
+- The native `ggwave-rx` and `ggwave-cli` programs of [GGWave](https://github.com/ggerganov/ggwave) on the `PATH` of each device. Without one of them, `hivemind-ggwave` 0.0.6a1 does not start the pairing. Do not set `remote` in its `config`: that setting sends the credentials to the public web service
+- Optional: the [browser GGWave tool](https://jarbashivemind.github.io/hivemind-ggwave/), which plays the password in place of the server
 - All devices within audible range of each other
 
 **Workflow:** The exchange uses three opcodes — `HMPSWD` (password), `HMKEY` (access key), and `HMHOST` (host address):
@@ -127,9 +135,43 @@ GGWave encodes data as audio tones, allowing hivemind-core and a satellite to ex
 1. A password is broadcast as audio (`HMPSWD`), e.g. via the [browser GGWave tool](https://jarbashivemind.github.io/hivemind-ggwave/)
 2. The satellite decodes the password, generates an access key, and sends it back as audio (`HMKEY`)
 3. hivemind-core receives the key, adds the client, and sends an acknowledgement containing the host address as audio (`HMHOST`)
-4. The satellite decodes the acknowledgement and connects
+4. The satellite decodes the acknowledgement and stores the credentials in its identity file
 
-After a successful GGWave pairing the satellite has a populated identity file and can connect as normal.
+**Start the pairing on the server.** hivemind-core does not start it. Install the package in the Python environment of hivemind-core:
+
+```bash
+pip install --pre "hivemind-ggwave>=0.0.6a1"
+```
+
+On the satellite, install or update both packages:
+
+```bash
+pip install --pre "HiveMind-voice-sat>=2.3.2a1" "hivemind-ggwave>=0.0.6a1"
+```
+
+On the server, save this script as `pair.py`. Run it as the user that runs hivemind-core, so that both use the same client database:
+
+```python
+from ovos_utils import wait_for_exit_signal
+from hivemind_ggwave import GGWaveMaster
+
+master = GGWaveMaster()  # plays the password again and again
+master.start()
+wait_for_exit_signal()
+master.stop()
+```
+
+With `GGWaveMaster(silent_mode=True)`, the server plays no password. It logs a code that starts with `HMPSWD:`, and you play that code with the browser tool.
+
+**Start the satellite.** `hivemind-voice-sat` listens for the password when you start it without `--password` and no identity is stored.
+
+**Grant access after the pairing.** The new client can send no message until you grant message types. The script logs the command with the id of the client:
+
+```bash
+hivemind-core allow-msg ovos.utterance.handle recognizer_loop:utterance <id>
+```
+
+Pairing sends no port. When the server does not use port 5678, give the port to the satellite, for example `hivemind-voice-sat --port <port>`.
 
 ---
 
@@ -138,7 +180,7 @@ After a successful GGWave pairing the satellite has a populated identity file an
 !!! note "Optional"
     [hivemind-rendezvous](https://github.com/JarbasHiveMind/hivemind-rendezvous) is an optional package. It is not part of normal discovery and is not required to run a hive.
 
-Discovery above assumes nodes are online at the same time. **hivemind-rendezvous** solves the opposite case: a **store-and-forward dead drop** that lets two hives which are *never* online simultaneously still exchange [`INTERCOM`](protocol.md#intercom-end-to-end-encrypted-peer-to-peer) messages. A sender deposits a message encrypted to the **recipient's public key**, addressed to that node's **access key** on the relay; the recipient collects it the next time it connects, and acknowledges it so the relay can drop it.
+Discovery above assumes nodes are online at the same time. **hivemind-rendezvous** solves the opposite case: a **store-and-forward dead drop** that lets two hives which are *never* online simultaneously still exchange [`INTERCOM`](protocol.md#intercom-end-to-end-encrypted-peer-to-peer) messages. A sender encrypts a message to the **recipient's public key** and deposits it, addressed to that node's **access key** on the relay. The recipient collects it the next time it connects, and acknowledges it so the relay can drop it. The relay checks only that the message type is `INTERCOM`. It does not verify that the sender encrypted the content.
 
 Install it on the node that should hold mail and set `rendezvous.enabled` in its config, the way [hivemind-presence](https://github.com/JarbasHiveMind/HiveMind-presence) is enabled. That node then serves [`RENDEZVOUS`](../reference/message-types.md#rendezvous) over the listener it already runs — no second service, no second port, and no credentials of its own. A caller cannot name a mailbox: it gets the one belonging to the access key its connection authenticated with.
 

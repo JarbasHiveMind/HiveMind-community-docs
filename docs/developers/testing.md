@@ -3,8 +3,9 @@
 Testing distributed software usually means standing up servers, opening sockets, and
 praying the timing lines up. [`hivescope`](https://github.com/JarbasHiveMind/hivescope)
 throws that whole ceremony out. You build a hive — a master, a couple of satellites,
-maybe a relay — as plain Python objects wired directly together in memory. No real
-sockets, no running processes, no network at all. Every `HiveMessage` that flows between
+maybe a relay — as plain Python objects wired directly together in memory. By default there
+are no real sockets and no other processes. For an external client,
+`add_master(..., use_loopback=True)` opens a real WebSocket on localhost. Every `HiveMessage` that flows between
 them is recorded, so you can assert exactly what was routed where, whether an ACL held,
 and whether a session survived the trip. A whole multi-node topology becomes a fast,
 ordinary unit test.
@@ -15,21 +16,26 @@ ordinary unit test.
     - `hivescope.scenarios` ships pre-wired topology builders and `hivescope.assertions` ships ready-made checks; `pytest` fixtures wire the common ones up automatically.
 
 `hivemind-test-harness` builds on top of hivescope for cross-repo stress and
-multi-topology suites; to test a single client or skill, target hivescope directly.
+multi-topology suites. It is not on PyPI: install it from its
+[GitHub repository](https://github.com/JarbasHiveMind/hivemind-test-harness). To test a
+single client or skill, target hivescope directly.
 
 ---
 
 ## Install
 
 ```bash
-pip install hivescope pytest
+pip install --pre hivescope pytest
 ```
+
+The `--pre` flag is required. Without it, pip installs an older release that does not match
+this page.
 
 For OVOS skill-level tests backed by a live MiniCroft instance, install the
 `ovos` extra:
 
 ```bash
-pip install "hivescope[ovos]" pytest
+pip install --pre "hivescope[ovos]" pytest
 ```
 
 ---
@@ -152,7 +158,8 @@ def test_downstream_routing():
 ## Pattern D: Session and context verification
 
 Attach an OVOS `Session` to the outgoing message and assert it survives injection
-on hivemind-core.
+on hivemind-core. The server puts a private prefix before the session id of a client that is
+not admin (`<namespace>:<declared id>`), so the test checks the end of the id.
 
 ```python
 from hivescope.scenarios import single_satellite
@@ -174,7 +181,8 @@ def test_session_propagation():
         ))
 
         injected = m.agent_protocol.last_injected("recognizer_loop:utterance")
-        assert injected.context["session"]["session_id"] == "test-session-123"
+        session_id = injected.context["session"]["session_id"]
+        assert session_id.endswith(":test-session-123")
     finally:
         b.stop_all()
 ```
@@ -189,11 +197,13 @@ Enable hivescope's fixtures from your `tests/conftest.py`:
 pytest_plugins = ['hivescope.pytest_fixtures']
 ```
 
-This provides `topology` (a started `TopologyBuilder`), `master_node`,
+This provides `topology` (an empty `TopologyBuilder`), `master_node`,
 `satellite_node` (connected and handshook to `master_node`), `admin_satellite`,
-and `restricted_satellite` — all auto-stopped on teardown. The
+and `restricted_satellite` — all auto-stopped on teardown. Add nodes to `topology` and call
+`topology.start_all()` yourself. The
 `restricted_satellite` is granted `allowed_types=["recognizer_loop:utterance"]`,
-so its utterances reach the agent bus:
+so its utterances reach the agent bus. It has `can_propagate` and `can_escalate` off, so
+hivemind-core disconnects it when it sends a `PROPAGATE`, `ESCALATE`, `QUERY` or `CASCADE`:
 
 ```python
 from ovos_bus_client.message import Message
@@ -275,8 +285,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v4
         with:
-          python-version: "3.10"
-      - run: pip install -e . hivescope pytest pytest-cov
+          python-version: "3.11"
+      - run: pip install --pre -e . hivescope pytest pytest-cov
       - run: pytest tests/ -v --cov=mypackage --cov-report=term-missing
 ```
 
@@ -286,7 +296,7 @@ jobs:
 
 ```bash
 # Install test dependencies
-pip install hivescope pytest pytest-cov
+pip install --pre hivescope pytest pytest-cov
 
 # Run all tests
 pytest tests/ -v

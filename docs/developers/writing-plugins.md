@@ -11,7 +11,7 @@ into place. This is the builder's-side companion to the operator view in
 !!! abstract "In a nutshell"
     - Five plugin families cover the extension points: network protocol, agent protocol, binary data handler, database, and policy.
     - Authoring a plugin is two steps: subclass the family's base class and implement its contract, then register the class under the family's entry-point group.
-    - Every protocol base derives from a shared `_SubProtocol` dataclass, so each plugin receives `config`, `hm_protocol`, `identity`, `database`, `clients`, and `callbacks` for free.
+    - The network, agent, binary and policy bases derive from a shared `_SubProtocol` dataclass, so those plugins receive `config`, `hm_protocol`, `identity`, `database`, `clients`, and `callbacks` for free. A database plugin derives from `AbstractDB` and gets only its connection settings.
 
 !!! note "Only configuring existing plugins?"
     To select and configure installed plugins rather than author a new one, see [Plugin Architecture](../concepts/plugins.md).
@@ -39,6 +39,8 @@ returns a `dict` mapping each entry-point **name** (the string in your
 `[project.entry-points]` declaration) to the loaded class. The factory's
 `get_class(name)` looks the class up, and `create(...)` instantiates it with the
 runtime keyword arguments (`config`, `hm_protocol`, and family-specific extras).
+`DatabaseFactory.create(...)` differs: it takes `name`, `subfolder`, `password`, `host` and
+`port`.
 
 ```python
 from hivemind_plugin_manager import find_plugins, HiveMindPluginTypes
@@ -51,15 +53,18 @@ So authoring a plugin is two steps: (1) subclass the right base class and implem
 its contract, (2) register the class under the right entry-point group so
 `find_plugins` can see it. Each section below gives both.
 
-One convenience before the walkthrough: you're never handed an empty object. Every
-protocol base derives from a shared `_SubProtocol` dataclass
-(`hivemind_plugin_manager/protocols.py`), so whatever family you're writing, these come
+One convenience before the walkthrough: you're never handed an empty object. Every base
+except `AbstractDB` derives from a shared `_SubProtocol` dataclass
+(`hivemind_plugin_manager/protocols.py`), so for those four families these come
 wired up for free:
 
 - `self.config` — the plugin's config dict
 - `self.hm_protocol` — the `HiveMindListenerProtocol` (hivemind-core) once wired up
 - `self.identity` — the node `NodeIdentity`
-- `self.database` — the active client `AbstractDB`, via hivemind-core
+- `self.database` — the `ClientDatabase` of hivemind-core, which wraps the `AbstractDB`
+  backend. It is `None` until `hm_protocol` is set
+- `self.plugin_id` — the entry-point name that a factory loaded the plugin under. It is empty
+  on a plugin that is built directly, and hivemind-core builds network plugins directly
 - `self.clients` — the connected `HiveMindClientConnection` map, via hivemind-core
 - `self.callbacks` — `ClientCallbacks` (`on_connect` / `on_disconnect` /
   `on_invalid_key` / `on_invalid_protocol`)
@@ -77,18 +82,25 @@ their `HiveMessage` traffic into hivemind-core.
 
 - **Entry-point group:** `hivemind.network.protocol`
 - **Base class:** `NetworkProtocol` (`hivemind_plugin_manager/protocols.py`)
-- **Contract:** implement the single abstract method:
+- **Contract:** implement `run()`, and override `stop()`:
 
   ```python
   @abc.abstractmethod
   def run(self):
       ...
+
+  def stop(self) -> None:
+      ...
   ```
 
   `run()` starts the transport (bind a socket / start a server loop) and keeps it
   running, accepting client connections and dispatching their messages to hivemind-core.
-  It is invoked by `NetworkProtocolFactory.create(...)` consumers in
-  `hivemind-core`. In addition to the shared `_SubProtocol` members, a network
+  hivemind-core gets the class with `NetworkProtocolFactory.get_class(...)`, builds it with
+  `hm_protocol=` and `config=`, and calls `run()` on its own thread. Python does not enforce
+  the abstract method here: a class with no `run()` can be built, and it does nothing.
+
+  `stop()` closes the transport when the node shuts down. The default does nothing, so a
+  transport that does not override it keeps running. In addition to the shared `_SubProtocol` members, a network
   protocol exposes `self.agent_protocol` (the active `AgentProtocol`, via hivemind-core).
 
 Real implementation: `hivemind-websocket-protocol`
@@ -107,6 +119,10 @@ class MyNetworkProtocol(NetworkProtocol):
         port = self.config.get("port", 5678)
         # bind your transport here, accept client connections,
         # and feed received HiveMessages into self.hm_protocol
+        ...
+
+    def stop(self) -> None:
+        # close the listener and its connections here
         ...
 ```
 
@@ -302,7 +318,9 @@ A database plugin stores `Client` credential records (the client whitelist).
   `Client` rows whose `key` equals `val`. `__len__` returns the record count and
   `__iter__` iterates all `Client` rows. The base class derives `delete_item`,
   `update_item`, `replace_item`, and `get_client_by_id` from these, so you do not
-  override them unless you have a faster path. `AbstractRemoteDB` re-declares the
+  override them unless you have a faster path. The derived `delete_item` keeps the row with
+  the access key `"revoked"`, so that no other client gets its `client_id`. `__len__` must
+  count those rows. `AbstractRemoteDB` re-declares the
   same four abstract methods and adds `host` (default `"127.0.0.1"`) and `port`
   fields. The factory passes `host` / `port` only to `AbstractRemoteDB` subclasses.
 
@@ -332,7 +350,9 @@ Real implementation: `hivemind-sqlite-database` (`SQLiteDB`, subclasses
     (`_check_forward_compat` does this).
 
     `refresh(client_id)` re-reads a single client from the backing store on the
-    hot admission path (once per inbound message). The default delegates to
+    hot admission path. hivemind-core keeps the row for up to 5 seconds per connection
+    and calls `refresh()` only when it is older, so a permission change can take up to
+    5 seconds to apply. The default delegates to
     `get_client_by_id`; override for targeted cache invalidation, but it MUST NOT
     trigger a full keyspace scan or index rebuild. `sync()` is the coarse "reload
     from disk if changed" counterpart.
@@ -404,13 +424,14 @@ can allow, deny, or mutate it.
   ship with the consuming agent plugin (the OVOS plugin ships `AddBlacklistedSkill`,
   `RewriteUtterance`, etc.). The chain runner in `hivemind-core` treats any unhandled
   exception in `review` / `review_binary` as a fail-closed
-  `Verdict.deny("policy_error", ...)`; `observe` exceptions are logged and swallowed.
+  `Verdict.deny("policy_error", ...)`. If the chain entry has `"optional": true`, it logs the
+  exception and continues instead. `observe` exceptions are logged and swallowed.
 
   Policies run in the order set by the operator's `policy.chain` config, but
   `MessageTypeACLPolicy` and `DefaultSessionPolicy` are **always force-prepended**
   to the chain and cannot be removed by configuration — they enforce each client's
-  `allowed_types` whitelist and session normalization before any configured plugin
-  runs.
+  `allowed_types` whitelist and deny the reserved `"default"` session to a non-admin client
+  before any configured plugin runs. hivemind-core rewrites the session before the chain.
 
 Real implementation: `hivemind-ovos-agent-plugin` ships a policy alongside its agent,
 registering `OVOSAgentPolicy` under `hivemind.policy` (see its `pyproject.toml`).

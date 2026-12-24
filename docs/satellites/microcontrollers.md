@@ -4,7 +4,8 @@
     Both clients on this page were written without a device in the loop and have not
     run on physical hardware yet. Treat them as a starting point, not a finished
     product. Test on your own hardware before relying on either, and report what
-    breaks.
+    breaks. The ESP32 client gets [no answers to text and base64 audio, and no
+    speech from hivemind-core](#esp32-c-esp-idf).
 
 A chip the size of a postage stamp, costing a few dollars, with kilobytes of memory —
 and yet it can be a full front-end to your assistant. That's the trick these clients
@@ -32,7 +33,7 @@ There are two clients, depending on the language you want to work in:
     on-device wakeword path (ESP32-S3 Voice PE). Choose **MicroPython** if you would
     rather write Python and value quick iteration over raw efficiency. Both speak the
     same HiveMind protocol to the same hivemind-core instance, including **protocol v3 (Noise)** with a
-    [provisioned PSK](#provisioned-psk), falling back to the legacy handshake on older hivemind-core versions.
+    [provisioned PSK](#provisioned-psk).
 
 ---
 
@@ -45,14 +46,22 @@ too heavy to run on a microcontroller, so constrained clients never derive it
 on-device — you **pre-compute** it on hivemind-core and flash the result:
 
 ```bash
-hivemind-core derive-psk --password "your-password" --node-id "<hivemind-core-node-id>"
+NODE_ID=$(python3 -c 'import json, pathlib; print(json.loads((pathlib.Path.home() / ".config/hivemind/hivemind-core/_identity.json").read_text())["public_key"])') &&
+hivemind-core derive-psk --password "your-password" --node-id "$NODE_ID"
 ```
+
+The node ID here is the public key of the server, not the client number that `add-client` prints.
+It is the full PEM string in `public_key` of the identity file on the server. Do not copy it from
+the file by hand: the file shows each line break as `\n`, and that text gives a wrong key with no
+error. Start hivemind-core one time first, and run the commands as the user that runs it. When the
+server has only the [shared identity file](../concepts/security.md#identity-file), use
+`.config/hivemind/_identity.json` in the command. Use the same password as in `add-client`.
 
 The printed hex string is the same PSK a full peer would derive, so the device
 interoperates with no server-side distinction — and the device never stores the
 password itself. Provision it as `noise_psk_hex` (ESP32) or the `psk=` argument
-(MicroPython). If hivemind-core does not advertise v3 (or no PSK is set), the client falls
-back to the legacy password handshake automatically. Optionally pin hivemind-core's static
+(MicroPython). Without a PSK the client refuses to connect. An explicit `legacy_hub` option
+turns on the older password handshake, which only an old hivemind-core accepts. Optionally pin hivemind-core's static
 X25519 key to enable the lighter `Noise_KKpsk0` pattern.
 
 ---
@@ -61,7 +70,7 @@ X25519 key to enable the lighter `Noise_KKpsk0` pattern.
 
 [hivemind-esp32-client](https://github.com/JarbasHiveMind/hivemind-esp32-client) is an
 ESP-IDF **component** (written in C) that makes an ESP32 a HiveMind satellite. It
-implements the HiveMind handshake, AEAD encryption, bus messaging, and binary audio
+implements the Noise handshake, AEAD encryption, bus messaging, and binary audio
 transport — sized to run on the chip.
 
 **Targets:** ESP32, ESP32-S3 (including the Home Assistant **Voice PE** board), and
@@ -71,25 +80,33 @@ ESP32-C3. Requires **ESP-IDF 5.1+** on the build host.
 
 - On-device **microphone** (INMP441 I2S mic in the mic example).
 - On the **ESP32-S3 Voice PE** build: on-device **VAD** and an optional **wakeword**
-  (ESP-SR **WakeNet9**). On a plain ESP32 the mic streams audio and hivemind-core does the
-  rest.
+  (ESP-SR **WakeNet9**). On a plain ESP32 the mic example streams audio, and hivemind-core
+  transcribes each frame directly.
 - **STT and TTS are off-device** — hivemind-core provides them.
 
 ??? note "Advanced: audio transport modes"
     The component can ship audio three ways, and the example lets you pick per axis:
 
-    - **HiveMind binary** — streams raw PCM as `HM_BIN_RAW_AUDIO` (binary type `1`)
-      inside an `HM_MSG_BINARY` frame. TTS comes back as `HM_BIN_TTS_AUDIO`. This is the
-      same family of binary `RAW_AUDIO` traffic the mic satellite uses.
+    - **HiveMind binary** — streams raw PCM as `HM_BIN_STT_HANDLE` (binary type `5`)
+      inside an `HM_MSG_BINARY` frame. Only the Voice PE build in VAD-only mode sends
+      `HM_BIN_RAW_AUDIO` (type `1`), as the mic satellite does. The device waits for TTS as
+      `HM_BIN_TTS_AUDIO`, but [no speech arrives](https://github.com/JarbasHiveMind/hivemind-esp32-client/issues/23):
+      the server sends that audio only after a `speak:synth` message, which the client never sends.
     - **HiveMind base64** — batches a WAV over the bus via `recognizer_loop:b64_transcribe`,
       with TTS via `speak:b64_audio`.
     - **OVOS HTTP** — POST/GET against a standalone OVOS STT/TTS HTTP server, bypassing
       hivemind-core for speech.
 
     For the two HiveMind modes hivemind-core needs
-    [`hivemind-audio-binary-protocol`](../server/audio-binary-protocol.md). Encryption
-    is AES-256-GCM (hardware-accelerated on the ESP32) or ChaCha20-Poly1305, with the
-    session key derived from your password via PBKDF2-HMAC-SHA256.
+    [`hivemind-audio-binary-protocol`](../server/audio-binary-protocol.md). The
+    session is encrypted with ChaCha20-Poly1305 under keys from the Noise handshake.
+
+!!! warning "The ESP32 client gets no answers to text and base64 audio"
+    The client writes the type of each bus message as `BUS`, and hivemind-core accepts only
+    `bus`. hivemind-core [drops these messages](https://github.com/JarbasHiveMind/hivemind-esp32-client/issues/18),
+    so text and the base64 mode do not work. A received message of more than 8 KB also
+    [ends the session](https://github.com/JarbasHiveMind/hivemind-esp32-client/issues/21).
+    Binary audio does reach the server, and the answer can come back as text, without speech.
 
 ### Build and flash
 
@@ -100,6 +117,9 @@ idf.py menuconfig                # set Wi-Fi SSID/password and the server host/k
 idf.py build flash monitor
 ```
 
+`menuconfig` has no field for the PSK. Set `.noise_psk_hex` in the example's `hm_config_t`
+before you build.
+
 Register the device on hivemind-core first, as with any satellite:
 
 ```bash
@@ -107,18 +127,21 @@ hivemind-core add-client --name esp32 \
   --access-key "your-access-key" --password "your-password"
 ```
 
+Then grant the message types that the device sends. A client with an empty whitelist cannot
+send bus messages or binary audio:
+
+```bash
+# text and binary audio modes
+hivemind-core allow-msg "recognizer_loop:utterance" <node_id>
+# also needed for the base64 mode
+hivemind-core allow-msg "recognizer_loop:b64_transcribe" "speak:b64_audio" <node_id>
+```
+
 !!! warning "No TLS — encryption is in the handshake"
     The ESP32 client connects over **plain WebSocket (`ws://`)**; confidentiality and
-    authentication come from the HiveMind handshake itself — the **Noise** session on
-    v3 (with a [provisioned PSK](#provisioned-psk)), or application-layer AEAD
-    (AES-GCM / ChaCha20-Poly1305) on the legacy path — **not** from TLS. There is no
+    authentication come from the **Noise** session itself (with a
+    [provisioned PSK](#provisioned-psk)), **not** from TLS. There is no
     server-certificate verification. Keep these devices on a trusted network.
-
-??? note "Advanced: legacy first connection is slow"
-    On the **legacy** (v1/v2) handshake, PBKDF2 at 100k iterations is heavy for a
-    microcontroller, so the **first** handshake takes roughly **10–30 s** (reconnects
-    reuse the derived key). The **v3 Noise** path avoids this entirely by using the
-    pre-computed [provisioned PSK](#provisioned-psk).
 
 ---
 
@@ -133,10 +156,9 @@ write Python than C.
 The device keeps a tiny footprint by running no OVOS on-device: it performs the full
 HiveMind handshake and encrypted messaging, then streams **PCM audio over the binary
 channel** (via the `machine.I2S` peripheral in the mic example) to hivemind-core, which does
-the speech work. On protocol **v3** the session is a **Noise** handshake using a
-[provisioned PSK](#provisioned-psk); on the legacy path, encryption is AES-256-GCM or
-ChaCha20-Poly1305 with PBKDF2-HMAC-SHA256 key derivation — byte-for-byte compatible
-with `hivemind-core`.
+the speech work. The session uses the protocol **v3 Noise** handshake with a
+[provisioned PSK](#provisioned-psk) and ChaCha20-Poly1305 encryption. The server needs the
+same `allow-msg` grants as for the ESP32 client.
 
 ### Install
 
@@ -155,15 +177,10 @@ For desktop testing on CPython, clone the repo and optionally
 `pip install websockets cryptography z85base91` for faster crypto and the extra
 encodings (all optional; the code falls back to pure Python).
 
-!!! warning "Legacy first handshake is slow on-device"
-    On the **legacy** (v1/v2) handshake, pure-Python PBKDF2 at 100k iterations makes the
-    **first** handshake take roughly **10–30 s** on an ESP32. For production, freeze the
-    `_hivemind_crypto` C module into the firmware — the handshake then drops to a couple
-    of seconds. Reconnects reuse the derived key. On MicroPython, the **v3 Noise** path
-    avoids that PBKDF2 key-stretching cost by using a
-    [provisioned PSK](#provisioned-psk), but pure-Python X25519 still takes several
-    seconds per Diffie-Hellman operation on **every** connection, not just the first —
-    it does not benefit from the legacy path's reconnect-reuse.
+!!! warning "The handshake is slow on-device"
+    Pure-Python X25519 takes several seconds per Diffie-Hellman operation on an ESP32, and
+    each connection needs three of them. Expect this delay on every connection, not only
+    the first.
 
 ---
 
@@ -171,7 +188,7 @@ encodings (all optional; the code falls back to pure Python).
 
 Validated against the HiveMind source.
 
-- [`README.md`](https://github.com/JarbasHiveMind/hivemind-esp32-client/blob/HEAD/README.md) — ESP-IDF component, targets, ciphers, `HM_BIN_RAW_AUDIO` transport, no-TLS V1 design
+- [`README.md`](https://github.com/JarbasHiveMind/hivemind-esp32-client/blob/HEAD/README.md) — ESP-IDF component, targets, the mandatory v3 Noise handshake and the `legacy_hub` opt-in, binary audio transport
 - [`docs/getting-started.md`](https://github.com/JarbasHiveMind/hivemind-esp32-client/blob/HEAD/docs/getting-started.md) — ESP-IDF 5.1+, INMP441 mic, build/flash steps
-- [`README.md`](https://github.com/JarbasHiveMind/hivemind-micropython-client/blob/HEAD/README.md) — dual MicroPython/CPython runtime, `mip` install, binary transport, PBKDF2 first-handshake caveat
+- [`README.md`](https://github.com/JarbasHiveMind/hivemind-micropython-client/blob/HEAD/README.md) — dual MicroPython/CPython runtime, `mip` install, binary transport, the v3 Noise handshake and its on-device cost
 - [`docs/getting-started.md`](https://github.com/JarbasHiveMind/hivemind-micropython-client/blob/HEAD/docs/getting-started.md) — prerequisites and first satellite

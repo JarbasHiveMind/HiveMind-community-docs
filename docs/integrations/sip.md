@@ -4,13 +4,14 @@ Turn your hive into something you can call on the phone. The
 [HiveMind-baresip-bridge](https://github.com/JarbasHiveMind/HiveMind-baresip-bridge)
 answers ordinary SIP calls with [baresip](https://github.com/baresip/baresip), a SIP
 softphone, and turns the call into a voice conversation with your hive. There's no
-wakeword — an answered call is the activation signal — and the caller's replies are
-spoken back into the call.
+wakeword: an answered call is the activation signal. The caller's speech reaches the hive,
+and the bridge plays the replies into the call.
 
 !!! abstract "In a nutshell"
     - Runs the `hivemind-baresip-bridge` console command, wrapping a local `baresip` process.
     - No wakeword: an answered call *is* the activation. Local VAD segments the caller's speech.
-    - The bridge asks `hivemind-core` to synthesize replies (`speak:b64_audio`) and plays the audio into the call — it does not synthesize speech itself.
+    - The server makes the speech. The bridge asks for the audio of each reply with `speak:b64_audio`, so the client needs a grant for that type.
+    - Spoken replies need release 0.1.4a1 or later of the bridge.
 
 !!! tip "Beginner's mental model"
     A phone call to your hive works like a voice satellite, except the microphone is a
@@ -36,20 +37,19 @@ You need something that can route a call to baresip:
 
 ## Install
 
-!!! warning "Not on PyPI yet"
-    `pip install HiveMind-baresip-bridge` fails
-    ([issue #5](https://github.com/JarbasHiveMind/HiveMind-baresip-bridge/issues/5)).
-    Install from source, or build the repo's Dockerfile, which also installs a working
-    `baresip` binary.
-
 ```bash
-git clone https://github.com/JarbasHiveMind/HiveMind-baresip-bridge
-cd HiveMind-baresip-bridge
-pip install .
+pip install --pre HiveMind-baresip-bridge ovos-vad-plugin-silero ovos-stt-plugin-server
 ```
 
+The bridge finds the end of each sentence and makes the text itself, so it needs a VAD and an STT
+plugin. It does not install them, and the first call fails without them. The two above match the
+default OVOS configuration. `ovos-stt-plugin-server` sends the voice of the caller to a public
+server. For a different plugin, set `stt.module` in `~/.config/mycroft/mycroft.conf`.
+
 A working `baresip` binary must be on `PATH` (`apt install baresip` on
-Debian/Ubuntu), or use `docker build -t hivemind-baresip-bridge .` instead.
+Debian/Ubuntu), or build the Dockerfile in the
+[repository](https://github.com/JarbasHiveMind/HiveMind-baresip-bridge), which installs one:
+`docker build -t hivemind-baresip-bridge .`.
 
 ---
 
@@ -69,8 +69,11 @@ SIP settings live in a JSON file, `~/.hivemind_baresip_bridge.json` by default:
 ```
 
 `allowlist` restricts which caller numbers get answered; leave it empty to accept any
-caller. HiveMind hub credentials (access key, password, host) are set separately, the
-same way as any other HiveMind client.
+caller. The HiveMind credentials are separate. Pass them as flags, or store them once:
+
+```bash
+hivemind-client --app baresip-bridge set-identity --key KEY --password PASSWORD --host HOST
+```
 
 ---
 
@@ -78,22 +81,18 @@ same way as any other HiveMind client.
 
 ```bash
 hivemind-core add-client --name baresip-bridge
-hivemind-core allow-msg "recognizer_loop:utterance" <id>
-hivemind-core allow-msg "speak:b64_audio" <id>
-hivemind-core allow-msg "baresip.dtmf" <id>
-hivemind-core allow-msg "recognizer_loop:speech.recognition.unknown" <id>
+hivemind-core allow-msg "recognizer_loop:utterance" "speak:b64_audio" "baresip.dtmf" "recognizer_loop:speech.recognition.unknown" <id>
 ```
 
-`<id>` is the Node ID printed by `add-client` above. `baresip.dtmf` lets the bridge report
+`<id>` is the Node ID printed by `add-client` above. `speak:b64_audio` lets the bridge ask for
+the audio of a reply. Without it the call stays silent. `baresip.dtmf` lets the bridge report
 phone keypad tones (DTMF) pressed during the call, for IVR-style menus.
 `recognizer_loop:speech.recognition.unknown` lets the bridge report STT failures
-(unintelligible or silent audio) back to the hub; without it, a caller whose speech can't
-be transcribed just gets silence instead of a recognition-failure prompt.
+(unintelligible or silent audio) to hivemind-core. The caller hears no prompt for such a
+failure.
 
-Skipping `speak:b64_audio` is the classic failure mode: calls connect and get
-transcribed fine, but the bridge never speaks back. The hub does send an explicit
-`hive.policy.denied` error over the connection, but the bridge doesn't currently surface
-that error to the call, so it looks silent.
+The server must also have a component that answers `speak:b64_audio`, such as the
+[audio binary protocol](../server/audio-binary-protocol.md) plugin with a TTS plugin.
 
 ---
 
@@ -103,8 +102,9 @@ that error to the call, so it looks silent.
 hivemind-baresip-bridge --host ws://core.example.com --key <access-key> --password <password>
 ```
 
-Call the SIP extension you configured. You should hear the assistant's reply spoken
-back into the call.
+Call the SIP extension you configured and speak. The bridge log shows each transcribed
+utterance as `STT [<caller>]: <text>`. Then you hear the answer in the call. The bridge accepts
+one call at a time and rejects a second one.
 
 ---
 

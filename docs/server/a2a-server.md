@@ -10,26 +10,25 @@ the hive just becomes a spread of microphones and screens in front of it.
 !!! abstract "In a nutshell"
     - Swaps the `agent_protocol` for `hivemind-a2a-agent-plugin`, forwarding every query to any Google A2A-compliant server.
     - Only `agent_url` is required; `auth_header`, `timeout`, and `streaming` are optional.
-    - HiveMind's `session_id` maps one-to-one to the A2A `sessionId`, so the back-and-forth of a conversation is remembered on the agent's side, not here.
+    - Each HiveMind session keeps the A2A `contextId` that the agent assigns, so the back-and-forth of a conversation is remembered on the agent's side.
 
 [A2A](https://a2a-protocol.org/latest/specification/) is Google's open protocol for agent
 interoperability. An A2A server publishes an **agent card** at
-`GET /.well-known/agent.json` describing its skills and task URL, and accepts **task**
-requests as JSON-RPC 2.0 — either a blocking `tasks/send` or a streaming
-`tasks/sendSubscribe` (SSE). Any compliant A2A backend (LangChain agents, Google ADK,
+`GET /.well-known/agent-card.json` that describes its skills and service URL. It accepts
+messages through a blocking `SendMessage` or a streaming `SendStreamingMessage` call. The
+plugin uses A2A 1.0 and also reaches A2A 0.3 servers. Any compliant A2A backend (LangChain agents, Google ADK,
 CrewAI, a custom FastAPI service, …) works behind this plugin.
 
 Satellites built for `hivemind-core` (text-based ones like HiveMind-cli, voice-sat, or
-bridges) work against an A2A server. Satellites that depend on the audio binary protocol
-(`hivemind-audio-binary-protocol`) do **not** apply here — like a persona server, an A2A
-server exposes a text/query agent, not server-side audio processing.
+bridges) work against an A2A server. The A2A plugin is a text/query agent and does no audio
+processing of its own.
 
 ---
 
 ## Install
 
 ```bash
-pip install hivemind-core "hivemind-a2a-agent-plugin>=0.1.0a7" --pre
+pip install --pre hivemind-core "hivemind-a2a-agent-plugin>=0.1.6a1"
 ```
 
 The plugin registers itself under the `hivemind.agent.protocol` entry-point group, so
@@ -55,11 +54,17 @@ plugin and give it the URL of your A2A server:
       "timeout": 60,
       "streaming": false
     }
+  },
+  "policy": {
+    "chain": []
   }
 }
 ```
 
-In practice you set one key and ignore the rest: point `agent_url` at your agent and
+The empty `policy.chain` drops the OVOS policy plugin, which is only for an OVOS agent. The
+built-in message type whitelist still applies.
+
+In practice you set one plugin key and ignore the rest: point `agent_url` at your agent and
 you're done. The others are there for when you need auth, a longer timeout, or streaming:
 
 | Key           | Default | Description                                              |
@@ -67,10 +72,10 @@ you're done. The others are there for when you need auth, a longer timeout, or s
 | `agent_url`   | —       | **Required.** Root URL of the A2A server.                |
 | `auth_header` | —       | Optional `Authorization` header value (e.g. `Bearer …`). |
 | `timeout`     | `60.0`  | HTTP timeout in seconds.                                 |
-| `streaming`   | `false` | Prefer `tasks/sendSubscribe` (SSE) when `true`.          |
+| `streaming`   | `false` | Use `SendStreamingMessage` when `true`.                  |
 
-With `streaming` left at `false` `hivemind-core` submits a blocking `tasks/send` and returns the
-final text. Set it to `true` to use `tasks/sendSubscribe` and stream chunks back to the
+With `streaming` left at `false`, the plugin sends a blocking `SendMessage` and returns the
+final text. Set it to `true` to use `SendStreamingMessage` and stream chunks back to the
 satellite as the agent produces them, provided the A2A server advertises streaming.
 
 If `agent_url` is missing, the plugin logs a warning at startup and answers every query
@@ -78,22 +83,29 @@ with an error string instead of contacting a server. The plugin never silences e
 if the A2A server is unreachable, returns an empty response, or returns a JSON-RPC error
 object, a human-readable error string is sent back so the satellite always gets a reply.
 
-The HiveMind `session_id` is mapped 1-to-1 to the A2A `sessionId`, so multi-turn
-conversation context is preserved on the A2A server side; the plugin itself stores no
-conversation state.
+The agent assigns an A2A `contextId` to the first message of a HiveMind session, and the
+plugin sends it with each later message of that session. The conversation text stays on the
+A2A server. The plugin keeps only the session-to-`contextId` map in memory, for up to 1024
+sessions, and a restart clears it. A HiveMind `QUERY` carries no session id, so each one
+starts a new conversation.
 
 ??? note "Advanced: configuring from the OVOS global config"
     The same four keys can also be supplied through the OVOS global configuration
-    under `hivemind` → `a2a_agent` (e.g. in `mycroft.conf`), instead of the
-    `agent_protocol` block in `server.json`:
+    under `hivemind` → `a2a_agent` in `mycroft.conf`, instead of the
+    `agent_protocol` block in `server.json`. `auth_header`, `timeout` and `streaming` are
+    optional:
 
-    ```yaml
-    hivemind:
-      a2a_agent:
-        agent_url: "http://localhost:9999"
-        auth_header: "Bearer secret"   # optional
-        timeout: 60                    # optional
-        streaming: false               # optional
+    ```json
+    {
+      "hivemind": {
+        "a2a_agent": {
+          "agent_url": "http://localhost:9999",
+          "auth_header": "Bearer secret",
+          "timeout": 60,
+          "streaming": false
+        }
+      }
+    }
     ```
 
     When both are present, explicit values passed in the `agent_protocol` block win
@@ -145,5 +157,5 @@ See [OVOS Skills Server](ovos-server.md#managing-clients) for the full client wo
 
 Validated against the HiveMind source:
 
-- [`hivemind_a2a_agent_plugin/__init__.py`](https://github.com/JarbasHiveMind/hivemind-a2a-agent-plugin/blob/HEAD/hivemind_a2a_agent_plugin/__init__.py) — the `agent_url` / `auth_header` / `timeout` / `streaming` keys, the OVOS-config fallback, and the `session_id` → A2A `sessionId` mapping
-- [`hivemind_a2a_agent_plugin/_client.py`](https://github.com/JarbasHiveMind/hivemind-a2a-agent-plugin/blob/HEAD/hivemind_a2a_agent_plugin/_client.py) — the JSON-RPC `tasks/send` / `tasks/sendSubscribe` calls and error handling
+- [`hivemind_a2a_agent_plugin/__init__.py`](https://github.com/JarbasHiveMind/hivemind-a2a-agent-plugin/blob/HEAD/hivemind_a2a_agent_plugin/__init__.py) — the `agent_url` / `auth_header` / `timeout` / `streaming` keys, the OVOS-config fallback, and the session id → A2A `contextId` mapping
+- [`hivemind_a2a_agent_plugin/_client.py`](https://github.com/JarbasHiveMind/hivemind-a2a-agent-plugin/blob/HEAD/hivemind_a2a_agent_plugin/_client.py) — the `a2a-sdk` client, its `SendMessage` / `SendStreamingMessage` calls and error handling

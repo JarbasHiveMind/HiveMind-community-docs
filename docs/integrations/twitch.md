@@ -10,7 +10,7 @@ satellite relaying [utterances](../reference/glossary.md#utterance) to hivemind-
 !!! abstract "In a nutshell"
     - Runs as the `hivemind-twitch-bridge` console command, joining chat over IRC with a channel name and a Twitch chat OAuth token.
     - Only messages containing a trigger tag are relayed; the tag is stripped before forwarding.
-    - HiveMind credentials are passed as flags; the bridge client needs at minimum `allow-msg "recognizer_loop:utterance"` and `allow-msg "speak"`.
+    - HiveMind credentials come from flags or from the stored identity. The bridge client needs `allow-msg "recognizer_loop:utterance"`.
 
 !!! tip "Beginner's mental model"
     The bridge joins your Twitch chat as a bot (using a chat OAuth token) and connects
@@ -32,9 +32,10 @@ This installs the `hivemind-twitch-bridge` console command.
 ## Get a Twitch chat token
 
 Authentication is just the channel name plus a Twitch **chat OAuth token** (of the
-form `oauth:...`), which you can generate at
-[twitchapps.com/tmi](https://www.twitchapps.com/tmi/). No Twitch application or client
-ID is required.
+form `oauth:...`). It must be a user access token with the `chat:read` and `chat:edit`
+scopes ([Twitch IRC guide](https://dev.twitch.tv/docs/chat/irc/)). Twitch documents
+[how to get one](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/). The bridge
+itself takes only the token, not a client ID.
 
 ---
 
@@ -55,7 +56,6 @@ Twitch (optional):
 HiveMind:
   --access-key TEXT   HiveMind access key
   --password TEXT     HiveMind password
-  --crypto-key TEXT   HiveMind payload crypto key
   --host TEXT         HiveMind host, ws:// or wss:// (default: wss://127.0.0.1)
   --port INTEGER      HiveMind port (default: 5678)
   --self-signed       Accept self-signed SSL certificates
@@ -70,6 +70,13 @@ hivemind-twitch-bridge \
   --access-key <access_key> \
   --password <password> \
   --host wss://127.0.0.1
+```
+
+Without `--access-key` and `--password`, the bridge uses the identity that this command
+stores. `--host` still defaults to `wss://127.0.0.1`:
+
+```bash
+hivemind-client --app twitch-bridge set-identity --key KEY --password PASSWORD
 ```
 
 You can also run it as a module:
@@ -111,15 +118,14 @@ hivemind-core add-client --name twitch-bridge
 ```
 
 This prints an access key, password, and a client/Node ID. A freshly added client is
-denied every message type by default — grant what the bridge needs before running it:
+denied every bus message by default — grant what the bridge sends before running it:
 
 ```bash
 hivemind-core allow-msg "recognizer_loop:utterance" <id>
-hivemind-core allow-msg "speak" <id>
 ```
 
 Skipping this is the most common reason the bridge joins chat fine but never posts a
-reply.
+reply. The bridge receives `speak` without a grant.
 
 ---
 

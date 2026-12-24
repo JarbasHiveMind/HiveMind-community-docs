@@ -4,23 +4,23 @@ No microphone, no speaker, no models — just a cursor blinking in a terminal. Y
 question, hit enter, and the answer prints back. That's the whole satellite. It's the
 thinnest possible way to reach your hive: the device does nothing but shuttle text, and
 hivemind-core carries every bit of the thinking. Which makes it perfect for the moments
-audio would only get in the way — poking at a new server over SSH, scripting a question
-into a cron job, or wiring up a headless box that has a network cable and nothing else.
+audio would only get in the way — poking at a new server over SSH, or wiring up a
+headless box that has a network cable and nothing else.
 
 !!! abstract "In a nutshell"
     - **On the device:** a terminal, and not one ounce of audio processing.
     - **On hivemind-core:** everything — STT, TTS, skills, intents. Replies come back as text.
-    - Installs as the `hivemind-cli` console script (`pip install HiveMind-cli`).
-    - The natural choice for testing servers and skills, scripting, and audio-less IoT boxes.
+    - Installs as the `hivemind-cli` console script (`pip install --pre "HiveMind-cli>=1.0.0a1"`).
+    - The natural choice for testing servers and skills, and for audio-less IoT boxes.
 
 ---
 
 ## When to use it
 
 - Testing and debugging a hivemind-core instance or a skill
-- Scripting and automation from a server
+- Interactive sessions on a server, over SSH for example
 - IoT devices with network connectivity but no audio hardware
-- Any scenario where you want to interact via keyboard or piped input
+- Any scenario where you want to type to the assistant
 
 ---
 
@@ -30,7 +30,7 @@ into a cron job, or wiring up a headless box that has a network cable and nothin
 pip install --pre "HiveMind-cli>=1.0.0a1"
 ```
 
-The stable PyPI release (`0.4.1`) is an unrelated pre-rewrite package — different
+Without `--pre`, pip installs an unrelated older package — different
 distribution internals (`cli_satellite`), a different console script casing
 (`HiveMind-cli`, not `hivemind-cli`), and a different, incompatible flag set. The `--pre`
 install above gets the current tool this page documents, which provides the
@@ -40,6 +40,14 @@ install above gets the current tool this page documents, which provides the
 
 ## Usage
 
+On hivemind-core, register a client and let it send utterances. A client with an empty
+whitelist cannot send bus messages, so the CLI prints no answers without this grant:
+
+```bash
+hivemind-core add-client --name my-cli
+hivemind-core allow-msg "recognizer_loop:utterance" <node_id>
+```
+
 Interactive mode — type utterances and see responses:
 
 ```bash
@@ -47,10 +55,10 @@ hivemind-cli --access-key <key> --password <password> --host wss://192.168.1.10 
 ```
 
 The host **must** include the protocol prefix (`ws://` or `wss://`). If `--host` is
-omitted, the CLI scans the local network for a HiveMind node via UDP broadcast and
-asks before connecting.
+omitted, the CLI asks before it scans the local network for a HiveMind node. The scan uses
+UPnP/SSDP, and also mDNS when the `zeroconf` package is installed.
 
-Plain output (no curses UI) for scripting or SSH sessions:
+Plain output (no curses UI) for SSH sessions:
 
 ```bash
 hivemind-cli --access-key <key> --password <password> --host wss://192.168.1.10 --no-curses
@@ -73,10 +81,12 @@ hivemind-cli --access-key <key> --password <password> --host wss://192.168.1.10 
 
 ## See also
 
-For scriptable, non-interactive use, the `hivemind-client` command from the
+The CLI has no one-shot mode. It reads input in a loop and does not wait for a reply before
+the input ends. For scripts, the `hivemind-client` command from the
 [hivemind-bus-client](https://github.com/JarbasHiveMind/hivemind-websocket-client)
 package offers subcommands such as `set-identity`, `terminal`, `send-mycroft`,
-`escalate`, `propagate`, and `ping`. That is a separate package from `HiveMind-cli`.
+`escalate`, `propagate`, and `ping`. `send-mycroft` sends one message and exits without
+printing a reply. That is a separate package from `HiveMind-cli`.
 
 ---
 
@@ -90,5 +100,5 @@ New to HiveMind? Start with the [Quick Start](../quickstart.md), or learn how th
 
 Validated against the HiveMind source:
 
-- [`hivemind_cli_terminal/__main__.py`](https://github.com/JarbasHiveMind/HiveMind-cli/blob/HEAD/hivemind_cli_terminal/__main__.py) — flags (`--access-key --password --host --port --no-curses --self-signed`), the `ws://`/`wss://` host requirement, and the UDP-scan fallback when `--host` is omitted
+- [`hivemind_cli_terminal/__main__.py`](https://github.com/JarbasHiveMind/HiveMind-cli/blob/HEAD/hivemind_cli_terminal/__main__.py) — flags (`--access-key --password --host --port --no-curses --self-signed`), the `ws://`/`wss://` host requirement, and the network-scan fallback when `--host` is omitted
 - [`docs/usage.md`](https://github.com/JarbasHiveMind/HiveMind-cli/blob/HEAD/docs/usage.md) — usage walkthrough

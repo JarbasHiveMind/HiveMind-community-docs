@@ -26,17 +26,15 @@ spoken reply back as a text message in the same chat.
 
 !!! warning "Treat the token like a password"
     Anyone who has it can send messages as your bot and read what's sent to it. Don't
-    commit it to a repo, paste it into a public issue, or pass it on a shared shell's
-    command line — use an environment variable instead.
+    commit it to a repo, or paste it into a public issue. The bridge takes the token only from
+    `--token`, so other users of the same machine can see it in the process list.
 
 ---
 
 ## Install
 
 ```bash
-git clone https://github.com/JarbasHiveMind/hivemind-telegram-bridge
-cd hivemind-telegram-bridge
-pip install .
+pip install --pre hivemind-telegram-bridge
 ```
 
 Or with Docker — see the repository README for the full `docker run` /
@@ -49,17 +47,18 @@ Or with Docker — see the repository README for the full `docker run` /
 ```bash
 hivemind-core add-client --name telegram-bridge
 hivemind-core allow-msg "recognizer_loop:utterance" <id>
-hivemind-core allow-msg "speak" <id>
 ```
 
-A freshly added client is denied every message type by default. Skipping this step is
+A freshly added client cannot send any bus message by default. Skipping this step is
 the classic failure mode: the bot receives your message fine, but nothing ever comes
-back. The hub does send an explicit `hive.policy.denied` error over the connection, but
+back. hivemind-core does send an explicit `hive.policy.denied` error over the connection, but
 the bridge doesn't currently surface that error to the chat, so it looks silent.
 
 ---
 
 ## Run
+
+Start the bridge with the credentials as flags:
 
 ```bash
 hivemind-telegram-bridge \
@@ -69,14 +68,31 @@ hivemind-telegram-bridge \
   --site-id telegram-bridge
 ```
 
-Give it its own `--site-id` if you run other HiveMind clients on the same host, so it
-doesn't collide over the same identity file and pinned peer keys.
+To keep the HiveMind credentials out of the command, store them once on the machine that runs the
+bridge, and omit `--access-key`, `--password` and `--host`:
+
+```bash
+hivemind-client --app telegram-bridge set-identity --key KEY --password PASSWORD --host HOST
+```
+
+The bridge has this identity of its own since release 0.1.1a1. If the bridge used the shared
+identity before with the same access key, hivemind-core refuses the new one. If another application
+still uses this access key, add a new client for the bridge, [allow its message type](#permissions),
+store its credentials, and restart the bridge. If not, run
+`hivemind-core reset-noise-pin <id>` on the server, wait one minute, and restart the bridge.
+
+The port does not come from the
+identity, so pass `--port` when it is not `5678`. `--site-id` only labels the location of the
+bridge.
+
+For a server with a self-signed certificate, add `--self-signed`. `--lang` sets the language of
+the messages (default: `en-us`).
 
 By default the bridge answers in any chat it's part of. Restrict it to specific chats
 with repeated `--allowed-chat <chat_id>` flags.
 
 Message your bot to try it. You should see the bridge log the incoming message, the
-hub log the utterance and its `speak` reply, and the bot post that reply back into the
+hivemind-core log show the utterance and its `speak` reply, and the bot post that reply back into the
 chat.
 
 ---

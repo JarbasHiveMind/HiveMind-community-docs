@@ -11,7 +11,7 @@ manage a HiveMind, full stop.
 !!! abstract "In a nutshell"
     - One command starts `hivemind-core` in-process and serves a web UI to administer it.
     - Manage clients, per-client ACLs, personas, plugins, and config from the browser, with QR pairing and an ACL-enforcing test chat.
-    - A privileged control plane: authenticated over HTTP Basic, bound to `127.0.0.1` by default, with a forced first-run password change.
+    - A privileged control plane: authenticated with a login form, bound to `127.0.0.1` by default, with a forced first-run password change.
 
 !!! tip "New here? Start with the panel"
     If the CLI flow in the [Quick Start](../quickstart.md) feels like a lot, use this
@@ -28,15 +28,16 @@ can:
   with **QR pairing** for one-tap onboarding.
 - **Per-client ACLs** — allow message types, blacklist skills/intents, toggle the
   admin / escalate / propagate flags, and apply reusable ACL templates.
-- **Test Chat** — an in-browser chat that impersonates any client and talks through the
+- **Test Chat** — an in-browser chat that connects with the credentials of a client and talks through the
   server to the real agent, **enforcing that client's real ACLs** — so you test the actual
-  permission path, not a bypass.
+  permission path, not a bypass. Make a separate client for the test, because hivemind-core pins
+  one key for each client.
 - **Personas & agents** — manage personas and the agent backend, with a memory-aware
   test chat and pre-activation validation.
 - **Plugins** — install, upgrade, and uninstall plugins (with an active-module guard),
   and save named **plugin presets** (`{module, config}` for STT/TTS/WW/VAD/agent/network).
-- **Config safety** — `server.json` is **snapshotted before every change**; diff and
-  one-click **revert** from the Operations page.
+- **Config safety**: the panel takes a **snapshot** of `server.json` before it changes config, plugins,
+  presets or policies. The Operations page provides a diff and a one-click **revert**. A password change takes no snapshot.
 - **Live monitoring** — SSE-streamed metrics, the `hivemind-core` log tail, an audit log, and an
   interactive **topology graph** (`hivemind-core` ↔ satellites with online status).
 - **Security self-check**, **backup/restore**, **self-signed TLS cert generation**, and
@@ -72,7 +73,7 @@ Installing the panel also pulls in `hivemind-core`. Then:
 hivemind-admin-panel --host 127.0.0.1 --port 8100
 ```
 
-Open <http://127.0.0.1:8100>. You will be prompted for HTTP Basic credentials (see
+Open <http://127.0.0.1:8100>. The page shows its own login form (see
 below). The `hivemind-core` transports (WebSocket on `:5678`, etc.) are configured in
 `server.json`, independently of the panel's `--host` / `--port`.
 
@@ -87,8 +88,12 @@ below). The `hivemind-core` transports (WebSocket on `:5678`, etc.) are configur
 
 ### Docker
 
-A bundled Docker / Compose stack runs Redis plus the panel and exposes the WebSocket
-transport (`5678`) and the panel UI (`8100`):
+A bundled Docker / Compose stack runs Valkey (a Redis-compatible server) plus the panel. It
+publishes the WebSocket transport (`5678`) on all interfaces and the panel UI (`8100`) on
+`127.0.0.1` only. Its `docker/server.json` names a database plugin that
+[does not exist](https://github.com/JarbasHiveMind/hivemind-admin-panel/issues/140). Before
+the first start, change `hivemind-redis-database` to `hivemind-redis-db-plugin` in both
+places of the `database` block:
 
 ```bash
 docker compose up --build
@@ -101,14 +106,13 @@ docker compose up --build
 
 The panel reads the **same** `~/.config/hivemind-core/server.json` that `hivemind-core` uses.
 Authentication is HTTP Basic (or a bearer token from `POST /auth/login`) on every
-endpoint, with credentials in the `admin_user` / `admin_pass` keys (both default
-`admin`). Comparison is timing-safe and new passwords are stored hashed (PBKDF2).
+endpoint except `GET /health`. The web page uses only the bearer token. Credentials
+come from the `admin_user` / `admin_pass` keys (both default `admin`). Comparison is timing-safe and new passwords are stored hashed (PBKDF2).
 
 On your **first login with the default password, the panel forces a password change**
 (a modal that blocks the whole UI until you set a new one). A dashboard **security
-self-check** then flags, in red/yellow/green, whether the password is still default,
-whether the panel is bound to a non-loopback address, and whether the `hivemind-core` WebSocket
-has TLS — and stays red until the critical items clear.
+self-check** then flags, in red/yellow/green, whether the password is still default and
+whether the panel is bound to a non-loopback address. It stays red until the critical items clear.
 
 !!! danger "Never expose the default credentials to a network"
     The panel is a **privileged control plane** — through it an authenticated caller can
@@ -120,8 +124,9 @@ has TLS — and stays red until the critical items clear.
       TLS-terminating, authenticating reverse proxy.
     - **Change `admin` / `admin` immediately** — the forced first-run change exists for
       exactly this reason; don't defeat it by pre-seeding a weak password.
-    - `--host 0.0.0.0` and the Docker image bind all interfaces — only do that behind a
-      proxy / firewall.
+    - `--host 0.0.0.0` binds all interfaces — only do that behind a proxy / firewall. The
+      Docker image also binds all interfaces inside the container, so publish its port on
+      `127.0.0.1` as the bundled Compose file does.
     - The panel refuses to start (exit code 2) on a non-loopback `--host` while default
       credentials are still in effect, unless you pass `--i-know-what-im-doing`. Change the
       credentials instead of reaching for that flag.

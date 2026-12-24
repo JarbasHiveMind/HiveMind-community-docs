@@ -16,10 +16,10 @@ smart speaker I actually own." hivemind-core is the gateway; OVOS is the brain b
 
 ## Prerequisites
 
-`ovos-core` and `ovos-messagebus` must be running on the same machine before you start `hivemind-core`. For a minimal OVOS install:
+This setup needs `ovos-core` and `ovos-messagebus` on the same machine. Start them first if you can. If the messagebus is not up yet, `hivemind-core` still starts, tells clients that the backend is unavailable, and reconnects by itself. For a minimal OVOS install:
 
 ```bash
-pip install ovos-core ovos-messagebus
+pip install --pre ovos-core ovos-messagebus
 ```
 
 See the [OVOS documentation](https://openvoiceos.github.io/beta-technical-manual) for a complete OVOS setup guide.
@@ -29,8 +29,10 @@ See the [OVOS documentation](https://openvoiceos.github.io/beta-technical-manual
 ## Install
 
 ```bash
-pip install hivemind-core
+pip install --pre hivemind-core hivemind-http-protocol
 ```
+
+The second package adds the HTTP transport. `hivemind-core` itself depends only on the WebSocket transport.
 
 ---
 
@@ -39,9 +41,8 @@ pip install hivemind-core
 All server configuration lives at `~/.config/hivemind-core/server.json`. `hivemind-core listen` takes no command-line flags — edit the file to change any setting. Run `hivemind-core print-config` to dump the effective configuration.
 
 Don't be daunted by the block below — for a standard OVOS server you barely touch it. It
-shows the keys relevant to a standard setup (`hivemind-core print-config` shows the rest —
-protocol-version floor, password policy, presence, rendezvous, upstream, transformers,
-timing — all at their own defaults). The one line that matters for this setup is the
+shows the keys relevant to a standard setup. `hivemind-core print-config` shows the rest at
+their own defaults: password policy, presence, rendezvous, upstream, transformers and timing. The one line that matters for this setup is the
 `agent_protocol` block pointing at your OVOS messagebus. Everything else already does the
 right thing:
 
@@ -68,14 +69,12 @@ right thing:
       "host": "0.0.0.0",
       "port": 5678,
       "ssl": false,
-      "cert_dir": "~/.local/share/hivemind",
       "cert_name": "hivemind"
     },
     "hivemind-http-plugin": {
       "host": "0.0.0.0",
       "port": 5679,
       "ssl": false,
-      "cert_dir": "~/.local/share/hivemind",
       "cert_name": "hivemind"
     }
   },
@@ -99,17 +98,17 @@ The WebSocket plugin defaults to port `5678` and the HTTP plugin defaults to `56
 
 The `agent_protocol` block points at the OVOS agent plugin. Its keys are `host`
 (`127.0.0.1`, the OVOS messagebus host) and `port` (`8181`, the messagebus port).
-`connection_timeout` (default `10` seconds, how long to wait for the messagebus before
-giving up) is an optional override the plugin falls back to internally — it isn't part of
+`connection_timeout` (default `10` seconds, how long startup waits for the messagebus
+before it carries on and retries in the background) is an optional override the plugin falls back to internally — it isn't part of
 hivemind-core's own shipped defaults, so add it explicitly if you need a different value.
 The entry-point names above — `hivemind-ovos-agent-plugin`,
 `hivemind-ovos-agent-policy`, `hivemind-websocket-plugin`, `hivemind-http-plugin`, and
 `hivemind-sqlite-db-plugin` — are the strings `hivemind-core` resolves at startup.
 
-TLS is enabled per network protocol by setting `ssl` to `true` and pointing `cert_dir`/`cert_name` at the certificate to serve.
+TLS is enabled per network protocol by setting `ssl` to `true` and pointing `cert_dir`/`cert_name` at the certificate to serve. `cert_dir` must be an absolute path, because `~` is not expanded. Without the key, the server uses `hivemind` in your user data folder (`~/.local/share/hivemind` by default).
 
 !!! tip "More transports than WebSocket + HTTP"
-    The two `network_protocol` entries above are the defaults, but the carrier is
+    The first start writes an entry for each installed transport of these two, but the carrier is
     pluggable — MQTT and an experimental Usenet transport also exist. See
     [Transports](transports.md) for the full status table.
 
@@ -152,7 +151,7 @@ See [CLI Reference](../reference/cli.md) for all commands and [Security](../conc
 To support mic-satellite and voice-relay, install the audio binary protocol plugin:
 
 ```bash
-pip install hivemind-audio-binary-protocol
+pip install --pre hivemind-audio-binary-protocol
 ```
 
 Then configure `server.json` to enable it. See [Audio Binary Protocol](audio-binary-protocol.md).
@@ -162,9 +161,9 @@ Then configure `server.json` to enable it. See [Audio Binary Protocol](audio-bin
 ## Systemd service
 
 Once it works from the terminal, you'll want it to come back on its own after a reboot.
-The unit below does that — the one detail worth copying carefully is the ordering: OVOS's
-messagebus has to be up before hivemind-core tries to reach it, which the `After=` /
-`Requires=` lines guarantee.
+The unit below does that — the one detail worth copying carefully is the ordering. The
+`After=` / `Requires=` lines start OVOS's messagebus service before hivemind-core. If the bus
+is slow to accept connections, hivemind-core reconnects by itself.
 
 ```ini
 # /etc/systemd/system/hivemind-core.service
