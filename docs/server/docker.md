@@ -252,8 +252,7 @@ The correct answer is `NOAUTH Authentication required.` The answer `PONG` means 
 [Redis is open](#troubleshooting).
 
 If this Redis ever ran without a password, do the steps in [Redis is open](#troubleshooting) also when the
-answer is `NOAUTH`. The records stay when Redis gets a password, also those of an intruder. Do not do the
-steps again if you completed all of them after the last time that Redis was open.
+answer is `NOAUTH`. The records stay when Redis gets a password, also those of an intruder.
 
 The default backend is SQLite (stdlib, transactional); switch to Redis only if you
 need it for a multi-instance / shared-store deployment.
@@ -320,8 +319,8 @@ A record with the `api_key` `revoked` is a deleted client. For Redis, use the co
 [Redis is open](#troubleshooting). The records hold passwords, so do not share the output.
 
 After you add the client again, set each right that the old client had. `<ID>` is the new ID that
-`add-client` prints. If the same server already gave this ID to another new client, the new client
-replaced that one. Before you add the replaced client again, do the workaround in
+`add-client` prints. If it already gave this ID to another new client of the same client list, the new
+client replaced that one. Servers with the same Redis, `db` and `index_prefix` share one client list. Before you add the replaced client again, do the workaround in
 [HiveMind-core#441](https://github.com/JarbasHiveMind/HiveMind-core/issues/441). Run each command in the
 container, as in the examples above:
 
@@ -357,8 +356,11 @@ keys itself, and a wrong `noise_pubkey` makes it refuse the satellite.
 password. Other machines that could connect to it could read the credentials of your clients and add
 clients of their own. `hivemind-core list-clients` does not always show such a client. If this Redis ever
 ran without a password, do the steps also when the answer is `NOAUTH`, because the records stay when Redis
-gets a password. If you removed Redis, do only the second case below. Do not do the steps again if you
-completed all of them after the last time that Redis was open.
+gets a password.
+
+Steps 1 to 8 do not repair a database that has clients copied from this Redis. For each server that selects
+such a database, now or later, do the second case below. If you deleted the Redis container, and no server
+uses it, do only that case.
 
 Two cases need more work before step 1. In both, compare each right with what the client needs, because an
 intruder could also change a record:
