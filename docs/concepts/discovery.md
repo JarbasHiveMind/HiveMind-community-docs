@@ -92,11 +92,11 @@ Options:
 ```
 Options:
   --port INTEGER       HiveMind port number (default: 5678)
-  --name TEXT          Friendly device name (default: HiveMind-Node)
+  --name TEXT          friendly device name (default: HiveMind-Node)
   --service-type TEXT  HiveMind service type (default: HiveMind-websocket)
-  --zeroconf BOOLEAN   Advertise via mDNS/Zeroconf (default: True)
-  --upnp BOOLEAN       Advertise via UPnP/SSDP (default: False)
-  --ssl BOOLEAN        Report SSL support (default: False)
+  --zeroconf BOOLEAN   advertise via zeroconf (default: True)
+  --upnp BOOLEAN       advertise via UPNP (default: False)
+  --ssl BOOLEAN        report ssl support (default: False)
 ```
 
 ---
@@ -115,26 +115,14 @@ Then run the scan:
 hivemind-presence scan
 ```
 
-The command scans until you press Ctrl+C. It prints the table again each time it finds a node. It prints nothing while it finds none.
-
-Example output:
-
-```
-            HiveMind Nodes            
-┏━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━┓
-┃ Friendly Name ┃ Host         ┃ Port ┃
-┡━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━┩
-│   living_room │ 192.168.1.9  │ 5678 │
-│       kitchen │ 192.168.1.13 │ 5678 │
-└───────────────┴──────────────┴──────┘
-```
+The command scans until you press Ctrl+C. It prints the table again each time it finds a node. It prints nothing while it finds none. The table "HiveMind Nodes" has the columns `Friendly Name`, `Host` and `Port`.
 
 Scan options:
 
 ```
 Options:
-  --zeroconf BOOLEAN   Scan via mDNS/Zeroconf (default: True)
-  --upnp BOOLEAN       Scan via UPnP/SSDP (default: False)
+  --zeroconf BOOLEAN   scan via zeroconf (default: True)
+  --upnp BOOLEAN       scan via UPNP (default: False)
   --service-type TEXT  HiveMind service type (default: HiveMind-websocket)
 ```
 

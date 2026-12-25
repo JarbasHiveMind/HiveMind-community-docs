@@ -43,7 +43,7 @@ When `hivemind-core` loads it, the
 protocol embeds [`ovos-media`](https://github.com/OpenVoiceOS/ovos-media) (the
 OCP-native media daemon, [manual](https://openvoiceos.github.io/beta-technical-manual/ovos-media/))
 for all playback. It also embeds [`ovos-audio`](https://github.com/OpenVoiceOS/ovos-audio)
-([manual](https://openvoiceos.github.io/beta-technical-manual/audio-service/)) for TTS only,
+([manual](https://openvoiceos.github.io/beta-technical-manual/audio-service/)) for speech and short sounds,
 plus optional [`ovos-PHAL`](https://github.com/OpenVoiceOS/ovos-PHAL)
 ([manual](https://openvoiceos.github.io/beta-technical-manual/phal/)). It routes incoming
 playback messages to them. The OpenVoiceOS manual describes this plugin as a
@@ -71,7 +71,8 @@ pip install hivemind-player-protocol
 ```
 
 This install has no playback backend. The device can speak, but it cannot play media
-until you install a backend.
+until you install a backend. Speech needs an audio program of the system, for example
+`play` from SoX or `pw-play` from PipeWire. Install one with your system package manager.
 
 For the VLC playback backend, install the VLC program with your system package manager.
 Then install the extras:
@@ -84,14 +85,10 @@ For the MPV playback backend, install the `mpv` program with your system package
 manager. Then install the plugin release that works with the embedded `ovos-media`:
 
 ```bash
-pip install "ovos-media-plugin-mpv>=1.0.3a1,<2.0.0"
+pip install "ovos-media-plugin-mpv>=2.0.0a1"
 ```
 
-!!! warning "Keep `ovos-plugin-manager` below version 3"
-    Do not install `ovos-media-plugin-mpv` 2.x or `ovos-audio[extras]` on the player.
-    `ovos-media-plugin-mpv` 2.x needs `ovos-plugin-manager` 3, and `ovos-audio[extras]`
-    lets pip install plugin releases that need it. The player and `hivemind-core` need
-    a version below 3.
+The player needs `ovos-plugin-manager` 3 and `hivemind-core` 5.4.23a1 or later.
 
 Then set the agent protocol in `~/.config/hivemind-core/server.json`:
 
@@ -113,9 +110,9 @@ The `tts` section of `mycroft.conf` selects the TTS engine. The default engine i
 
 Register a client with
 [`hivemind-core add-client`](../reference/cli.md#add-client), grant its message types,
-and start the server with `hivemind-core listen`. See the repository
-[README](https://github.com/JarbasHiveMind/hivemind-media-player/blob/HEAD/README.md)
-for the full step-by-step quickstart. The repository also has a control script,
+and start the server with `hivemind-core listen`. See
+[Getting started](https://github.com/JarbasHiveMind/hivemind-media-player/blob/HEAD/docs/getting-started.md)
+in the repository for each step. The repository also has a control script,
 `python hivemind-player-ctl.py`, which pip does not install.
 
 ### Volume control
@@ -169,11 +166,12 @@ when speech works. Do not use them as a check.
 
 The repository's
 [permissions reference](https://github.com/JarbasHiveMind/hivemind-media-player/blob/HEAD/docs/permissions.md)
-lists the full OCP, audio, and (optional) PHAL volume message sets.
+lists the playback, query, speech, readiness and volume messages that a client sends.
 
 A freshly added client is denied every message type until you
 grant it. This is the step people skip. hivemind-core replies with `hive.policy.denied`, but the
-client doesn't show that error. Commands appear accepted but nothing plays.
+control script and the Home Assistant integration do not show that error. Commands appear
+accepted but nothing plays.
 
 !!! warning "Headless devices need a null audio sink"
     If the device has no physical speakers — a server, a container — give the
@@ -197,5 +195,5 @@ client doesn't show that error. Commands appear accepted but nothing plays.
 
 Validated against the HiveMind source:
 
-- [`README.md`](https://github.com/JarbasHiveMind/hivemind-media-player/blob/HEAD/README.md) — architecture, install, quickstart, and permissions reference
+- [`docs/getting-started.md`](https://github.com/JarbasHiveMind/hivemind-media-player/blob/HEAD/docs/getting-started.md), [`docs/architecture.md`](https://github.com/JarbasHiveMind/hivemind-media-player/blob/HEAD/docs/architecture.md) and [`docs/permissions.md`](https://github.com/JarbasHiveMind/hivemind-media-player/blob/HEAD/docs/permissions.md)
 - [`pyproject.toml`](https://github.com/JarbasHiveMind/hivemind-media-player/blob/HEAD/pyproject.toml) — the `hivemind-player-protocol` package and its `hivemind.agent.protocol` entry point

@@ -628,8 +628,8 @@ releases give no warning. Both commands run until you press Ctrl+C. See
 Usage: hivemind-presence [OPTIONS] COMMAND [ARGS]...
 
 Commands:
-  announce  Advertise this node on the local network
-  scan      Scan for HiveMind nodes on the local network
+  announce  Advertise node in the local network
+  scan      scan for hivemind nodes in the local network
 ```
 
 ### announce
@@ -637,20 +637,20 @@ Commands:
 ```
 Options:
   --port INTEGER       HiveMind port number (default: 5678)
-  --name TEXT          Friendly device name (default: HiveMind-Node)
-  --service-type TEXT  Service type (default: HiveMind-websocket)
-  --zeroconf BOOLEAN   Advertise via mDNS/Zeroconf (default: True)
-  --upnp BOOLEAN       Advertise via UPnP (default: False)
-  --ssl BOOLEAN        Report SSL support (default: False)
+  --name TEXT          friendly device name (default: HiveMind-Node)
+  --service-type TEXT  HiveMind service type (default: HiveMind-websocket)
+  --zeroconf BOOLEAN   advertise via zeroconf (default: True)
+  --upnp BOOLEAN       advertise via UPNP (default: False)
+  --ssl BOOLEAN        report ssl support (default: False)
 ```
 
 ### scan
 
 ```
 Options:
-  --zeroconf BOOLEAN   Scan via mDNS/Zeroconf (default: True)
-  --upnp BOOLEAN       Scan via UPnP (default: False)
-  --service-type TEXT  Service type (default: HiveMind-websocket)
+  --zeroconf BOOLEAN   scan via zeroconf (default: True)
+  --upnp BOOLEAN       scan via UPNP (default: False)
+  --service-type TEXT  HiveMind service type (default: HiveMind-websocket)
 ```
 
 ---
