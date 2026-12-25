@@ -84,14 +84,10 @@ For the MPV playback backend, install the `mpv` program with your system package
 manager. Then install the plugin release that works with the embedded `ovos-media`:
 
 ```bash
-pip install "ovos-media-plugin-mpv>=1.0.3a1,<2.0.0"
+pip install "ovos-media-plugin-mpv>=2.0.0a1"
 ```
 
-!!! warning "Keep `ovos-plugin-manager` below version 3"
-    Do not install `ovos-media-plugin-mpv` 2.x or `ovos-audio[extras]` on the player.
-    `ovos-media-plugin-mpv` 2.x needs `ovos-plugin-manager` 3, and `ovos-audio[extras]`
-    lets pip install plugin releases that need it. The player and `hivemind-core` need
-    a version below 3.
+The player needs `ovos-plugin-manager` 3 and `hivemind-core` 5.4.23a1 or later.
 
 Then set the agent protocol in `~/.config/hivemind-core/server.json`:
 
