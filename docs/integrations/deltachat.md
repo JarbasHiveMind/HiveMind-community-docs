@@ -25,9 +25,12 @@ DeltaChat is an end-to-end encrypted messenger that rides on ordinary **email** 
 mailbox is its transport, so there is no separate chat server to run. To people
 chatting with it, the bot looks like a normal DeltaChat contact.
 
-The bridge does not print the invite link or the QR code of the bot account. A user can
-need one of them to open an encrypted chat with the bot
-([issue 70](https://github.com/JarbasHiveMind/HiveMind-deltachat-bridge/issues/70)).
+A user needs the invite link or the QR code of the bot account, because the address alone
+does not give an encrypted chat. The bridge does not print the link or the code
+([issue 70](https://github.com/JarbasHiveMind/HiveMind-deltachat-bridge/issues/70)). Before you
+start the bridge, read the link as shown in
+[Invite link](https://github.com/JarbasHiveMind/HiveMind-deltachat-bridge/blob/HEAD/docs/account.md#invite-link).
+Then give it to each user.
 
 !!! tip "Beginner's mental model"
     You give the bridge two sets of credentials: an **email account** (so it can send
@@ -126,10 +129,16 @@ again. When the first connection fails, the command prints the error and does no
     or 1001), the bridge does not connect again. The command continues to run, so restart it.
 
     If `hivemind-core` refuses the access key on a later connection, the command exits with
-    status 1. On a later connection, the server key can differ from the key that the bridge saved.
-    Then the command exits with status 1, or the bridge tries again and again
-    ([issue 348](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/348)).
-    A changed password does not stop the command. The bridge tries again and again.
+    status 1. It also exits with status 1 when the server key differs from the key that the
+    bridge saved.
+
+    A changed password does not stop the command at the first attempt. The bridge tries again.
+    By default, after 5 failed handshakes for one access key in 60 seconds, `hivemind-core`
+    refuses the next attempt with `too many failed handshakes`. Then the command exits with
+    status 1.
+
+    With a `hivemind-bus-client` release older than 1.3.25a1, the bridge can try again and
+    again after a change of the server key or of the password.
 
 ---
 

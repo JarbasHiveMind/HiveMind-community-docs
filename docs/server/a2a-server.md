@@ -11,18 +11,19 @@ Maybe you've already built an agent — a LangChain pipeline, a Google ADK bot, 
 crew, a hand-rolled FastAPI service — and you'd rather your satellites talk to *that*
 than to OVOS skills. The A2A server is the bridge.
 [hivemind-core](https://github.com/JarbasHiveMind/HiveMind-core) forwards each question
-to your external agent over Google's open **Agent-to-Agent** protocol and streams the
+to your external agent over the open **Agent-to-Agent** protocol and streams the
 answer back to whoever asked. Your agent stays where it lives and keeps its own memory;
 the hive just becomes a spread of microphones and screens in front of it.
 
 !!! abstract "In a nutshell"
-    - Swaps the `agent_protocol` for [`hivemind-a2a-agent-plugin`](https://github.com/JarbasHiveMind/hivemind-a2a-agent-plugin), forwarding every query to any Google A2A-compliant server.
+    - Swaps the `agent_protocol` for [`hivemind-a2a-agent-plugin`](https://github.com/JarbasHiveMind/hivemind-a2a-agent-plugin), forwarding every query to any A2A-compliant server.
     - Only `agent_url` is required; `auth_header`, `timeout`, and `streaming` are optional.
     - The `BUS` utterances of one session share the A2A `contextId` that the agent assigns, so the agent remembers the conversation. Each `QUERY` or `CASCADE` starts a separate conversation.
 
-[A2A](https://a2a-protocol.org/latest/specification/) is Google's open protocol for agent
-interoperability. An A2A server publishes an **agent card** at
-`GET /.well-known/agent-card.json` that describes its skills and service URL. It accepts
+[A2A](https://a2a-protocol.org/latest/specification/) is an open protocol for agent
+interoperability. It is a Linux Foundation project that Google contributed. An A2A server
+publishes an **agent card** at `GET /.well-known/agent-card.json` that describes its skills and
+service URL. It accepts
 messages through a blocking `SendMessage` or a streaming `SendStreamingMessage` call. The
 plugin uses A2A 1.0 and also reaches A2A 0.3 servers. Any compliant A2A backend (LangChain agents, Google ADK,
 CrewAI, a custom FastAPI service, …) works behind this plugin.

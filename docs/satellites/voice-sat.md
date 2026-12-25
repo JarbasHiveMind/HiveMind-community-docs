@@ -239,6 +239,8 @@ The satellite starts PHAL only when `ovos-PHAL` is installed (`pip install --pre
 The satellite can show the GUI of the skills on its own display. It needs these items:
 
 - The `gui` extra (`HiveMind-voice-sat[gui]`), which installs ovos-gui.
+- The `tornado` package. The `gui` extra does not install it, and the display host does not
+  start without it.
 - A GUI adapter plugin for your display.
 - `gui.satellite.enabled` set to `true` in `mycroft.conf`.
 

@@ -428,8 +428,11 @@ other commands then use the identity of the application `hivemind-client`.
 
 The `terminal`, `send-mycroft`, `escalate`, `propagate` and `ping` commands pin the key of the
 server in the identity file at the first connection. In a release older than 1.3.26a1, they stop
-with `refusing to pin a server key in the shared ...` when there is no shared file and you give
-neither `--app NAME` nor `--shared`.
+with `refusing to pin a server key in the shared ...` when all these conditions are true:
+
+- There is no shared file.
+- You give the credentials with `--key`, `--password` and `--host`.
+- You give neither `--app NAME` nor `--shared`.
 
 In hivemind-bus-client 1.3.26a1 or later, these commands and `test-identity` print the reason and
 stop with exit code 1 when the server refuses the client. A reason such as `invalid message` can

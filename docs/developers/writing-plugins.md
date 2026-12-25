@@ -274,7 +274,7 @@ Real implementations:
   [ovos-persona](https://openvoiceos.github.io/beta-technical-manual/personas/)
   LLM/solver agent; yields sentences as the model produces them).
 - [hivemind-a2a-agent-plugin](https://github.com/JarbasHiveMind/hivemind-a2a-agent-plugin):
-  `A2AAgentProtocol` (bridges the hive to Google A2A agents).
+  `A2AAgentProtocol` (bridges the hive to A2A agents).
 
 ??? note "Advanced: per-key routing — `answer_query` and `get_bus`"
     `natural_language_query(utterance, lang)` is the backend *primitive* — it

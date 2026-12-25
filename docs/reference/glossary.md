@@ -5,7 +5,7 @@ covers: Definitions of HiveMind roles, network structure, protocol, credential, 
 source: JarbasHiveMind/HiveMind-core:hivemind_core/protocol.py, JarbasHiveMind/HiveMind-core:hivemind_core/policy.py, JarbasHiveMind/HiveMind-core:hivemind_core/scripts.py, JarbasHiveMind/HiveMind-core:hivemind_core/config.py, JarbasHiveMind/HiveMind-core:hivemind_core/service.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/protocol.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/identity.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/scripts.py, JarbasHiveMind/hivemind-ovos-agent-plugin:hivemind_ovos_agent_plugin/policy.py, OpenVoiceOS/ovos-persona:ovos_persona/__init__.py
 generated: no
 verify: mkdocs build --strict
-see: docs/reference/message-types.md
+see: message-types.md
 -->
 
 **Plain-language definitions of the terms used throughout the HiveMind documentation.** The user-facing guides favour **hivemind-core** and **satellite**. The protocol and mesh references also use the lower-level vocabulary (**node**, **Mind**, **master**/**slave**). Both vocabularies describe the same network.
@@ -65,8 +65,8 @@ see: docs/reference/message-types.md
 | **`PING`** | A topology probe. It travels inside a `PROPAGATE`, and each node answers with its own `PING`. |
 | **`RENDEZVOUS`** | A message that leaves or collects mail for a peer that is offline. |
 | **`node_id`** | The identifier of a hivemind-core node in the protocol: its RSA public key. `hivemind-core derive-psk --node-id` takes this value. The `NODE_ID` argument of the client commands, such as `allow-msg`, `make-admin` and `delete-client`, is different. It is the number of a client, or its access key. |
-| **Agent protocol** | The pluggable AI back-end hivemind-core uses to actually answer natural-language queries — OVOS skills, an LLM persona, or a Google A2A agent. See [Plugin Architecture](../concepts/plugins.md). |
-| **A2A (Agent-to-Agent)** | Google's open Agent-to-Agent protocol; hivemind-core can use an A2A agent as its back-end via the [`hivemind-a2a-agent-plugin`](https://github.com/JarbasHiveMind/hivemind-a2a-agent-plugin). See [A2A Server](../server/a2a-server.md). |
+| **Agent protocol** | The pluggable AI back-end hivemind-core uses to actually answer natural-language queries — OVOS skills, an LLM persona, or an A2A agent. See [Plugin Architecture](../concepts/plugins.md). |
+| **A2A (Agent-to-Agent)** | The open Agent-to-Agent protocol, a Linux Foundation project; hivemind-core can use an A2A agent as its back-end via the [`hivemind-a2a-agent-plugin`](https://github.com/JarbasHiveMind/hivemind-a2a-agent-plugin). See [A2A Server](../server/a2a-server.md). |
 | **Network protocol / transport** | The pluggable carrier that moves HiveMind messages between nodes. WebSocket is the default. See [Transports](../server/transports.md) for each transport and its limits. |
 | **Binary protocol** | The framing used to carry raw audio (and other binary payloads) over the hive for server-side STT/TTS. See [Audio Binary Protocol](../server/audio-binary-protocol.md). |
 | **Permission / policy** | The rules that decide what a client may do, enforced as a policy chain. Message types are deny-by-default. A client with no granted type is **fail-closed**: the agent gets no message from it until a type is explicitly allowed. Skills and intents are a blocklist, which the OVOS agent policy applies: a client can use each one until an operator blacklists it. A new client can still send `PROPAGATE` and `ESCALATE` frames. See [Security & Permissions](../concepts/security.md). |
