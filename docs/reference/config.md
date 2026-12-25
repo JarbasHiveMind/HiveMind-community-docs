@@ -143,7 +143,7 @@ The supported encodings are: `JSON-B64`, `JSON-URLSAFE-B64`, `JSON-B91`, `JSON-Z
 | Key | Default | Description |
 |---|---|---|
 | `min_password_bits` | `40` | Guess-resistance floor, in bits, for a client password. `add-client` rejects anything weaker. |
-| `runtime_password_strength_check` | `true` | Re-check the password at handshake time, as a backstop against a hand-edited client database. The env var `HIVEMIND_DISABLE_PASSWORD_STRENGTH_CHECK=1` also turns it off. |
+| `runtime_password_strength_check` | `true` | Check the password again when a client connects, as a backstop against a hand-edited client database. The env var `HIVEMIND_DISABLE_PASSWORD_STRENGTH_CHECK=1` also turns it off. |
 
 The password is the only secret that a client and the server share, so these two keys carry much of the security. See [Weak-password refusal](../concepts/security.md#weak-password-refusal).
 
@@ -205,8 +205,8 @@ The keys of this block set which transports start. When an existing `server.json
 
 | Key | Default | Description |
 |---|---|---|
-| `max_undelivered` | `256` | Frames held per client between polls. The oldest is dropped at the cap |
-| `undelivered_ttl` | `300` | Seconds without a poll before the held frames are discarded |
+| `max_undelivered` | `256` | Memory backend only. Frames held between polls in each of the two queues of a client, one for text and one for binary. The oldest is dropped at the cap |
+| `undelivered_ttl` | `300` | Memory backend only. Seconds without a poll before the held frames are discarded. For Redis, see `queue_ttl_s` |
 | `session_backend` | `"memory"` | Where sessions are stored. Set to `"redis"` to share them between replicas |
 | `replica_id` | host name | Name of this replica |
 | `session_redis_url` / `redis_url` | see below | Redis address for the session store. Without a key, the plugin reads `HIVEMIND_HTTP_REDIS_URL`, then `REDIS_URL`, then the `host` of a `hivemind-redis-db-plugin` database block |
@@ -340,7 +340,7 @@ Except for the password check, a key in `server.json` has priority over its vari
 
 | Variable | Matching key |
 |---|---|
-| `HIVEMIND_DISABLE_PASSWORD_STRENGTH_CHECK` | `1` turns off the password check at handshake time (`runtime_password_strength_check`), whatever `server.json` says. `add-client` still checks the password |
+| `HIVEMIND_DISABLE_PASSWORD_STRENGTH_CHECK` | `1` turns off the password check when a client connects (`runtime_password_strength_check`), whatever `server.json` says. `add-client` still checks the password |
 | `HIVEMIND_WEBSOCKET_PING_INTERVAL` / `HIVEMIND_WEBSOCKET_PING_TIMEOUT` | `websocket_ping_interval` / `websocket_ping_timeout` |
 | `HIVEMIND_TRUSTED_PROXY_CIDRS` / `HIVEMIND_TRUSTED_CLIENT_IP_HEADERS` | `trusted_proxy_cidrs` / `trusted_client_ip_headers` |
 | `HIVEMIND_HTTP_SESSION_BACKEND` | `session_backend` |
