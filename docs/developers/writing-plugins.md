@@ -182,7 +182,7 @@ A transport uses classes of hivemind-core, so add `hivemind-core` to its depende
    raises, close with code 1011, because the key can be valid.
 3. Copy `allowed_types`, `is_admin`, `can_broadcast`, `can_escalate` and `can_propagate` from
    the row to the connection. Set `client.pswd_handshake` to
-   `poorman_handshake.PasswordHandShake(row.password)`. hivemind-core refuses a connection
+   `poorman_handshake.PasswordHandShake(row.password, min_bits=runtime_password_min_bits())`, with `runtime_password_min_bits` from `hivemind_core.config`. hivemind-core refuses a connection
    without it. A weak password raises `WeakPasswordError`: close the connection.
 4. Call `self.hm_protocol.handle_new_client(client)`. It sends the first frames with `send_msg`.
 5. For each frame, call `message = client.decode(frame)`. If `decode` raises, close the

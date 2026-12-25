@@ -108,7 +108,7 @@ reordered message does not decrypt.
 
 ### Weak-password refusal
 
-Because the password is the only secret and its verifier is offline-crackable, the server **refuses guessable passwords**. The check comes from `poorman_handshake` and raises `WeakPasswordError`. The Noise handshake itself does not check the password. The check estimates guess-resistance with [zxcvbn](https://github.com/dropbox/zxcvbn) and rejects anything below `min_password_bits` (default **40 bits** — enough to reject `Password123!`, `correct_password`, or the xkcd `Tr0ub4dour&3`, while real passphrases pass).
+Because the password is the only secret and its verifier is offline-crackable, the server **refuses guessable passwords**. The check comes from `poorman_handshake` and raises `WeakPasswordError`. The Noise handshake itself does not check the strength of the password. The check estimates guess-resistance with [zxcvbn](https://github.com/dropbox/zxcvbn) and rejects anything below `min_password_bits` (default **40 bits** — enough to reject `Password123!`, `correct_password`, or the xkcd `Tr0ub4dour&3`, while real passphrases pass).
 
 The check runs in **two places**:
 

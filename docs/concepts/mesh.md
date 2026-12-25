@@ -222,7 +222,7 @@ The guest [still receives relayed messages](security.md#per-client-defaults).
 
     A child is a client of the root. When a relayed message targets the site of the root, the root checks it against the `allowed_types` of the child. A type that the root never granted to the child does not reach the agent of the root.
 
-    The hivemind-test-harness docs show [where each message type goes](https://github.com/JarbasHiveMind/hivemind-test-harness/blob/HEAD/docs/07-message-routing.md) and [the shapes of its test networks](https://github.com/JarbasHiveMind/hivemind-test-harness/blob/HEAD/docs/03-topologies.md).
+    The hivemind-test-harness docs show [where a message goes](https://github.com/JarbasHiveMind/hivemind-test-harness/blob/HEAD/docs/07-message-routing.md) and [the shapes of its test networks](https://github.com/JarbasHiveMind/hivemind-test-harness/blob/HEAD/docs/03-topologies.md).
 
 ---
 
