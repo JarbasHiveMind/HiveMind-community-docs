@@ -199,8 +199,8 @@ The `users` key in `server.json` adds accounts (`username`, `password`,
 read client passwords, write the configuration or install plugins.
 
 !!! danger "Never expose the default credentials to a network"
-    The panel is a **privileged control plane**. Through it an authenticated caller can
-    `pip install` packages into the server's interpreter, migrate or clear databases,
+    The panel is a **privileged control plane**. Through it an account with the
+    `admin` role can install packages into the server's interpreter, change the database
     and make client credentials. Treat access as equivalent to shell access on the host.
 
     - Keep the bind on `127.0.0.1` (the default) unless it sits behind a trusted,

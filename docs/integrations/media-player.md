@@ -113,9 +113,9 @@ The `tts` section of `mycroft.conf` selects the TTS engine. The default engine i
 
 Register a client with
 [`hivemind-core add-client`](../reference/cli.md#add-client), grant its message types,
-and start the server with `hivemind-core listen`. See the repository
-[README](https://github.com/JarbasHiveMind/hivemind-media-player/blob/HEAD/README.md)
-for the full step-by-step quickstart. The repository also has a control script,
+and start the server with `hivemind-core listen`. See
+[Getting started](https://github.com/JarbasHiveMind/hivemind-media-player/blob/HEAD/docs/getting-started.md)
+in the repository for each step. The repository also has a control script,
 `python hivemind-player-ctl.py`, which pip does not install.
 
 ### Volume control
@@ -197,5 +197,5 @@ client doesn't show that error. Commands appear accepted but nothing plays.
 
 Validated against the HiveMind source:
 
-- [`README.md`](https://github.com/JarbasHiveMind/hivemind-media-player/blob/HEAD/README.md) — architecture, install, quickstart, and permissions reference
+- [`docs/getting-started.md`](https://github.com/JarbasHiveMind/hivemind-media-player/blob/HEAD/docs/getting-started.md), [`docs/architecture.md`](https://github.com/JarbasHiveMind/hivemind-media-player/blob/HEAD/docs/architecture.md) and [`docs/permissions.md`](https://github.com/JarbasHiveMind/hivemind-media-player/blob/HEAD/docs/permissions.md)
 - [`pyproject.toml`](https://github.com/JarbasHiveMind/hivemind-media-player/blob/HEAD/pyproject.toml) — the `hivemind-player-protocol` package and its `hivemind.agent.protocol` entry point
