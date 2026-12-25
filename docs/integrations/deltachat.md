@@ -129,7 +129,7 @@ again. When the first connection fails, the command prints the error and does no
     or 1001), the bridge does not connect again. The command continues to run, so restart it.
 
     If `hivemind-core` refuses the access key on a later connection, the command exits with
-    status 1. It also exits with status 1 when the server key differs from the key that the
+    status 1. On a later connection, it also exits with status 1 when the server key differs from the key that the
     bridge saved.
 
     A changed password does not stop the command at the first attempt. The bridge tries again.
