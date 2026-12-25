@@ -10,8 +10,7 @@ Read the published site at [jarbashivemind.github.io/HiveMind-community-docs](ht
 
 Open an [issue](https://github.com/JarbasHiveMind/HiveMind-community-docs/issues) to report a wrong page, or a draft pull request to fix it. An issue needs a GitHub account, but no Git. Give the address of the page, the wrong text and the correct text if you know it.
 
-- `dev` is the integration branch. Start your branch from `dev`. Then select `dev` by hand as the base of your pull request, because GitHub preselects `master`.
-- `master` is the stable branch. Only this branch may deploy the published site, so a change on `dev` is not on the site until the maintainer brings it to `master`.
+- `dev` is the source of the published site. Each merge to `dev` publishes the site. Start your branch from `dev`. Then select `dev` by hand as the base of your pull request, because GitHub preselects `master`.
 - The end of a page address gives its file. For example, `quickstart/` is `docs/quickstart.md` and `concepts/mesh/` is `docs/concepts/mesh.md`. The landing page of a section is the `index.md` in its folder: `satellites/` is `docs/satellites/index.md`. Edit the file on `dev`: use the branch menu on GitHub to change from `master` to `dev`.
 - Without write access, [fork the repository](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/fork-a-repo) and open the pull request from your fork. When you create the fork, clear the option that copies only the default branch. The fork then has `dev` too.
 

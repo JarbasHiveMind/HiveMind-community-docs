@@ -259,5 +259,5 @@ see: quickstart.md
     ```
     Then open <http://localhost:8000>. Contributions welcome — everything is Markdown under
     `docs/` in the [repository](https://github.com/JarbasHiveMind/HiveMind-community-docs). A push
-    to its `master` branch publishes the site to
+    to its `dev` branch publishes the site to
     [GitHub Pages](https://jarbashivemind.github.io/HiveMind-community-docs/).
