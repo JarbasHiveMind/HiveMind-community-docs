@@ -84,7 +84,7 @@ notice.
 |---|---|
 | [`hivemind-ovos-agent-plugin`](https://github.com/JarbasHiveMind/hivemind-ovos-agent-plugin) | OpenVoiceOS (default) |
 | [`hivemind-persona-agent-plugin`](https://github.com/JarbasHiveMind/hivemind-persona-agent-plugin) | ovos-persona / LLM solvers |
-| [`hivemind-a2a-agent-plugin`](https://github.com/JarbasHiveMind/hivemind-a2a-agent-plugin) | Google A2A agents (bridges the hive to A2A) |
+| [`hivemind-a2a-agent-plugin`](https://github.com/JarbasHiveMind/hivemind-a2a-agent-plugin) | A2A agents (bridges the hive to A2A) |
 
 The OpenVoiceOS manual describes
 [HiveMind with OpenVoiceOS agents](https://openvoiceos.github.io/beta-technical-manual/hivemind-agents/)

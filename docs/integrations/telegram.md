@@ -5,7 +5,7 @@ covers: the HiveMind Telegram bridge: bot token, install, permissions, run flags
 source: JarbasHiveMind/hivemind-telegram-bridge:hivemind_telegram_bridge/__init__.py, JarbasHiveMind/hivemind-telegram-bridge:hivemind_telegram_bridge/__main__.py, JarbasHiveMind/hivemind-telegram-bridge:Dockerfile, JarbasHiveMind/hivemind-telegram-bridge:docker-compose.yml, JarbasHiveMind/HiveMind-core:hivemind_core/scripts.py, JarbasHiveMind/HiveMind-core:hivemind_core/protocol.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/identity.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/scripts.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/protocol.py
 generated: no
 verify: mkdocs build --strict
-see: integrations/index.md
+see: index.md
 -->
 
 Give your hive a Telegram bot. The

@@ -25,7 +25,7 @@ out, plus the satellite identity file and the ports everything listens on.
 
 `hivemind-core` reads `~/.config/hivemind-core/server.json` at startup. `hivemind-core listen` takes no command-line flags. Edit this file to change a setting. [`hivemind-core print-config`](cli.md#print-config) shows the configuration in effect. [`hivemind-core set-bind-host`](cli.md#set-bind-host) saves the listen address of the WebSocket and HTTP listeners.
 
-In hivemind-core 5.4.16a1 and later, these are the only `hivemind-core` commands that write the file. `listen` writes the default values when the file does not exist, and never changes an existing file. So after `add-client` alone there is no `server.json` until the first `listen`.
+In hivemind-core 5.4.16a1 and later, `listen` and `set-bind-host` are the only `hivemind-core` commands that write the file. `listen` writes the default values when the file does not exist, and never changes an existing file. So after `add-client` alone there is no `server.json` until the first `listen`.
 
 Rather than describe the blocks in the abstract, here's the default configuration first.
 The `server.json` that the first start makes does not contain `utterance_transformers`, `metadata_transformers`,

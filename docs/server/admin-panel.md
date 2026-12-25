@@ -1,7 +1,7 @@
 # Admin Panel
 <!-- agent-hint
 covers: The hivemind-admin-panel launcher, its flags, web features, authentication and Docker Compose stack.
-source: JarbasHiveMind/hivemind-admin-panel:hivemind_admin_panel/__main__.py, JarbasHiveMind/hivemind-admin-panel:hivemind_admin_panel/api.py, JarbasHiveMind/hivemind-admin-panel:hivemind_admin_panel/_auth.py, JarbasHiveMind/hivemind-admin-panel:hivemind_admin_panel/_chat.py, JarbasHiveMind/hivemind-admin-panel:docker-compose.yml, JarbasHiveMind/hivemind-admin-panel:docker/server.json, JarbasHiveMind/HiveMind-core:hivemind_core/config.py, JarbasHiveMind/HiveMind-core:hivemind_core/policy.py
+source: JarbasHiveMind/hivemind-admin-panel:hivemind_admin_panel/__main__.py, JarbasHiveMind/hivemind-admin-panel:hivemind_admin_panel/api.py, JarbasHiveMind/hivemind-admin-panel:hivemind_admin_panel/_auth.py, JarbasHiveMind/hivemind-admin-panel:hivemind_admin_panel/_chat.py, JarbasHiveMind/hivemind-admin-panel:docker-compose.yml, JarbasHiveMind/hivemind-admin-panel:Dockerfile, JarbasHiveMind/hivemind-admin-panel:docker/server.json, JarbasHiveMind/HiveMind-core:hivemind_core/config.py, JarbasHiveMind/HiveMind-core:hivemind_core/policy.py
 generated: no
 verify: mkdocs build --strict
 see: ovos-server.md
@@ -152,6 +152,15 @@ Edit `docker/server.json` before the first start:
 
 4. Set the `host` of `hivemind-ovos-agent-plugin` in the `agent_protocol` block to an OVOS
    messagebus that the container can reach. The stack does not run one.
+
+The container runs as the user `hivemind`, but the image does not have the folders of the two
+named volumes. Docker makes these folders and their parent folders for `root`. The process then
+cannot write its log, and it stops. To prevent this, add this line to `Dockerfile`, immediately
+before the line `USER hivemind`:
+
+```dockerfile
+RUN mkdir -p /home/hivemind/.config/hivemind-core /home/hivemind/.local/share/hivemind-core && chown -R hivemind:hivemind /home/hivemind
+```
 
 Then start the stack:
 

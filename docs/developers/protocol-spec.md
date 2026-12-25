@@ -5,7 +5,7 @@ covers: The HiveMind wire protocol, with the message envelope, the v3 Noise hand
 source: JarbasHiveMind/HiveMind-core:hivemind_core/protocol.py, JarbasHiveMind/HiveMind-core:hivemind_core/policy.py, JarbasHiveMind/HiveMind-core:hivemind_core/config.py, JarbasHiveMind/HiveMind-core:hivemind_core/scripts.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/serialization.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/message.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/noise.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/protocol.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/encryption.py, JarbasHiveMind/poorman_handshake:poorman_handshake/noise/__init__.py, JarbasHiveMind/hivemind-websocket-protocol:hivemind_websocket_protocol/__init__.py
 generated: no
 verify: mkdocs build --strict
-see: developers/client-library.md
+see: client-library.md
 -->
 
 This is the page you reach for when you're writing a HiveMind client from scratch — in
