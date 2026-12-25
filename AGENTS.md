@@ -8,21 +8,12 @@ The `docs` agent maintains this repo. In a conflict between this file and the `a
 
 | Branch | Role |
 | :--- | :--- |
-| `dev` | Integration branch and the base to select for a PR |
-| `master` | Stable branch, GitHub default branch, and the only branch that may deploy the site |
+| `dev` | Source of the live site and the base of each PR. Only this branch may deploy the site |
+| `master` | GitHub default branch. It is not the source of the site, and its pages can be older than the pages on `dev` |
 | `gh-pages` | Generated output of `mkdocs gh-deploy`. Never edit it by hand |
 
-`dev` and `master` have the same page layout, but the text of a page can differ. Compare your page on the two branches before you change it:
-
-```bash
-git fetch origin
-git diff origin/master origin/dev -- docs/<page>.md
-```
-
-No output means that the page is equal on both. A line that starts with `-` is the text of `master`. If `master` has a correction that `dev` lacks, include it in your change.
-
 - Cut the feature branch from `dev` and open the PR against `dev`. GitHub preselects `master` as the base, because `master` is the default branch. Select `dev` by hand, or use `gh pr create --base dev`.
-- A merge to `dev` does not change the live site. The change goes live when a later PR of the `docs` agent brings it to `master`.
+- Each merge to `dev` replaces the live site when the strict build passes.
 - Never push to `dev`, `master` or `gh-pages`. Never force-push. Never create a `main` branch.
 - Read [Publish workflow](#publish-workflow) before you push an older branch or start a workflow by hand. That run can replace the live site.
 
@@ -66,11 +57,11 @@ The build does not check raw HTML links or full URLs. Do not use `--quiet`: it h
 
 ## Publish workflow
 
-`build.yml` calls `mkdocs gh-deploy` itself. It does not use a reusable workflow, because `OpenVoiceOS/gh-automations` has none that builds or deploys an MkDocs site. On `dev` and `master`, this file deploys only from a run on the `master` ref. A pull request builds the site with `--strict` and stops. Each merge to `master` replaces the live site when the strict build passes.
+`build.yml` calls `mkdocs gh-deploy` itself. It does not use a reusable workflow, because `OpenVoiceOS/gh-automations` has none that builds or deploys an MkDocs site. On `dev`, this file deploys only from a run on the `dev` ref. A pull request builds the site with `--strict` and stops. Each merge to `dev` replaces the live site when the strict build passes.
 
-GitHub runs the copy of `build.yml` that is on the pushed or dispatched branch. Some older branches have a copy without the `master` filter. A push or a manual run (`workflow_dispatch`) of such a branch deploys it to the live site.
+GitHub runs the copy of `build.yml` that is on the pushed or dispatched branch. The copy on `master` deploys from a push to `master` or a manual run (`workflow_dispatch`) on it, and then older pages replace the live site. Some older branches have a copy without a branch filter. A push or a manual run of such a branch deploys it to the live site.
 
-Before you push or dispatch a branch, read its copy. It must have `branches: [master]` under `push`, and `if: github.ref == 'refs/heads/master'` on the deploy step. If one of them is missing, replace the file and commit it before the push:
+Before you push or dispatch a branch, read its copy. It must have `branches: [dev]` under `push`, and `if: github.ref == 'refs/heads/dev'` on the deploy step. If one of them is missing, replace the file and commit it before the push:
 
 ```bash
 git fetch origin
