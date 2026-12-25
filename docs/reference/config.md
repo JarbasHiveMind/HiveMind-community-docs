@@ -205,8 +205,8 @@ The keys of this block set which transports start. When an existing `server.json
 
 | Key | Default | Description |
 |---|---|---|
-| `max_undelivered` | `256` | Frames held per client between polls. The oldest is dropped at the cap |
-| `undelivered_ttl` | `300` | Seconds without a poll before the held frames are discarded |
+| `max_undelivered` | `256` | Memory backend only. Frames held between polls in each of the two queues of a client, one for text and one for binary. The oldest is dropped at the cap |
+| `undelivered_ttl` | `300` | Memory backend only. Seconds without a poll before the held frames are discarded. For Redis, see `queue_ttl_s` |
 | `session_backend` | `"memory"` | Where sessions are stored. Set to `"redis"` to share them between replicas |
 | `replica_id` | host name | Name of this replica |
 | `session_redis_url` / `redis_url` | see below | Redis address for the session store. Without a key, the plugin reads `HIVEMIND_HTTP_REDIS_URL`, then `REDIS_URL`, then the `host` of a `hivemind-redis-db-plugin` database block |

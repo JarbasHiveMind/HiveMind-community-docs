@@ -139,8 +139,8 @@ that the client trusts, with the host name of the server in its subjectAltName.
     The access key is an identifier, not a secret.
 
     **The plugin is the server side only.** No HiveMind client library connects over MQTT,
-    so you must write the MQTT client of the satellite. The plugin README gives the steps:
-    [Satellite side](https://github.com/JarbasHiveMind/hivemind-mqtt-protocol#satellite-side).
+    so you must write the MQTT client of the satellite. The plugin docs give the steps:
+    [Connect a client](https://github.com/JarbasHiveMind/hivemind-mqtt-protocol/blob/HEAD/docs/connect.md#steps-of-a-satellite).
 
     Configuration keys (under the plugin's block in `server.json`):
 

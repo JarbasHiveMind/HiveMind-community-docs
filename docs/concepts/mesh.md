@@ -222,7 +222,7 @@ The guest [still receives relayed messages](security.md#per-client-defaults).
 
     A child is a client of the root. When a relayed message targets the site of the root, the root checks it against the `allowed_types` of the child. A type that the root never granted to the child does not reach the agent of the root.
 
-    For concrete multi-hop routing tables and worked topology examples, see the [hivemind-test-harness docs](https://github.com/JarbasHiveMind/hivemind-test-harness/blob/HEAD/docs/index.md) (`07-message-routing.md` and `03-topologies.md` in particular).
+    The hivemind-test-harness docs show [where each message type goes](https://github.com/JarbasHiveMind/hivemind-test-harness/blob/HEAD/docs/07-message-routing.md) and [the shapes of its test networks](https://github.com/JarbasHiveMind/hivemind-test-harness/blob/HEAD/docs/03-topologies.md).
 
 ---
 
@@ -290,4 +290,4 @@ Validated against the HiveMind source:
 - [`hivemind_core/protocol.py`](https://github.com/JarbasHiveMind/HiveMind-core/blob/HEAD/hivemind_core/protocol.py) — `bind_upstream`, upstream and downstream fan-out, and ESCALATE/BROADCAST/PROPAGATE/QUERY/CASCADE routing
 - [`hivemind_core/policy.py`](https://github.com/JarbasHiveMind/HiveMind-core/blob/HEAD/hivemind_core/policy.py) — the `allowed_types` check on messages that enter the agent of a node
 - [`hivemind_bus_client/protocol.py`](https://github.com/JarbasHiveMind/hivemind-websocket-client/blob/HEAD/hivemind_bus_client/protocol.py) — the client side of `BROADCAST`, `PROPAGATE`, `QUERY` and `CASCADE`, and `CascadeAggregator`
-- [hivemind-test-harness `docs/`](https://github.com/JarbasHiveMind/hivemind-test-harness/blob/HEAD/docs/index.md) — multi-hop routing tables and topology examples
+- [hivemind-test-harness `docs/`](https://github.com/JarbasHiveMind/hivemind-test-harness/blob/HEAD/docs/index.md) — message routes and the shapes of the test networks

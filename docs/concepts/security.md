@@ -108,12 +108,12 @@ reordered message does not decrypt.
 
 ### Weak-password refusal
 
-Because the password is the only secret and its verifier is offline-crackable, `poorman_handshake` **refuses guessable passwords** (`WeakPasswordError`). It estimates guess-resistance with [zxcvbn](https://github.com/dropbox/zxcvbn) and rejects anything below `min_password_bits` (default **40 bits** — enough to reject `Password123!`, `correct_password`, or the xkcd `Tr0ub4dour&3`, while real passphrases pass).
+Because the password is the only secret and its verifier is offline-crackable, the server **refuses guessable passwords**. The check comes from `poorman_handshake` and raises `WeakPasswordError`. The Noise handshake itself does not check the password. The check estimates guess-resistance with [zxcvbn](https://github.com/dropbox/zxcvbn) and rejects anything below `min_password_bits` (default **40 bits** — enough to reject `Password123!`, `correct_password`, or the xkcd `Tr0ub4dour&3`, while real passphrases pass).
 
 The check runs in **two places**:
 
 1. **At `add-client` (ingestion)**: a weak `--password` is rejected before the credential is ever stored. The option `--allow-weak-password` skips only this check.
-2. **At handshake time (runtime backstop)**: re-checked when a client connects, in case the credential database was edited by hand. Disable this backstop with config [`runtime_password_strength_check: false`](../reference/config.md#min_password_bits-runtime_password_strength_check) or the env var `HIVEMIND_DISABLE_PASSWORD_STRENGTH_CHECK=1`.
+2. **When a client connects (runtime backstop)**: the transport plugin checks the password again, in case the credential database was edited by hand. Disable this backstop with config [`runtime_password_strength_check: false`](../reference/config.md#min_password_bits-runtime_password_strength_check) or the env var `HIVEMIND_DISABLE_PASSWORD_STRENGTH_CHECK=1`.
 
 The second check also refuses a weak password that `--allow-weak-password` let in. A WebSocket connection then closes with code `1008` and the reason `password below strength policy`. To use such a password, you must also disable the second check.
 
@@ -506,7 +506,7 @@ internet call for very different care.
 
 ## Limitations
 
-- Security is proportional to password entropy. Weak passwords are the primary attack surface — which is why `poorman_handshake` refuses guessable ones (see [Weak-password refusal](#weak-password-refusal)).
+- Security is proportional to password entropy. Weak passwords are the primary attack surface — which is why the server refuses guessable ones (see [Weak-password refusal](#weak-password-refusal)).
 - Without TLS, a network observer can see the encrypted ciphertext and connection metadata but not payload content. TLS adds metadata-hiding defence-in-depth; it is not required for confidentiality.
 - INTERCOM authentication needs the receiver to hold the sender's public key, either exchanged through a trusted channel or pinned from the sender's first `HELLO`. A message it cannot verify is dropped, not delivered.
 - A pin taken from a `HELLO` is only as good as the password of that client. The first party that completes the handshake with the access key and the password owns the pin.
