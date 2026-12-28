@@ -321,27 +321,39 @@ On the OVOS bus, each connection has an address and a session:
 
 The satellite selects the session id. The server makes the namespace from the client record and its own
 key. So the namespace stays the same when the satellite connects again and when you restart
-`hivemind-core`. When the server has closed the old connection, a satellite that comes back with the same
+`hivemind-core`.
+
+HTTP is different: hivemind-core refuses a second program with the same access key, and also a program that ended
+without `disconnect()` and comes back. See [HTTP](transports.md#http). Give each HTTP program its own access key.
+
+On WebSocket, when the server has closed the old connection, a satellite that comes back with the same
 session id gets its old address and its old session:
 
-| What occurs | Address | Session |
+| What occurs on WebSocket | Address | Session id in OVOS |
 |---|---|---|
 | The connection closes, and the program connects again with the same session id | The same | The same |
 | The connection dies without a close, for example because the Wi-Fi fails, and the satellite returns before the server closes the old connection | Its own. The server adds a suffix | The same |
-| The program restarts, and its session id is fixed | The same | The same |
+| The program ends, the server closes its connection, and the program starts again with a fixed session id | The same | The same |
 | The program restarts, and the Python client library selects the session id | New | New, because the library makes a new id at each start |
 | A second program connects while the first one is connected, with the same access key and a different session id | Its own | Its own |
-| A second program connects while the first one is connected, with the same access key and the same session id | Its own. The server adds a suffix | Shared with the first program |
+| A second program connects while the first one is connected, with the same access key and the same session id | Its own. The server adds a suffix | The same as the first program |
 
-The Python WebSocket client, which the voice satellite uses, keeps its session id when it connects again by itself. With the default
+The sync Python client, which the voice satellite uses, keeps its session id when it connects again by itself. With the default
 settings, the server closes a dead WebSocket connection in less than one minute
 ([`websocket_ping_interval` and `websocket_ping_timeout`](../reference/config.md)).
 
 An answer goes to the address that asked. If it is ready after the return, the satellite gets it only when
 it has its old address. On WebSocket, an answer that is ready while the satellite is away is lost.
 
-In the last row of the table, each program gets only its own answers, but OVOS sees one conversation. For
-example, one program can answer a question that OVOS asked the other one. To prevent this, add a client for
+The same session id is not the same conversation. The client holds the data of the session, for example that OVOS
+waits for the answer to a question. A program that restarts loses this data, also when its session id is fixed. OVOS
+still finds the data that it stores itself under that id, for example the memory of a persona.
+
+Two programs with one access key and one session id each get only their own answers, but both use one OVOS session.
+If one program says "stop", this also ends a question that OVOS asked the other one. A
+[persona](https://openvoiceos.github.io/beta-technical-manual/persona-pipeline/) remembers what both said. This is a
+known fault of hivemind-core 5.4.23a1, and
+[HiveMind-core#433](https://github.com/JarbasHiveMind/HiveMind-core/pull/433) corrects it. To prevent it, add a client for
 each program with `hivemind-core add-client`, and give each program its own
 [identity file](../concepts/security.md#identity-file). Programs with different access keys never share a
 session, also when they use the same session id. Two admin clients are an exception, because an admin client
@@ -353,7 +365,7 @@ the identity files too, for example with the complete SD card, the second device
 counts as a second program.
 
 To give a Python program a fixed session id, see
-[Keep the session after a restart](../developers/client-library.md#keep-the-session-after-a-restart).
+[Keep the session id after a restart](../developers/client-library.md#keep-the-session-id-after-a-restart).
 
 ---
 

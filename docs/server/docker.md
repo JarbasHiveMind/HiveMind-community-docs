@@ -101,13 +101,6 @@ services:
 ```
 
 This block is for SQLite, the default. For Redis, use the services in [Redis backend](#redis-backend).
-If you use SQLite, remove each `hivemind_redis` service from the file. Also remove `hivemind_redis` from
-each `depends_on:` in the file, also in your other services. When nothing else is in a `depends_on:`,
-remove that complete block. Also remove a Redis `database` block from
-`server.json`. If a `hivemind_redis` container already runs, `docker rm -f hivemind_redis` removes it. If
-that Redis ever ran without a password, do not use its `:/data` folder again. If you copied clients between
-that Redis and your SQLite database, in one direction or the other, also do the steps in
-[Clients copied from an open Redis](#clients-copied-from-an-open-redis).
 
 `HIVEMIND_SERVER_CONFIG_FOLDER` is a host directory holding your `server.json`;
 edit that file to set hosts, ports, TLS, the agent protocol, and the database
@@ -141,6 +134,27 @@ HIVEMIND_SHARE_FOLDER=/home/<user>/hivemind/share
     Without the messagebus, hivemind-core starts and answers an utterance with the error code
     `backend_unavailable`.
 
+### Remove the Redis service
+
+Do this only for a Redis that no hivemind-core and no other program uses. Look at `module` in the `database` block of
+the `server.json` of each server. If it is `hivemind-redis-db-plugin`, with the port of this Redis, the server uses
+this Redis: do not remove it. Your clients are in it. To move them to SQLite first, see
+[Migrating between backends](../concepts/databases.md#migrating-between-backends).
+
+If this Redis has no password, or ever ran without one, do not use its `:/data` folder again. Also repair each other
+database that has a client that was ever in this Redis. See [Redis is open](#redis-is-open).
+
+1. This procedure changes the compose file, so first do the check in
+   [Keep the clients of an existing container](#keep-the-clients-of-an-existing-container). Without it, you can lose
+   your clients or the server key.
+2. Remove the service of this Redis from the compose file. Keep the service of each Redis that a server or another
+   program uses.
+3. Remove the name of that service from each `depends_on:` in the file, also in your other services. When nothing
+   else is in a `depends_on:`, remove that complete block. Without this step, Docker Compose refuses the file.
+4. Remove its container. Use the container name of this Redis, not of a Redis that you keep:
+   `docker rm -f <container name>`
+5. Start the other services with the changed file: `docker compose up -d`
+
 ### Folders of a new installation
 
 Make the three `HIVEMIND_*_FOLDER` folders before the first start. The user of the container must be able
@@ -166,9 +180,10 @@ sudo chown 1000:1000 <folder>
 ### Keep the clients of an existing container
 
 !!! danger "Do this before you change the compose file"
-    Without the mount of `/home/hivemind/.local/share/hivemind-core`, the SQLite or JSON client database is
-    only inside the container. When you add the mount and run `docker compose up`, Docker makes a new
-    container and deletes the old one with all its clients. `docker compose down` deletes them too.
+    A folder without a mount is only inside the container. When you change the compose file and run
+    `docker compose up`, Docker makes a new container and deletes the old one with that folder.
+    `docker compose down` deletes it too. You can lose all clients. You can also lose the server key, and then
+    satellites refuse the server.
 
 This command shows the mounts of the container that you have:
 
@@ -176,40 +191,61 @@ This command shows the mounts of the container that you have:
 docker inspect -f '{{range .Mounts}}{{println .Source "->" .Destination}}{{end}}' hivemind_core
 ```
 
-`<share folder>` is the value of `HIVEMIND_SHARE_FOLDER` in `.env`. Skip the steps if a line ends with
-`-> /home/hivemind/.local/share/hivemind-core`, or if `server.json` selects Redis. If such a line starts with
-a path that is not `<share folder>`, your clients are in that path. Keep your mount line, and do not use the
-one from the compose file above. A line for `.local/share/hivemind` or `.config/hivemind-core` is not sufficient. In
-all other cases, do these steps with your old compose file, before you change it:
+Look for a line with each of these ends:
 
-1. Write down the names of your clients:
+| End of the line | What the folder holds | Folder on the host, from `.env` |
+| :--- | :--- | :--- |
+| `-> /home/hivemind/.local/share/hivemind-core` | The clients, with SQLite or JSON | `HIVEMIND_SHARE_FOLDER` |
+| `-> /home/hivemind/.config/hivemind` | The server key, in `_identity.json` | `HIVEMIND_CONFIG_FOLDER` |
+| `-> /home/hivemind/.config/hivemind-core` | `server.json` | `HIVEMIND_SERVER_CONFIG_FOLDER` |
+| `-> /home/hivemind/.local/share/hivemind` | The certificates | `HIVEMIND_SHARE_FOLDER` |
+
+- **A line is there**: keep that line in your compose file, also when its path is different from the path in
+  `.env`. Your files are in the path at the start of the line.
+- **A line is missing**: copy that folder with the steps below. If `server.json` selects Redis, the clients are in
+  Redis, and the first line is not necessary. The other three lines are necessary with Redis too.
+
+If no necessary line is missing, skip the steps. If one is missing, do the steps with your old compose file, before
+you change it:
+
+1. If a folder of the table does not exist on the host, make it: `sudo mkdir -p <folder>`. Then write down the names
+   of your clients:
    `docker compose exec hivemind_core hivemind-core list-clients`
 2. Stop the container, but do not remove it: `docker compose stop hivemind_core`
-3. Run `sudo ls -l <share folder>`. Move all files whose names start with `clients.` to a different folder.
-   They come from an earlier installation, and they can replace the clients that you copy.
-4. Copy the complete folder. `clients.db` alone is not sufficient, because `clients.db-wal` can hold the
-   clients:
-   `sudo docker cp hivemind_core:/home/hivemind/.local/share/hivemind-core/. <share folder>/`
-   The next two folders can also be only inside the container. The first one holds the server key, and
-   satellites refuse a server with a different key. If the mounts have no line that ends with
-   `-> /home/hivemind/.config/hivemind`, copy it to the folder of `HIVEMIND_CONFIG_FOLDER`:
-   `sudo docker cp hivemind_core:/home/hivemind/.config/hivemind/. <identity folder>/`
-   If they have no line that ends with `-> /home/hivemind/.config/hivemind-core`, copy `server.json` to the
-   folder of `HIVEMIND_SERVER_CONFIG_FOLDER`:
-   `sudo docker cp hivemind_core:/home/hivemind/.config/hivemind-core/. <config folder>/`
+3. Files of an earlier installation can mix with the files that you copy. `<share folder>`, `<identity folder>` and
+   `<config folder>` are the values of `HIVEMIND_SHARE_FOLDER`, `HIVEMIND_CONFIG_FOLDER` and
+   `HIVEMIND_SERVER_CONFIG_FOLDER`. Look in each folder that you copy to, with `sudo ls -l <folder>`:
+    - If you copy the clients, move all files whose names start with `clients.` from `<share folder>` to a
+      different folder. Keep the other files there.
+    - If you copy the server key, move all files and folders from `<identity folder>` to a different folder.
+    - If you copy `server.json`, move all files and folders from `<config folder>` to a different folder.
+4. Copy each folder that has no line:
+    - The clients. Copy the complete folder, because `clients.db-wal` can hold clients that are not in
+      `clients.db`:
+      `sudo docker cp hivemind_core:/home/hivemind/.local/share/hivemind-core/. <share folder>/`
+    - The server key:
+      `sudo docker cp hivemind_core:/home/hivemind/.config/hivemind/. <identity folder>/`
+    - `server.json`:
+      `sudo docker cp hivemind_core:/home/hivemind/.config/hivemind-core/. <config folder>/`
+    - The certificates. If the command finds no such folder, there are none to copy. Continue:
+      `sudo docker cp hivemind_core:/home/hivemind/.local/share/hivemind/. <share folder>/`
 5. Give the files to the user of the container. If the `id` command in
    [Folders of a new installation](#folders-of-a-new-installation) shows an ID other than 1000, use that ID.
-   Do this for each folder that you copied to:
+   Do this for the folder of each line that was missing, also when there was no file to copy:
    `sudo chown -R 1000:1000 <folder>`
-6. Run `sudo ls -l <share folder>` again. Continue only if `clients.db`, `clients.json` or
-   `clients.ejson` is there and is not empty, because step 8 deletes the old container.
-7. Add the mount of `/home/hivemind/.local/share/hivemind-core` from the block above to the compose file,
-   and the mount of each other folder that you copied. If the service has `build:`, you can replace it and the
-   old `image:` line with the `image:` line above.
+6. Look at what you copied, because step 8 deletes the old container. For each item that you copied, continue only
+   if the file is there and is not empty:
+    - The clients: `sudo ls -l <share folder>` shows `clients.db`, `clients.json` or `clients.ejson`.
+    - The server key: `sudo ls -lR <identity folder>` shows `_identity.json`.
+    - `server.json`: `sudo ls -l <config folder>` shows it.
+7. Add a mount to the compose file for each necessary line that was missing, also when there were no certificates
+   to copy. The first compose file on this page has the lines. Do not replace the lines that you have. If the
+   service has `build:`, you can replace it and the old `image:` line with the `image:` line above.
    If the service has a line such as `volumes: *name`, add the mount to the list in the file that has
    `&name`.
 8. Start the new container: `docker compose up -d hivemind_core`
-9. Run the command of step 1 again, and make sure that all your clients are in the list.
+9. Run the command of step 1 again, and make sure that all your clients are in the list. Then make sure that a
+   satellite can connect.
 
 ### Start
 
@@ -218,10 +254,11 @@ docker compose up -d
 ```
 
 To update hivemind-core, run `docker compose pull hivemind_core` and then
-`docker compose up -d hivemind_core`. This makes a new container. It keeps your clients only when the
-client database is in a mounted folder, as in the compose file above, or in Redis.
+`docker compose up -d hivemind_core`. This makes a new container. It keeps your clients, the server
+key and `server.json` only when each of their folders has a mount, as in the compose file above. With Redis, the
+clients are in Redis, and the other folders still need their mounts.
 
-Then add a client for each satellite, with the first command in [Management commands](#management-commands).
+Then add a client for each new satellite, with the first command in [Management commands](#management-commands).
 The command prints an access key and a password. Give both to the satellite, for example to a
 [Voice Satellite](../satellites/voice-sat.md).
 
@@ -329,11 +366,10 @@ docker compose exec hivemind_redis redis-cli ping
 The correct answer is `NOAUTH Authentication required.` The answer `PONG` means that
 [Redis is open](#redis-is-open).
 
-The records stay when Redis gets a password, also those of an intruder. So do the repair in
-[Redis is open](#redis-is-open) also when the answer is `NOAUTH`, if one of these is true:
-
-- This Redis, or an earlier container with the same `:/data` folder, ever ran without a password.
-- The data of this Redis is a copy of the data of such a Redis.
+The records stay when Redis gets a password, also those of an intruder. So `NOAUTH` does not always mean that
+Redis is safe. Read [Redis is open](#redis-is-open) also when the answer is `NOAUTH`, if this Redis has data or a
+client that was ever in a Redis without a password. That Redis can be this one, an earlier container with the same
+`:/data` folder, or a different one.
 
 If you did the repair before, that section says when you must do it again.
 
@@ -457,20 +493,29 @@ keys itself, and a wrong `noise_pubkey` makes it refuse the satellite.
 
 ### Clients copied from an open Redis
 
-A client of an intruder can be in each SQLite or JSON database that has clients from a Redis that was open, for
-example after `migrate-db`. `list-clients` does not always show such a client. Do these steps also for a
-database **from** which you copied clients to an open Redis: other machines could read the credentials there,
-and your database still accepts them. If no server uses the database yet, do these steps when you select it. They do not repair Redis itself. For that, see
-[Redis is open](#redis-is-open).
+Do these steps for each SQLite or JSON database that has a client that was ever in a Redis without a password. It
+does not matter if you copied the client from that Redis, to that Redis, or through another database, for example
+with `migrate-db`. An intruder can know the credentials of such a client, and your database accepts them. The
+database can also have a client of the intruder, and `list-clients` does not always show it.
+
+If no server uses the database yet, do these steps when you select it. Do not restore a backup from before the
+repair, because it brings the old clients back.
+
+Do these steps one time after each copy, and one time after each restore of an older backup. If you completed them
+after the last copy and the last restore, do not do them again, because step 3 deletes all clients, also the new
+ones.
+
+These steps do not repair Redis itself. If you still have that Redis, also read [Redis is open](#redis-is-open).
 
 1. Make sure that `server.json` selects this database, because the commands below change the database that
    `server.json` selects. If you change `server.json`, run `docker compose restart hivemind_core`.
 2. Print the records with the command in
    [Rights of a client that you add again](#rights-of-a-client-that-you-add-again). Write down
-   the rights that each client you know needs, and each restriction. Do not copy a right that you did not give,
-   because an intruder could also change a record.
+   the rights that each client you know needs, and each restriction, also one that you remember and the record
+   does not have. Do not copy a right that you did not give, because an intruder could also change a record.
 3. Do not paste an `api_key` that has characters other than letters, digits, `-` and `_`, because an intruder
-   can hide a shell command in it. Delete all other records, also those of your own clients, by their
+   can hide a shell command in it. Delete all records that are not deleted clients, also those of your own clients
+   and of clients that you added after the copy. Delete them by their
    `api_key` and not by their ID, because the command looks for an `api_key` first and an ID second. Then delete the records whose `api_key` has other characters, with the
    `client_id` in place of `'<api_key>'`:
 
@@ -509,33 +554,37 @@ not firewalled.
 
 ### Redis is open
 
-`docker compose exec hivemind_redis redis-cli ping` prints `PONG`, so Redis has no
-password. Other machines that could connect to it could read the credentials of your clients and add
-clients of their own. `hivemind-core list-clients` does not always show such a client. If this Redis,
-or an earlier container with the same `:/data` folder, ever ran without a password, do the repair also when
-the answer is `NOAUTH`, because the records stay when Redis gets a password.
+This section is for each Redis that is without a password, and also for a Redis that has one, if it or a copy of its
+data was open before. `docker compose exec hivemind_redis redis-cli ping` prints `PONG` when Redis has no password.
+Other machines that could connect to it could read the credentials of your clients and add clients of their own.
+`hivemind-core list-clients` does not always show such a client. The records stay when Redis gets a password, so the
+answer `NOAUTH` does not show that the repair was done.
+
+**Repair each database that has a client that was ever in a Redis without a password.** It does not matter if you
+copied the client from that Redis, to that Redis, or through another database.
+
+For a SQLite or JSON database with such a client, do the steps in
+[Clients copied from an open Redis](#clients-copied-from-an-open-redis). If no server uses that database, do them only
+when you select it. The steps below do not repair it.
+
+Do not repair a Redis again if you completed the steps of your case after the last time that it was open or got
+data or clients from an open Redis, and restored no older backup after that. The `flushall` command deletes the new
+clients. A copied database needs its own steps.
+
+For each Redis that needs the repair, find your case in this table and do the steps below:
+
+| This Redis | A server uses it | No server uses it |
+| :--- | :--- | :--- |
+| Has no password, or was without one at some time | Steps 1 to 8 | Steps 1 to 4, then only the `flushall` command of step 6, with the service name and password of this Redis. If you do not need this Redis, you can [remove its service](#remove-the-redis-service) in place of these steps |
+| Always had a password, but has such a client. For example, it has a copy of the `dump.rdb` file, or you copied its clients to an open Redis | Steps 5 to 8. Do not skip from step 5 to step 7 | Only the `flushall` command of step 6, with the service name and password of this Redis |
+
+If you have more than one Redis, repair each one that needs it. Use its own service name, container name, port,
+password and folder in place of those of `hivemind_redis`, and the service name of its own server in place of
+`hivemind_core`. Do not change the values of the other Redis in `.env`.
 
 **Do not restore a backup from before the repair**: an admin panel backup, a copy of the `:/data` folder or a
 `clients.*` file. It brings back the old clients, also those of an intruder. If you restored one after the
-repair, do the repair again.
-
-Repair each of these that you have:
-
-- **A Redis that a server uses**: do steps 1 to 8 below. If it has data copied from another Redis, see the
-  third item.
-- **A Redis container that no server uses**: do steps 1 to 4, 6 and 7 below. If you do not need this Redis,
-  you can remove its service from the compose file, then its container, and not use its `:/data` folder again.
-- **A second Redis with data copied from this Redis**, for example its `dump.rdb` file: it needs its own
-  repair, also if it always had a password. If no other machine could ever connect to it without a password,
-  do only steps 5 to 8 for it, and do not skip from step 5 to step 7. If not, do steps 1 to 8 for it. Use its
-  own service name, container name, port, password and folder in place of those of `hivemind_redis`. Do not
-  change the values of the other Redis in `.env`.
-- **A SQLite or JSON database with clients copied from this Redis, or from which you copied clients to this
-  Redis**: do the steps in [Clients copied from an open Redis](#clients-copied-from-an-open-redis). Steps 1 to 8
-  do not repair it.
-
-Do not do steps 1 to 8 again if you completed them after the last time that Redis was open and restored no
-older backup after that, because step 6 deletes the new clients. A copied database needs its own steps.
+repair, do the repair again. That also deletes the clients that you added after the first repair.
 
 If a server uses this Redis, and the Redis service has no line that ends with `:/data`, step 3 deletes all its clients. Before step 1, write
 down the name and the [rights and restrictions](#rights-of-a-client-that-you-add-again) of each client with the command of
@@ -563,8 +612,8 @@ Steps for Redis:
 4. Run `docker compose exec hivemind_redis redis-cli ping` again. Continue only when the answer is
    `NOAUTH Authentication required.` and `docker port hivemind_redis` shows no address other than `127.0.0.1`.
 5. Skip to step 7 only if you are sure that no other machine could connect to this Redis while it had no
-   password, and that no data, backup or client in it came from a Redis that was open to other machines. In
-   all other cases, write down the name and the
+   password, and that no data, backup or client in it was ever in a different Redis that was open to other
+   machines. In all other cases, write down the name and the
    [rights and restrictions](#rights-of-a-client-that-you-add-again) of each client that you know. This command
    shows one record. Take the ID from `docker compose exec hivemind_core hivemind-core list-clients`:
    `docker compose exec hivemind_redis redis-cli -a '<redis password>' get client:client:<ID>`

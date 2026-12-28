@@ -494,7 +494,7 @@ internet call for very different care.
 - [ ] Firewall port 5678 to trusted subnets only
 - [ ] Monitor logs for repeated failed handshakes
 
-**Internet-facing deployments:**
+**Internet-facing deployments.** The proxy and TLS are recommendations, see [Transport security](#transport-security-tls):
 
 - [ ] Deploy a reverse proxy (nginx proxy manager, Caddy, Traefik)
 - [ ] Obtain valid TLS certificates (Let's Encrypt)

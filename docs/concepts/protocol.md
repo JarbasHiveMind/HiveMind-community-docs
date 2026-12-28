@@ -436,11 +436,12 @@ report of a change, so a client must assume that it can occur:
 
 - The reply carries the session as the server changed it. A session that differs from the one that you
   sent is not an error.
-- A client cannot remove a restriction. While the operator sets it, the server adds it again to each
-  message.
+- While the operator sets a restriction, the server adds it again to each message.
 - If your client sends the returned session back, a restriction stays after the operator removes it. It is
   gone when your client sends a session without that entry, for example after a restart of the program.
-- The server always replaces `source`, `peer` and `destination`. A client cannot select them.
+- In each message that it gives to OVOS, the server replaces `source`, `peer` and `destination`. A client cannot
+  select them there. In a relayed `PROPAGATE`, the other clients get the values that the sender wrote, so do not
+  trust them.
 
 ---
 
