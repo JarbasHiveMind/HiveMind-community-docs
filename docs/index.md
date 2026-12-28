@@ -67,7 +67,7 @@ The [browser satellite](satellites/webspeech.md) is an exception: its page loads
 hivemind-core is the server. The *intelligence* is a back end that you choose and plug in:
 
 - an [OpenVoiceOS](https://openvoiceos.github.io/beta-technical-manual/) skills server: a full,
-  self-hosted voice assistant (weather, timers, music, home control, hundreds of skills).
+  self-hosted voice assistant (weather, timers, music, home control and other skills that you install).
 - a **persona**: an LLM with a personality, for open-ended conversation.
 - or your own back end, through the agent-protocol plugins.
 

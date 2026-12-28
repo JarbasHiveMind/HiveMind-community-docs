@@ -9,7 +9,7 @@ see: ../quickstart.md
 -->
 
 This is the setup that turns your hive into a real voice assistant — weather, timers,
-music, home control, hundreds of skills. Behind hivemind-core sits a full
+music, home control and other skills that you install. Behind hivemind-core sits a full
 [OpenVoiceOS](https://openvoiceos.github.io/beta-technical-manual) install, and every satellite
 that you allow to send utterances gets the whole thing: ask any of them a question and an OVOS skill answers.
 It's the default flavour, and the one most people want when they picture "a private
