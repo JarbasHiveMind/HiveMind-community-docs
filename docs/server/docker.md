@@ -521,9 +521,10 @@ repair, do the repair again.
 
 Repair each of these that you have:
 
-- **A Redis that a server uses**: do steps 1 to 8 below.
+- **A Redis that a server uses**: do steps 1 to 8 below. If it has data copied from another Redis, see the
+  third item.
 - **A Redis container that no server uses**: do steps 1 to 4, 6 and 7 below. If you do not need this Redis,
-  remove the container and do not use its `:/data` folder again. That is sufficient too.
+  you can remove its service from the compose file, then its container, and not use its `:/data` folder again.
 - **A second Redis with data copied from this Redis**, for example its `dump.rdb` file: it needs its own
   repair, also if it always had a password. If no other machine could ever connect to it without a password,
   do only steps 5 to 8 for it, and do not skip from step 5 to step 7. If not, do steps 1 to 8 for it. Use its
@@ -551,6 +552,7 @@ steps 5 and 8 for each server. In step 5, add `-n <db>` after `redis-cli`, and u
 Steps for Redis:
 
 1. In `.env`, set the password, and set `HIVEMIND_REDIS_PORT` to the port that Redis has, normally `6379`.
+   If another Redis uses these two variables, use variables with other names.
    If `server.json` selects this Redis, set the same password there. If not, do not change `server.json`, and
    skip steps 5 and 8 for this server.
 2. Write down the `ports:` line that the Redis service had while it was without a password. Then replace the

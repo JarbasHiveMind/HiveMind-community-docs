@@ -321,8 +321,8 @@ On the OVOS bus, each connection has an address and a session:
 
 The satellite selects the session id. The server makes the namespace from the client record and its own
 key. So the namespace stays the same when the satellite connects again and when you restart
-`hivemind-core`. A satellite that comes back with the same session id gets its old address and its old
-session:
+`hivemind-core`. When the server has closed the old connection, a satellite that comes back with the same
+session id gets its old address and its old session:
 
 | What occurs | Address | Session |
 |---|---|---|
@@ -333,8 +333,8 @@ session:
 | A second program connects while the first one is connected, with the same access key and a different session id | Its own | Its own |
 | A second program connects while the first one is connected, with the same access key and the same session id | Its own. The server adds a suffix | Shared with the first program |
 
-The Python WebSocket client keeps its session id when it connects again by itself. With the default
-settings, the server closes a dead connection in less than one minute
+The Python WebSocket client, which the voice satellite uses, keeps its session id when it connects again by itself. With the default
+settings, the server closes a dead WebSocket connection in less than one minute
 ([`websocket_ping_interval` and `websocket_ping_timeout`](../reference/config.md)).
 
 An answer goes to the address that asked. If it is ready after the return, the satellite gets it only when
