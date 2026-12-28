@@ -9,7 +9,7 @@ see: cli.md
 -->
 
 One file decides how your server behaves: `~/.config/hivemind-core/server.json`. There
-are no start-up flags to hunt for — every port, every cipher, every plugin choice lives
+are no start-up flags to hunt for — every port, every limit, every plugin choice lives
 here. This page lays out that file in full, block by block, with every default spelled
 out, plus the satellite identity file and the ports everything listens on.
 

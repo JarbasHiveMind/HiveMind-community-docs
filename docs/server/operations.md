@@ -1,7 +1,7 @@
 # Operations
 
 <!-- agent-hint
-covers: TLS, reverse proxy, systemd service, rejected connections, bus events, multiple instances and health checks of hivemind-core.
+covers: TLS, reverse proxy, systemd service, rejected connections, bus events, the address and session of a satellite that returns, multiple instances and health checks of hivemind-core.
 source: JarbasHiveMind/HiveMind-core:hivemind_core/protocol.py, JarbasHiveMind/HiveMind-core:hivemind_core/service.py, JarbasHiveMind/HiveMind-core:hivemind_core/config.py, JarbasHiveMind/HiveMind-core:hivemind_core/scripts.py, JarbasHiveMind/hivemind-websocket-protocol:hivemind_websocket_protocol/__init__.py, JarbasHiveMind/hivemind-websocket-protocol:hivemind_websocket_protocol/_client_ip.py, JarbasHiveMind/hivemind-websocket-protocol:hivemind_websocket_protocol/health.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/identity.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/scripts.py, JarbasHiveMind/HiveMind-presence:hivemind_presence/scripts.py, OpenVoiceOS/ovos-installer:ansible/roles/ovos_installer/defaults/main.yml
 generated: no
 verify: mkdocs build --strict
@@ -311,6 +311,45 @@ running picture of which satellites are attached.
 
 ---
 
+## When a satellite returns
+
+On the OVOS bus, each connection has an address and a session:
+
+- The **address** is `<name>::<session id>`, for example `voice-sat::1::kitchen::<session id>`. OVOS sends
+  each answer to it.
+- The **session** is `<namespace>:<session id>`. OVOS keeps a conversation apart from the others with it.
+
+The satellite selects the session id. The server makes the namespace from the client record and its own
+key. So the namespace stays the same when the satellite connects again and when you restart
+`hivemind-core`. A satellite that comes back with the same session id gets its old address and its old
+session:
+
+| What occurs | Address | Session |
+|---|---|---|
+| The connection of a Python satellite drops, and the client library connects again | The same | The same |
+| The program restarts, and its session id is fixed | The same | The same |
+| The program restarts, and the Python client library selects the session id | New | New, because the library makes a new id at each start |
+| A second program connects while the first one is connected, with the same access key and another session id | Its own | Its own |
+| A second program connects while the first one is connected, with the same access key and the same session id | Its own. The server adds a suffix | Shared with the first program |
+
+An answer that is ready after the return reaches the satellite if it has its old address. An answer that
+is ready while the satellite is away is lost.
+
+In the last row of the table, each program gets only its own answers, but OVOS sees one conversation. For
+example, one program can answer a question that OVOS asked the other one. The same occurs for a short time
+when a connection dies without a close: until the server closes the old connection, the satellite that
+returns counts as a second one. To prevent a shared session, add a client for each program with
+`hivemind-core add-client`. Clients with different access keys never share a session, also when they use the
+same session id. Two admin clients are an exception, because an admin client has no namespace.
+
+A second device cannot use the access key of the first one. The server pins the Noise key of the first
+device, and refuses the other key. See [Connection errors](#connection-errors-and-observability).
+
+To give a Python program a fixed session id, see
+[Keep the session after a restart](../developers/client-library.md#keep-the-session-after-a-restart).
+
+---
+
 ## Scaling and multi-instance
 
 A single `hivemind-core` instance keeps client and permission state in its [database
@@ -390,7 +429,7 @@ practical rather than built-in:
 
 Validated against the HiveMind source:
 
-- [`hivemind_core/protocol.py`](https://github.com/JarbasHiveMind/HiveMind-core/blob/HEAD/hivemind_core/protocol.py) — the `hive.client.connect` / `disconnect` / `connection.error` events and the invalid-key vs protocol-version rejection paths
+- [`hivemind_core/protocol.py`](https://github.com/JarbasHiveMind/HiveMind-core/blob/HEAD/hivemind_core/protocol.py) — the address (`peer`) and the session (`layer1_session_id`) of a connection, the `hive.client.connect` / `disconnect` / `connection.error` events and the invalid-key vs protocol-version rejection paths
 - [`hivemind_core/config.py`](https://github.com/JarbasHiveMind/HiveMind-core/blob/HEAD/hivemind_core/config.py) — the `server.json` schema, per-protocol TLS keys, and the database block
 - [`hivemind_core/service.py`](https://github.com/JarbasHiveMind/HiveMind-core/blob/HEAD/hivemind_core/service.py) — listener threads, presence start, and the server identity
 - [`hivemind_websocket_protocol/__init__.py`](https://github.com/JarbasHiveMind/hivemind-websocket-protocol/blob/HEAD/hivemind_websocket_protocol/__init__.py) — TLS certificates, trusted proxy addresses, and close reasons of the WebSocket listener

@@ -56,7 +56,11 @@ From the browser you can:
   change, a database profile activation or a database migration takes no snapshot.
 - **Live monitoring** — SSE-streamed metrics, the `hivemind-core` log tail, an audit log, and an
   interactive **topology graph** (`hivemind-core` ↔ satellites with online status).
-- **Security self-check**, **backup/restore**, **self-signed TLS cert generation**, and
+- **Backup and restore** of the server configuration and all clients. The file holds the access keys, the
+  passwords and the admin flags. Keep it secret. When you restore it, a client that you deleted after
+  the backup can connect again. If your Redis was open to other machines, do not restore a backup from before
+  the [repair](docker.md#redis-is-open).
+- **Security self-check**, **self-signed TLS cert generation**, and
   one-click creation of the client credentials for the
   [Matrix](../integrations/matrix.md), [Twitch](../integrations/twitch.md),
   [Mattermost](../integrations/mattermost.md), [DeltaChat](../integrations/deltachat.md) and

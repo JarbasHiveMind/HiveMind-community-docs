@@ -193,8 +193,11 @@ def test_satellite_roundtrip():
 ## Pattern C: Multi-satellite topology
 
 Use a multi-node scenario and assert traffic with `assertions.*` helpers. Here a
-skill response routed to one satellite is delivered downstream as a `BUS`
+response for one satellite is delivered downstream as a `BUS`
 message, which that satellite's recorder captures.
+
+The test imitates the reply of a skill. A real skill does not set an address: it replies to the message
+that it got, and the reply carries the address that the server stamped on that message.
 
 ```python
 from hivescope.scenarios import three_satellites
@@ -208,8 +211,9 @@ def test_downstream_routing():
         m = b.get_master("M0")
         s0 = b.get_satellite("S0")
 
-        # Address a skill response at S0's peer; TestAgentProtocol reverse-routes
-        # it back to that satellite via a BUS HiveMessage.
+        # Imitate the reply of a skill to S0: a real reply already has this
+        # destination. TestAgentProtocol sends it to that satellite in a BUS
+        # HiveMessage.
         m.emit_on_bus(Message(
             "speak",
             {"utterance": "hello S0"},
@@ -351,8 +355,8 @@ HiveMindListenerProtocol routes by HiveMessageType:
   └─ INTERCOM:  consumed or dropped here; to reach another satellite, send it
                 inside a PROPAGATE
   ↓
-TestAgentProtocol.bus (FakeBus) — skill response emitted here
-  (or simulate one with MasterNode.emit_on_bus(message))
+TestAgentProtocol.bus (FakeBus) — the reply of a skill arrives here
+  (or imitate one with MasterNode.emit_on_bus(message) and a "destination")
   ↓
 TestAgentProtocol reverse-routes by context["destination"]
   ↓  → BUS HiveMessage sent downstream

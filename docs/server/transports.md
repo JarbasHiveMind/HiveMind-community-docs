@@ -121,7 +121,7 @@ the frames after it.
 
 Every HTTP request, including session open, carries the credential in a URL query parameter named `authorization`. Its value is `base64(useragent + ":" + access_key)`, the same value the WebSocket transport carries. No header or body field carries it.
 
-The access key is an identifier, not a secret by itself. A query parameter can appear in proxy logs or browser history. The WebSocket transport uses the same query parameter, so changing transport does not remove that exposure. Use TLS (`https://` or `wss://`) or a trusted overlay network.
+The access key is an identifier, not a secret by itself. Like a user name, it can appear in a log, a URL or the browser history, and this is not a leak. The password is the secret, and no request carries it. The WebSocket transport uses the same query parameter. To hide the access key from the network, use TLS (`https://` or `wss://`) or a trusted overlay network. This is optional.
 
 `HiveMindHTTPClient` verifies the server certificate, so it rejects the self-signed
 certificate that the HTTP plugin generates. For `https://`, give the plugin a certificate

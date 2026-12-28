@@ -1,41 +1,40 @@
 # Docker Deployment
 <!-- agent-hint
-covers: Running hivemind-core in Docker, with its mounts, agent, Redis backend, persona container and management commands.
-source: JarbasHiveMind/HiveMind-core:hivemind_core/config.py, JarbasHiveMind/HiveMind-core:hivemind_core/scripts.py, JarbasHiveMind/HiveMind-core:hivemind_core/service.py, JarbasHiveMind/hivemind-ovos-agent-plugin:hivemind_ovos_agent_plugin/__init__.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/identity.py, JarbasHiveMind/hivemind-websocket-protocol:hivemind_websocket_protocol/__init__.py, JarbasHiveMind/hivemind-sqlite-database:hivemind_sqlite_database/__init__.py
+covers: Running hivemind-core in Docker from public images, with its mounts, agent, Redis backend, client containers and management commands.
+source: JarbasHiveMind/hivemind-docker:listener/Dockerfile, JarbasHiveMind/hivemind-docker:docker-bake.hcl, JarbasHiveMind/HiveMind-core:hivemind_core/config.py, JarbasHiveMind/HiveMind-core:hivemind_core/scripts.py, JarbasHiveMind/HiveMind-core:hivemind_core/service.py, JarbasHiveMind/hivemind-ovos-agent-plugin:hivemind_ovos_agent_plugin/__init__.py, JarbasHiveMind/hivemind-websocket-client:hivemind_bus_client/identity.py, JarbasHiveMind/hivemind-websocket-protocol:hivemind_websocket_protocol/__init__.py, JarbasHiveMind/hivemind-sqlite-database:hivemind_sqlite_database/__init__.py
 generated: no
 verify: mkdocs build --strict
 see: ovos-server.md
 -->
 
 Prefer to keep hivemind-core boxed up — one command to start, one to stop, nothing
-scattered across your host? Docker is a clean way to run it: the server and its OVOS
-stack live in containers, and your configuration lives in a folder you mount in. The one
+scattered across your host? Docker is a clean way to run it: the server lives in a container,
+and your configuration lives in a folder you mount in. The one
 habit to unlearn from other images is environment variables — hivemind-core takes its
 hosts, ports, agent and database only from the `server.json` file you mount into the
 container, exactly the same file you'd edit on bare metal.
 
 !!! abstract "In a nutshell"
-    - No published image contains hivemind-core and OVOS together. Run `smartgic/hivemind-listener:alpha` for hivemind-core alone. The `alpha` tag is required, because this page describes the prereleases of hivemind-core. Collaborators of the private `hivemind-skills-server-docker` repository can build its compose stack locally.
+    - The image is `smartgic/hivemind-listener:alpha`. It is public, so you build nothing. It holds hivemind-core and no assistant: run OpenVoiceOS beside it.
     - Hosts, ports, agent and database are not set by environment variables. They come from the `server.json` file mounted into the non-root `hivemind` user's config directory.
-    - The stack runs hivemind-core with `network_mode: host`. SQLite is the default guest list; add Redis when several instances share one.
+    - The container uses `network_mode: host`. SQLite is the default client database; add Redis when several instances on one host share one.
 
-No published image contains both hivemind-core and the OVOS stack. Containers are either:
+All examples on this page use public images:
 
-- **built locally** from the
-  [`hivemind-skills-server-docker`](https://github.com/JarbasHiveMind/hivemind-skills-server-docker)
-  compose stack (`Dockerfile.hivemind` → local image `ovos/hivemind-server`,
-  built `FROM debian:trixie-slim` with a non-root `hivemind` user), or
-- **run from the `smartgic/*` images** published from
-  [`hivemind-docker`](https://github.com/JarbasHiveMind/hivemind-docker), which also has a
-  Compose file for them. `smartgic/hivemind-listener:alpha` runs `hivemind-core listen`. Use the
-  `alpha` tag, because `latest` is the stable channel, and its hivemind-core has no SQLite default,
-  no `add-client --allow` and no `set-bind-host`. The
-  registry is `docker.io/smartgic`, with a mirror at
-  `ghcr.io/jarbashivemind/hivemind-docker`.
+| Image | Use |
+| :--- | :--- |
+| `smartgic/hivemind-listener:alpha` | hivemind-core, with the WebSocket and HTTP transports and the SQLite, JSON and Redis databases |
+| `redis` | the optional [Redis backend](#redis-backend) |
 
-The examples below follow the `hivemind-skills-server-docker` stack, which builds
-its hivemind image locally. That repository is private, so only its collaborators can
-build the stack.
+Use the `alpha` tag, because this page describes the prereleases of hivemind-core. `latest` is the
+stable channel: its hivemind-core has no SQLite default, no `add-client --allow` and no
+`set-bind-host`. The images are for `amd64` and `arm64`. The registry is `docker.io/smartgic`, with a
+mirror at `ghcr.io/jarbashivemind/hivemind-docker`, for example
+`ghcr.io/jarbashivemind/hivemind-docker/hivemind-listener:alpha`.
+
+The [`hivemind-docker`](https://github.com/JarbasHiveMind/hivemind-docker) repository builds the
+images. It also has a Compose file of its own, with other container names (`hivemind_listener` and
+`hivemind_cli`). The commands on this page are for the Compose file on this page.
 
 Related: [HiveMind-core](https://github.com/JarbasHiveMind/HiveMind-core) ·
 [Running OpenVoiceOS in containers](https://openvoiceos.github.io/beta-technical-manual/docker-deployment/) ·
@@ -86,10 +85,7 @@ user. See [Folders of a new installation](#folders-of-a-new-installation).
 ```yaml
 services:
   hivemind_core:
-    build:
-      context: .
-      dockerfile: Dockerfile.hivemind
-    image: ovos/hivemind-server
+    image: smartgic/hivemind-listener:alpha
     container_name: hivemind_core
     hostname: hivemind_core
     restart: always
@@ -105,8 +101,8 @@ services:
 
 This block is for SQLite, the default. For Redis, use the services in [Redis backend](#redis-backend).
 If you use SQLite, remove each `hivemind_redis` service from the file. Also remove `hivemind_redis` from
-each `depends_on:` in the file. When nothing else is in a `depends_on:`, remove that complete block.
-Other services, for example `hivemind_admin`, can have it too. Also remove a Redis `database` block from
+each `depends_on:` in the file, also in your other services. When nothing else is in a `depends_on:`,
+remove that complete block. Also remove a Redis `database` block from
 `server.json`. If a `hivemind_redis` container already runs, `docker rm -f hivemind_redis` removes it.
 
 `HIVEMIND_SERVER_CONFIG_FOLDER` is a host directory holding your `server.json`;
@@ -117,9 +113,7 @@ later).
 
 !!! note "Where do the `${...}` values come from?"
     The compose file reads `${HIVEMIND_CONFIG_FOLDER}`, `${HIVEMIND_REDIS_PORT}`,
-    and friends from a `.env` file you create next to `docker-compose.yml`. The
-    stack ships an example `.env` directly (there is no separate `.env.example`) —
-    copy it, and fill in your host paths and ports.
+    and friends from a `.env` file that you create next to `docker-compose.yml`.
 
 The SQLite block above reads these three values. Write them in `.env` with absolute paths,
 and do not commit the file:
@@ -133,7 +127,9 @@ HIVEMIND_SHARE_FOLDER=/home/<user>/hivemind/share
 !!! note "hivemind-core needs an agent"
     The default agent is the [OpenVoiceOS](https://openvoiceos.github.io/beta-technical-manual/)
     plugin. It connects to the OVOS messagebus at `127.0.0.1:8181`. The compose block above starts
-    no messagebus. Run `ovos-messagebus` and `ovos-core` on the same host, or set `host` and
+    no messagebus. Run `ovos-messagebus` and `ovos-core` on the same host, for example with
+    [OpenVoiceOS in containers](https://openvoiceos.github.io/beta-technical-manual/docker-deployment/),
+    or set `host` and
     `port` in the `hivemind-ovos-agent-plugin` sub-block of the
     [`agent_protocol`](../reference/config.md#agent_protocol) block in `server.json`.
     Without the messagebus, hivemind-core starts and answers an utterance with the error code
@@ -194,15 +190,20 @@ all other cases, do these steps:
 6. Run `sudo ls -l <share folder>` again. Continue only if `clients.db`, `clients.json` or
    `clients.ejson` is there and is not empty, because step 8 deletes the old container.
 7. Add the mount of `/home/hivemind/.local/share/hivemind-core` from the block above to the compose file.
-   If the service has the line `volumes: *hm-volumes`, add the mount to the list `x-hm-volumes:`.
+   If the service has a line such as `volumes: *name`, add the mount to the list in the file that has
+   `&name`.
 8. Start the new container: `docker compose up -d hivemind_core`
 9. Run the command of step 1 again, and make sure that all your clients are in the list.
 
 ### Start
 
 ```bash
-docker compose up -d --build
+docker compose up -d
 ```
+
+To update hivemind-core, run `docker compose pull hivemind_core` and then
+`docker compose up -d hivemind_core`. This makes a new container. It keeps your clients only when the
+client database is in a mounted folder, as in the compose file above, or in Redis.
 
 View logs:
 
@@ -210,7 +211,7 @@ View logs:
 docker compose logs -f hivemind_core
 ```
 
-> The stack uses `network_mode: host`, so each listener that `server.json` enables (WebSocket
+> The container uses `network_mode: host`, so each listener that `server.json` enables (WebSocket
 > on 5678, HTTP on 5679) is reachable directly on the host, and `ports:` has no effect
 > for `hivemind_core`. It does have an effect for Redis, which does not use the host network.
 
@@ -277,10 +278,7 @@ services:
       - ${DATA_BASE_DIR}/hivemind/redis:/data
 
   hivemind_core:
-    build:
-      context: .
-      dockerfile: Dockerfile.hivemind
-    image: ovos/hivemind-server
+    image: smartgic/hivemind-listener:alpha
     container_name: hivemind_core
     restart: always
     network_mode: host
@@ -293,7 +291,7 @@ services:
         condition: service_started
 ```
 
-Run these two commands to start the stack, and also after each change of `.env` or of the `database`
+Run these two commands to start the services, and also after each change of `.env` or of the `database`
 block. `docker compose restart` alone does not read `.env`. The second command is necessary because
 hivemind-core reads the `database` block only when it starts:
 
@@ -311,28 +309,40 @@ docker compose exec hivemind_redis redis-cli ping
 The correct answer is `NOAUTH Authentication required.` The answer `PONG` means that
 [Redis is open](#redis-is-open).
 
-If this Redis, or an earlier container with the same `:/data` folder, ever ran without a password, do the
-repair in [Redis is open](#redis-is-open) also when the answer is `NOAUTH`. The records stay when Redis gets a password, also those of an intruder.
+The records stay when Redis gets a password, also those of an intruder. So do the repair in
+[Redis is open](#redis-is-open) also when the answer is `NOAUTH`, if one of these is true:
+
+- This Redis, or an earlier container with the same `:/data` folder, ever ran without a password.
+- The data of this Redis is a copy of the data of such a Redis.
 
 The default backend is SQLite (stdlib, transactional); switch to Redis only if you
 need it for a multi-instance / shared-store deployment.
 
 ---
 
-## Persona service
+## Client containers
 
-The same stack can run a `hivemind_persona` container (built from `Dockerfile.persona`, which
-is `FROM smartgic/hivemind-base`) that exposes HiveMind to OpenAI/Ollama-compatible apps. It is
-a client of `hivemind_core`. It is not the [Persona Server](persona-server.md), which makes
-hivemind-core itself answer from an LLM.
+`hivemind-docker` also has public images of programs that connect to `hivemind_core`:
 
-The `VOICE_SAT_*` env vars of the container are its *client credentials*. Create them with
-`hivemind-core add-client` before you start it. Allow the message type that carries utterances,
-because a client without an allowed type is denied on every message:
+| Image | Program |
+| :--- | :--- |
+| `smartgic/hivemind-satellite:alpha` | [Voice Satellite](../satellites/voice-sat.md) |
+| `smartgic/hivemind-chatroom:alpha` | [Chatroom](../integrations/chatroom.md) |
+| `smartgic/hivemind-webchat:alpha` | [HiveMind-webchat](https://github.com/JarbasHiveMind/HiveMind-webchat), a page from which your browser connects |
+| `smartgic/hivemind-matrix-bot:alpha` | [Matrix](../integrations/matrix.md) bot |
+
+The [pages of `hivemind-docker`](https://github.com/JarbasHiveMind/hivemind-docker/blob/HEAD/docs/index.md)
+give a Compose file and the settings for each one.
+
+Before you start one, make a client for it on the server. Use a separate client for each program.
+Allow the message types that carry utterances, because a client without an allowed type is denied on
+every message:
 
 ```bash
-docker compose exec hivemind_core hivemind-core add-client --name persona --allow recognizer_loop:utterance
+docker compose exec hivemind_core hivemind-core add-client --name matrix --allow ovos.utterance.handle --allow recognizer_loop:utterance
 ```
+
+To make hivemind-core itself answer from an LLM, see [Persona Server](persona-server.md).
 
 ---
 
@@ -383,8 +393,9 @@ docker compose exec hivemind_core hivemind-core blacklist-skill "skill-homeassis
 ### Rights of a client that you add again
 
 A client that you add again is a new client. It has none of the restrictions of the old one, and it can
-send no message to the assistant until you allow the type. So write down the rights of each client before
-you delete it or change the database. This command prints the records of the database that `server.json`
+send no message to the assistant until you allow the type. So write down the rights and the restrictions of
+each client before you delete it or change the database. A restriction is a flag that is `false`, or an entry
+in a blacklist. This command prints the records of the database that `server.json`
 selects:
 
 ```bash
@@ -397,7 +408,8 @@ ASCII shows as a code, for example `\xe9` for `é`.
 A record with the `api_key` `revoked` is a deleted client. For Redis, use the command in step 5 of
 [Redis is open](#redis-is-open). The records hold passwords, so do not share the output.
 
-After you add the client again, set each right that the old client had and that it needs. `<ID>` is the new ID that
+After you add the client again, set each right that the old client had and that it needs, and set each
+restriction that the old client had. Without its restrictions, the new client can do more than the old one. `<ID>` is the new ID that
 `add-client` prints. If it already gave this ID to another new client of the same client list, the new
 client replaced that one. Servers with the same Redis, `db` and `index_prefix` share one client list. Before you add the replaced client again, do the workaround in
 [HiveMind-core#441](https://github.com/JarbasHiveMind/HiveMind-core/issues/441). Run each command in the
@@ -424,15 +436,18 @@ keys itself, and a wrong `noise_pubkey` makes it refuse the satellite.
 ### Clients copied from an open Redis
 
 A client of an intruder can be in each SQLite or JSON database that has clients from a Redis that was open, for
-example after `migrate-db`. `list-clients` does not always show such a client. If no server uses the database
-yet, do these steps when you select it. They do not repair Redis itself. For that, see
+example after `migrate-db`. `list-clients` does not always show such a client. If you copied clients in the
+other direction, from a SQLite or JSON database to the open Redis, other machines could read their
+credentials, and the database accepts these credentials until you do these steps for it. If no server uses the
+database yet, do these steps when you select it. They do not repair Redis itself. For that, see
 [Redis is open](#redis-is-open).
 
 1. Make sure that `server.json` selects this database, because the commands below change the database that
    `server.json` selects. If you change `server.json`, run `docker compose restart hivemind_core`.
 2. Print the records with the command in
    [Rights of a client that you add again](#rights-of-a-client-that-you-add-again). Write down
-   only the rights that each client you know needs, because an intruder could also change a record.
+   the rights that each client you know needs, and each restriction. Do not copy a right that you did not give,
+   because an intruder could also change a record.
 3. Do not paste an `api_key` that has characters other than letters, digits, `-` and `_`, because an intruder
    can hide a shell command in it. Delete all other records, also those of your own clients, by their
    `api_key` and not by their ID, because the command looks for an `api_key` first and an ID second. Then delete the records with such a key, with the
@@ -457,7 +472,7 @@ yet, do these steps when you select it. They do not repair Redis itself. For tha
    ID, which is the number before the `api_key`, and do step 4 again in another new terminal. If the command
    ends with an error, the check is not complete.
 6. Only after `Not revoked: []`, add your clients again with new credentials,
-   [set their rights again](#rights-of-a-client-that-you-add-again), and put the new credentials on each
+   [set their rights and restrictions again](#rights-of-a-client-that-you-add-again), and put the new credentials on each
    satellite.
 
 ---
@@ -479,18 +494,25 @@ clients of their own. `hivemind-core list-clients` does not always show such a c
 or an earlier container with the same `:/data` folder, ever ran without a password, do the repair also when
 the answer is `NOAUTH`, because the records stay when Redis gets a password.
 
+**Do not restore a backup from before the repair**: an admin panel backup, a copy of the `:/data` folder or a
+`clients.*` file. It brings back the old clients, also those of an intruder. If you restored one after the
+repair, do the repair again.
+
 Repair each of these that you have:
 
 - **A Redis that a server uses**: do steps 1 to 8 below.
 - **A Redis container that no server uses**: do steps 1 to 4, 6 and 7 below.
-- **A SQLite or JSON database with clients copied from this Redis**: do the steps in
-  [Clients copied from an open Redis](#clients-copied-from-an-open-redis). Steps 1 to 8 do not repair it.
+- **A second Redis with data copied from this Redis**, for example its `dump.rdb` file: do the same steps for it,
+  also if it always had a password.
+- **A SQLite or JSON database with clients copied from this Redis, or from which you copied clients to this
+  Redis**: do the steps in [Clients copied from an open Redis](#clients-copied-from-an-open-redis). Steps 1 to 8
+  do not repair it.
 
-Do not do steps 1 to 8 again if you completed them after the last time that Redis was open, because step 6
-deletes the new clients. A copied database needs its own steps.
+Do not do steps 1 to 8 again if you completed them after the last time that Redis was open and restored no
+older backup after that, because step 6 deletes the new clients. A copied database needs its own steps.
 
 If a server uses this Redis, and the Redis service has no line that ends with `:/data`, step 3 deletes all its clients. Before step 1, write
-down the name and the [rights](#rights-of-a-client-that-you-add-again) of each client with the command of
+down the name and the [rights and restrictions](#rights-of-a-client-that-you-add-again) of each client with the command of
 step 5. Compare each right with what the client needs, because an intruder could also change a record. If Redis
 has no password, omit `-a '<redis password>'`. Do not do step 5 again after step 4.
 
@@ -513,18 +535,19 @@ Steps for Redis:
 3. Run `docker compose up -d hivemind_redis`. The old Redis stays open until this command succeeds.
 4. Run `docker compose exec hivemind_redis redis-cli ping` again. Continue only when the answer is
    `NOAUTH Authentication required.` and `docker port hivemind_redis` shows no address other than `127.0.0.1`.
-5. If you are sure that no other machine could connect, continue with step 7. If not, write down the name
-   and the [rights](#rights-of-a-client-that-you-add-again) of each client that you know. This command
+5. Continue with step 7 only if you are sure that no other machine could connect to this Redis, and that no
+   data or client in it came from a Redis that was open to other machines. If not, write down the name and the
+   [rights and restrictions](#rights-of-a-client-that-you-add-again) of each client that you know. This command
    shows one record. Take the ID from `docker compose exec hivemind_core hivemind-core list-clients`:
    `docker compose exec hivemind_redis redis-cli -a '<redis password>' get client:client:<ID>`
    An intruder could also change a record. Compare each right with what the client needs, and do not copy
-   a right that you did not give.
+   a right that you did not give. Keep each restriction, also one that you remember and the record does not have.
 6. Stop hivemind-core with `docker compose stop hivemind_core`. Then delete all client records:
    `docker compose exec hivemind_redis redis-cli -a '<redis password>' flushall`
 7. Run `docker compose restart hivemind_core`, because it reads the `database` block only when it starts.
    This command also starts it after step 6.
 8. If step 3 or step 6 deleted the records, add each client again, with a new access key and password. Then
-   [set its rights again](#rights-of-a-client-that-you-add-again) before you put the new credentials on the
+   [set its rights and restrictions again](#rights-of-a-client-that-you-add-again) before you put the new credentials on the
    satellite.
 
 ### Other faults
@@ -533,15 +556,21 @@ Steps for Redis:
 `/home/hivemind/.config/hivemind-core`, and restart the container after each
 change. The persona file is read once at startup.
 
+**`docker compose ps` shows `unhealthy`**: the image has a health check that opens
+`ws://127.0.0.1:5678` in the container. It fails when the WebSocket listener uses another port, uses `ssl`,
+or listens on an address that is not `127.0.0.1` or `0.0.0.0`. The server can still work, and Docker does not
+restart it. If only the port is different, set it for the check with `HIVEMIND_PORT` in the `environment:`
+of the service. This variable does not change the port of hivemind-core.
+
+**The log has `rejecting websocket from 127.0.0.1: bad authorization` each minute**: this is the health
+check. It is not an attack.
+
 ---
 
 ## Source
 
-`hivemind-skills-server-docker` is a private repository, so the first three links resolve only
-for its collaborators. Ask a maintainer for access.
-
-- [`docker-compose.yml`](https://github.com/JarbasHiveMind/hivemind-skills-server-docker/blob/HEAD/docker-compose.yml) — the compose stack, mounts, `network_mode: host`, and Redis service
-- [`Dockerfile.hivemind`](https://github.com/JarbasHiveMind/hivemind-skills-server-docker/blob/HEAD/Dockerfile.hivemind) — `FROM debian:trixie-slim`, non-root `hivemind` user, `ovos/hivemind-server` image
-- [`Dockerfile.persona`](https://github.com/JarbasHiveMind/hivemind-skills-server-docker/blob/HEAD/Dockerfile.persona) — `FROM smartgic/hivemind-base`, the persona-service container
+- [`listener/Dockerfile`](https://github.com/JarbasHiveMind/hivemind-docker/blob/HEAD/listener/Dockerfile) — the `hivemind-listener` image, its health check and its start command
+- [`base/Dockerfile`](https://github.com/JarbasHiveMind/hivemind-docker/blob/HEAD/base/Dockerfile) — the non-root `hivemind` user with the ID 1000
+- [`listener/files/requirements.txt`](https://github.com/JarbasHiveMind/hivemind-docker/blob/HEAD/listener/files/requirements.txt) — the transports and databases in the image
 - [`docker-bake.hcl`](https://github.com/JarbasHiveMind/hivemind-docker/blob/HEAD/docker-bake.hcl) — the published `smartgic/*` image build targets
-- [`README.md`](https://github.com/JarbasHiveMind/hivemind-docker/blob/HEAD/README.md) — the image list, including `smartgic/hivemind-listener`, and the GHCR mirror
+- [`docs/images.md`](https://github.com/JarbasHiveMind/hivemind-docker/blob/HEAD/docs/images.md) — the image list, the tags and the GHCR mirror
