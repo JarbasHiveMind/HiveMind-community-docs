@@ -18,10 +18,14 @@ home, and the ears and mouth become small, cheap, interchangeable devices —
 [**hivemind-core**](https://github.com/JarbasHiveMind/HiveMind-core). Everything else plugs into it.
 
 !!! abstract "In a nutshell"
-    - Satellites handle *hearing and speaking*; hivemind-core and its back end handle *understanding and answering*. One server serves many satellites at once, each with its own identity and permissions.
+    - Satellites take your question and give you the answer, by voice or as text. hivemind-core and its back end handle *understanding and answering*. One server serves many satellites at once, each with its own identity and permissions.
     - Give hivemind-core an [OpenVoiceOS](https://openvoiceos.github.io/beta-technical-manual/) (OVOS) skills back end for a full voice assistant, or a persona back end to just chat with an LLM.
     - Satellites range from a one-line CLI to a full on-device voice stack — the thinner the device, the more hivemind-core does for it.
-    - It's a private gateway around your own assistant, on hardware you own. The default OVOS speech plugins use public servers, so install local STT and TTS plugins if speech must stay at home.
+    - It's a private gateway around your own assistant, on hardware you own. The default OVOS speech plugins use public servers, so install local speech-to-text (STT) and text-to-speech (TTS) plugins if speech must stay at home.
+
+!!! tip "Keep this open"
+    The [Glossary](reference/glossary.md) defines the main HiveMind terms on a single
+    page.
 
 ## Why split them apart?
 
@@ -66,7 +70,7 @@ plug it in:
 
 | Back end | You get | Good for |
 |---|---|---|
-| [**OVOS skills server**](server/ovos-server.md) | a full private voice assistant: weather, timers, music, home control and other skills that you install | replacing a smart speaker |
+| [**OVOS skills server**](server/ovos-server.md) | a full self-hosted voice assistant. You install the skills, for example weather, timers, music or home control | replacing a smart speaker |
 | [**Persona (LLM)**](server/persona-server.md) | an LLM with a personality, no skills, simplest setup | open-ended conversation |
 | **Your own** | anything, via the [agent-protocol plugins](developers/writing-plugins.md), for example an [A2A agent](server/a2a-server.md) | custom back ends |
 
@@ -78,26 +82,25 @@ replacement for it.
 
 Satellites form a spectrum, and the only question that places a device on it is
 **where the audio is processed**. At the thin end, the device forwards raw audio and
-hivemind-core does everything. At the thick end, the device runs wake word, speech
-recognition, and speech synthesis itself. It sends hivemind-core the final text and bus
+the server does the rest. At the thick end, the device has its own wake word, speech
+recognition, and speech synthesis plugins. It sends hivemind-core the final text and bus
 events, but no audio.
 
 | Satellite | Runs on the device | Runs on the server |
 |---|---|---|
 | [CLI client](satellites/cli.md) | nothing (you type) | everything |
-| [WebSpeech](satellites/webspeech.md) (browser) | mic capture, VAD, optional wake word; the reply shows as text | speech recognition · intents · skills |
-| [Mic satellite](satellites/mic-satellite.md) | mic, VAD | wake word · speech · intents · skills |
-| [Voice relay](satellites/voice-relay.md) | mic, VAD, wake word | speech · intents · skills |
-| [Voice satellite](satellites/voice-sat.md) | the whole voice stack | intents · skills |
+| [WebSpeech](satellites/webspeech.md) (browser) | mic capture, voice activity detection (VAD), optional wake word; the reply shows as text | speech recognition · intents · skills |
+| [Mic satellite](satellites/mic-satellite.md) | mic, VAD | wake word · speech recognition and synthesis · intents · skills |
+| [Voice relay](satellites/voice-relay.md) | mic, VAD, wake word | speech recognition and synthesis · intents · skills |
+| [Voice satellite](satellites/voice-sat.md) | mic, VAD, wake word, its own STT and TTS plugins (public servers by default) | intents · skills |
+
+With a persona back end, the LLM takes the place of the intents and skills.
 
 A thin satellite is cheaper and simpler but leans on the network. A thick one sends no
-audio to hivemind-core. With a local STT plugin, the audio never leaves the device. The
+audio to hivemind-core, but its default STT and TTS plugins use public servers. With local
+plugins, the audio never leaves the device. The
 [Quick Start](quickstart.md) uses a voice satellite. [Choosing a Satellite](satellites/index.md)
 compares it with the others.
-
-!!! tip "Keep this open"
-    The [Glossary](reference/glossary.md) defines the main HiveMind terms on a single
-    page — handy on your first read.
 
 Source code: [hivemind-core](https://github.com/JarbasHiveMind/HiveMind-core) ·
 [OVOS agent plugin](https://github.com/JarbasHiveMind/hivemind-ovos-agent-plugin) ·
