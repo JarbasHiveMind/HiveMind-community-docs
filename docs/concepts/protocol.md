@@ -159,8 +159,8 @@ same across a reconnect. It falls back to a per-connection nonce only when no du
 identity can be resolved. On the way out, `HiveMindClientConnection.send()` strips this
 client's own namespace prefix back off a `BUS` message, so there the client sees the plain
 session id that it declared. The session id of an admin client passes unchanged. So a normal satellite may call its session
-`"default"`. Two clients that both do this have two different sessions, and none of them is the session of
-the server. [Operations](../server/operations.md#when-a-satellite-returns) shows what a satellite gets
+`"default"`. Two satellites with different access keys that both do this have two different sessions, and
+neither is the session of the server. [Operations](../server/operations.md#when-a-satellite-returns) shows what a satellite gets
 when it comes back, and what a second live connection gets. A relayed
 message can carry the internal id, for example a `CASCADE` with an utterance, so other clients can
 see it.
@@ -436,10 +436,10 @@ report of a change, so a client must assume that it can occur:
 
 - The reply carries the session as the server changed it. A session that differs from the one that you
   sent is not an error.
-- To remove an entry from the returned session has no effect on a permission. The server applies the
-  permissions again to each message.
-- If your client sends the returned session back, a restriction can stay after the operator removes it.
-  It is gone when the client starts a new session.
+- A client cannot remove a restriction. While the operator sets it, the server adds it again to each
+  message.
+- If your client sends the returned session back, a restriction stays after the operator removes it. It is
+  gone when your client sends a session without that entry, for example after a restart of the program.
 - The server always replaces `source`, `peer` and `destination`. A client cannot select them.
 
 ---

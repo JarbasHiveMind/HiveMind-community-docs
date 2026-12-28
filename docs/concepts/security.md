@@ -472,7 +472,7 @@ tells more.
 
 **For local networks**: a self-signed certificate is sufficient. Start the satellite with a `wss://` host and pass `--selfsigned` to `hivemind-voice-sat` or `hivemind-voice-relay`. For `hivemind-cli` the option is `--self-signed`. `hivemind-mic-satellite` and the `hivemind-client` commands have no such option, because they do not check the server certificate. On these clients the Noise handshake, not TLS, authenticates the server.
 
-**For internet-facing deployments**: use a reverse proxy (nginx, Caddy, Traefik) with valid certificates from Let's Encrypt. Keep HiveMind on an internal port and expose only the proxy externally. Do not expose port 5678 directly to the internet.
+**For internet-facing deployments**: we recommend a reverse proxy (nginx, Caddy, Traefik) with valid certificates from Let's Encrypt. Keep HiveMind on an internal port and expose only the proxy externally, not port 5678.
 
 hivemind-core limits failed handshakes. By default, it refuses new handshakes after 5 failures of one access key, or 20 from one IP address, in 60 seconds. The [rate limit keys](../reference/config.md#handshake_failures_per_key-handshake_failures_per_ip-handshake_failure_window) set these limits, and [Operations](../server/operations.md) shows the signs of a refusal.
 

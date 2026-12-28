@@ -812,10 +812,10 @@ client.emitter.on("close", lambda: print("Connection closed"))
 
 ### Keep the session after a restart
 
-The client selects a random session id when you create it. When it connects again by itself, it keeps
-that id, and hivemind-core gives it the same address and the same OVOS session. When your program
-restarts, the id is new, so OVOS starts a new conversation. To keep the session after a restart, give a
-fixed id:
+Each of the three clients selects a random session id when you create the client object. When the sync client
+connects again by itself, it keeps that id, and hivemind-core gives it the same address and the same OVOS session. When your program
+restarts, or makes a new client object, the id is new, so OVOS starts a new conversation. To keep the
+session, give a fixed id:
 
 ```python
 from hivemind_bus_client import HiveMessageBusClient
@@ -830,12 +830,12 @@ client = HiveMessageBusClient(
 client.connect()
 ```
 
-Another client can use the same id, and the two sessions stay apart. Do not run two programs at the same
+A program with another access key can use the same id, and the two sessions stay apart. Do not run two programs at the same
 time with one access key and one session id, because they share a session. See
 [When a satellite returns](../server/operations.md#when-a-satellite-returns).
 
 The server can also [change the session](../concepts/protocol.md#the-server-can-change-the-session) of a
-message to enforce permissions. Read the session of the reply, and do not expect the one that you sent.
+message to enforce permissions, so the session of a reply can be different from the one that you sent.
 
 ---
 

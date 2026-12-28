@@ -105,8 +105,9 @@ If you use SQLite, remove each `hivemind_redis` service from the file. Also remo
 each `depends_on:` in the file, also in your other services. When nothing else is in a `depends_on:`,
 remove that complete block. Also remove a Redis `database` block from
 `server.json`. If a `hivemind_redis` container already runs, `docker rm -f hivemind_redis` removes it. If
-that Redis ever ran without a password, its removal is not sufficient: clients of an intruder can be in your
-SQLite database too. See [Redis is open](#redis-is-open).
+that Redis ever ran without a password, do not use its `:/data` folder again. If you copied clients between
+that Redis and your SQLite database, in one direction or the other, also do the steps in
+[Clients copied from an open Redis](#clients-copied-from-an-open-redis).
 
 `HIVEMIND_SERVER_CONFIG_FOLDER` is a host directory holding your `server.json`;
 edit that file to set hosts, ports, TLS, the agent protocol, and the database
@@ -259,7 +260,7 @@ It is **not** selected by an environment variable — set it in the `database` b
 A change from SQLite or JSON to Redis copies no clients, and it can delete the old database. Before you
 change `server.json` or the compose file,
 [write down the rights of each client](#rights-of-a-client-that-you-add-again). After the change, add each
-client again with `hivemind-core add-client`, set its rights, and put the new credentials on the satellite.
+client again with `hivemind-core add-client`, set its rights and restrictions, and put the new credentials on the satellite.
 `hivemind-core migrate-db` cannot write to a Redis that has a password. See
 [Migrating between backends](../concepts/databases.md#migrating-between-backends).
 
@@ -470,7 +471,7 @@ and your database still accepts them. If no server uses the database yet, do the
    because an intruder could also change a record.
 3. Do not paste an `api_key` that has characters other than letters, digits, `-` and `_`, because an intruder
    can hide a shell command in it. Delete all other records, also those of your own clients, by their
-   `api_key` and not by their ID, because the command looks for an `api_key` first and an ID second. Then delete the records with such a key, with the
+   `api_key` and not by their ID, because the command looks for an `api_key` first and an ID second. Then delete the records whose `api_key` has other characters, with the
    `client_id` in place of `'<api_key>'`:
 
     ```bash
@@ -521,10 +522,13 @@ repair, do the repair again.
 Repair each of these that you have:
 
 - **A Redis that a server uses**: do steps 1 to 8 below.
-- **A Redis container that no server uses**: do steps 1 to 4, 6 and 7 below.
-- **A second Redis with data copied from this Redis**, for example its `dump.rdb` file: do the steps for it
-  too, as for the first two items, also if it always had a password. In each command, write the name of its
-  service in place of `hivemind_redis`. In step 2, keep its own port, container name and folder.
+- **A Redis container that no server uses**: do steps 1 to 4, 6 and 7 below. If you do not need this Redis,
+  remove the container and do not use its `:/data` folder again. That is sufficient too.
+- **A second Redis with data copied from this Redis**, for example its `dump.rdb` file: it needs its own
+  repair, also if it always had a password. If no other machine could ever connect to it without a password,
+  do only steps 5 to 8 for it, and do not skip from step 5 to step 7. If not, do steps 1 to 8 for it. Use its
+  own service name, container name, port, password and folder in place of those of `hivemind_redis`. Do not
+  change the values of the other Redis in `.env`.
 - **A SQLite or JSON database with clients copied from this Redis, or from which you copied clients to this
   Redis**: do the steps in [Clients copied from an open Redis](#clients-copied-from-an-open-redis). Steps 1 to 8
   do not repair it.
@@ -547,8 +551,8 @@ steps 5 and 8 for each server. In step 5, add `-n <db>` after `redis-cli`, and u
 Steps for Redis:
 
 1. In `.env`, set the password, and set `HIVEMIND_REDIS_PORT` to the port that Redis has, normally `6379`.
-   If `server.json` selects Redis, set the same password there. If not, do not change `server.json`, and skip
-   steps 5 and 8 for this server.
+   If `server.json` selects this Redis, set the same password there. If not, do not change `server.json`, and
+   skip steps 5 and 8 for this server.
 2. Write down the `ports:` line that the Redis service had while it was without a password. Then replace the
    service with the one in [Redis backend](#redis-backend), but keep your line that ends with `:/data` if it is
    different. With a different folder, Redis starts with no clients. If the old `ports:` line had no
