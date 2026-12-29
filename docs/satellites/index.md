@@ -87,7 +87,8 @@ empty. To grant types, run `hivemind-core allow-msg <type> <node_id>`.
 Each satellite also needs an agent behind hivemind-core. Without an agent, no question
 gets an answer.
 
-`ovos-dinkum-listener` next to hivemind-core can answer a base64 transcription request.
+`ovos-dinkum-listener` 0.5.1a9 or later (a prerelease), next to hivemind-core, can answer a base64
+transcription request.
 The speech of [`ovos-audio`](https://openvoiceos.github.io/beta-technical-manual/audio-service/)
 2.1.0a1 or later does not reach a satellite that asks with `speak:b64_audio`.
 

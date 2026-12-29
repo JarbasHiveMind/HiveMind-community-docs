@@ -1,7 +1,7 @@
 # Voice Relay
 <!-- agent-hint
 covers: Install, pairing, permissions, configuration and audio flow of the HiveMind voice relay.
-source: JarbasHiveMind/HiveMind-voice-relay:hivemind_voice_relay/__main__.py, JarbasHiveMind/HiveMind-voice-relay:hivemind_voice_relay/service.py, JarbasHiveMind/HiveMind-voice-relay:pyproject.toml, JarbasHiveMind/HiveMind-core:hivemind_core/policy.py, JarbasHiveMind/hivemind-audio-binary-protocol:hivemind_audio_binary_protocol/protocol.py, OpenVoiceOS/ovos-audio:ovos_audio/service.py
+source: JarbasHiveMind/HiveMind-voice-relay:hivemind_voice_relay/__main__.py, JarbasHiveMind/HiveMind-voice-relay:hivemind_voice_relay/service.py, JarbasHiveMind/HiveMind-voice-relay:pyproject.toml, JarbasHiveMind/HiveMind-core:hivemind_core/policy.py, JarbasHiveMind/hivemind-audio-binary-protocol:hivemind_audio_binary_protocol/protocol.py, OpenVoiceOS/ovos-audio:ovos_audio/service.py, OpenVoiceOS/ovos-dinkum-listener:ovos_dinkum_listener/service.py
 generated: no
 verify: mkdocs build --strict
 see: ../server/audio-binary-protocol.md
@@ -76,8 +76,9 @@ instead.
 With `ovos-audio` 2.1.0a1 or later, `ovos-audio` and `ovos-dinkum-listener` next to
 hivemind-core do not replace the audio plugin. Without the plugin, `ovos-dinkum-listener`
 answers the STT request, but the TTS audio of `ovos-audio` does not reach the satellite.
-With an older `ovos-audio` release, the two services answer both requests of a relay in
-base64 mode.
+With an older `ovos-audio` release and `ovos-dinkum-listener` 0.5.1a9 or later (a prerelease),
+the two services answer both requests of a relay in base64 mode. The stable `ovos-dinkum-listener`
+0.5.0 cannot read the audio of HiveMind-voice-relay 1.4.2a1 or later.
 
 When an audio plugin runs together with these services, only the plugin answers the requests.
 This needs hivemind-core 5.4.22a1 or later, and one of these plugins:

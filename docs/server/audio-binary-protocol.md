@@ -2,15 +2,16 @@
 
 <!-- agent-hint
 covers: The hivemind.binary.protocol audio plugin: install, server.json block, transformers, binary payload types, base64 bus messages and client permissions.
-source: JarbasHiveMind/hivemind-audio-binary-protocol:hivemind_audio_binary_protocol/protocol.py, JarbasHiveMind/hivemind-audio-binary-protocol:hivemind_audio_binary_protocol/asr_handler.py, JarbasHiveMind/hivemind-audio-binary-protocol:hivemind_audio_binary_protocol/tts_handler.py, JarbasHiveMind/hivemind-audio-binary-protocol:hivemind_audio_binary_protocol/transformers.py, JarbasHiveMind/HiveMind-core:hivemind_core/policy.py, JarbasHiveMind/HiveMind-core:hivemind_core/service.py, JarbasHiveMind/hivemind-mic-satellite:hivemind_mic_sat/__init__.py, JarbasHiveMind/HiveMind-voice-relay:hivemind_voice_relay/service.py, OpenVoiceOS/ovos-audio:ovos_audio/service.py
+source: JarbasHiveMind/hivemind-audio-binary-protocol:hivemind_audio_binary_protocol/protocol.py, JarbasHiveMind/hivemind-audio-binary-protocol:hivemind_audio_binary_protocol/asr_handler.py, JarbasHiveMind/hivemind-audio-binary-protocol:hivemind_audio_binary_protocol/agent_requests.py, JarbasHiveMind/hivemind-audio-binary-protocol:hivemind_audio_binary_protocol/tts_handler.py, JarbasHiveMind/hivemind-audio-binary-protocol:hivemind_audio_binary_protocol/transformers.py, JarbasHiveMind/HiveMind-core:hivemind_core/policy.py, JarbasHiveMind/HiveMind-core:hivemind_core/service.py, JarbasHiveMind/hivemind-mic-satellite:hivemind_mic_sat/__init__.py, JarbasHiveMind/HiveMind-voice-relay:hivemind_voice_relay/service.py, OpenVoiceOS/ovos-audio:ovos_audio/service.py, OpenVoiceOS/ovos-dinkum-listener:ovos_dinkum_listener/service.py
 generated: no
 verify: mkdocs build --strict
 see: ../satellites/mic-satellite.md
 -->
 
-A thin satellite — a [bare microcontroller](../satellites/microcontrollers.md), a
-[mic satellite](../satellites/mic-satellite.md), a
-[voice relay](../satellites/voice-relay.md) — can capture sound but can't make sense of it.
+A thin satellite can capture sound but can't make sense of it. Examples are a
+[bare microcontroller](../satellites/microcontrollers.md), a
+[mic satellite](../satellites/mic-satellite.md) and a
+[voice relay](../satellites/voice-relay.md).
 So it ships the raw audio to the server and asks the server to listen *for* it.
 
 [This plugin](https://github.com/JarbasHiveMind/hivemind-audio-binary-protocol) is the ear on
@@ -28,8 +29,13 @@ A voice relay in its default base64 mode can also use
 and [`ovos-audio`](https://openvoiceos.github.io/beta-technical-manual/audio-service/) behind
 hivemind-core.
 
-This path needs an `ovos-audio` release older than `2.1.0a1`. With a later
-release, the speech audio does not reach the relay, so the relay hears you but does not speak.
+This path needs two versions:
+
+- `ovos-dinkum-listener` `0.5.1a9` or later, which is a prerelease. The stable release `0.5.0`
+  cannot read the audio of HiveMind-voice-relay 1.4.2a1 or later, so the relay gets no transcript.
+- An `ovos-audio` release older than `2.1.0a1`, for example the stable release `1.2.0`. With a
+  later release, the speech audio does not reach the relay, so the relay hears you but does not
+  speak.
 
 !!! abstract "In a nutshell"
     - A `hivemind.binary.protocol` plugin that gives hivemind-core ears. The mic satellite needs an audio plugin on the server, and this one also detects the wake word there. It is the usual choice for the voice relay.
@@ -131,7 +137,7 @@ names. If a list is absent or empty, the plugin uses the section of the same nam
 | `audio_transformers` | `STT_AUDIO_TRANSCRIBE`, `STT_AUDIO_HANDLE`, `recognizer_loop:b64_audio`, `recognizer_loop:b64_transcribe` |
 | `utterance_transformers`, `metadata_transformers` | `STT_AUDIO_HANDLE`, `recognizer_loop:b64_audio` |
 | `dialog_transformers` | `speak:synth` |
-| `tts_transformers` | `speak:synth`, `speak:b64_audio` |
+| `tts_transformers` | `speak:synth`, `speak:b64_audio`, `ovos.utterance.speak.b64` |
 
 The microphone stream (`RAW_AUDIO`) does not use the audio, utterance or metadata chains of
 this plugin.
@@ -159,7 +165,16 @@ this plugin.
   Playback
 ```
 
-The plugin accepts only 16 kHz, 16-bit PCM and rejects any other format.
+**Audio format.** Send PCM with no file header: 16 kHz, 16-bit, one channel. The plugin does not
+convert audio. A request can state a `sample_rate` in Hz and a `sample_width` in bytes for each
+sample. The plugin refuses any values but 16000 and 2, and uses these values when the request
+states none. A mic satellite and a voice relay state the values of their microphone, so set the
+microphone to 16 kHz and 16-bit.
+
+The plugin does not look at the audio itself. It reads a WAV file as bare samples, and it cannot
+see that audio has two channels. A WAV file at another rate, or audio with two channels, can give
+[a wrong or empty transcript](https://github.com/JarbasHiveMind/hivemind-audio-binary-protocol/issues/85)
+in place of a format error.
 
 **STT language.** For a single request, the plugin uses the `lang` of the request. Without it,
 the plugin uses the language that an audio transformer detects. Without both, it uses the
@@ -173,7 +188,7 @@ Without that key, the plugin uses the `lang` of the server's `mycroft.conf`.
 
 ## Binary payload types
 
-Audio doesn't all arrive the same way — a continuous mic stream is a different thing from
+Audio doesn't all arrive the same way. A continuous mic stream is a different thing from
 a single finished sentence, and a satellite signals which it's sending with a small type
 number on the [binary frame](../reference/message-types.md#binary). These are the ones this
 plugin recognises:
@@ -181,12 +196,14 @@ plugin recognises:
 | Value | Name | Description |
 |---|---|---|
 | 1 | `RAW_AUDIO` | Continuous microphone stream (VAD-gated) |
-| 4 | `STT_AUDIO_TRANSCRIBE` | Full audio sentence — return transcript only |
-| 5 | `STT_AUDIO_HANDLE` | Full audio sentence — transcribe and handle intent |
+| 4 | `STT_AUDIO_TRANSCRIBE` | Full audio sentence: return transcript only |
+| 5 | `STT_AUDIO_HANDLE` | Full audio sentence: transcribe and handle intent |
 | 6 | `TTS_AUDIO` | Synthesized speech audio (server → satellite) |
 
-The plugin also answers base64 audio in bus messages: `recognizer_loop:b64_audio`,
-`recognizer_loop:b64_transcribe` and `speak:b64_audio`. By default the voice relay uses
+The plugin also answers requests for base64 audio in bus messages: `recognizer_loop:b64_audio`,
+`recognizer_loop:b64_transcribe`, `speak:b64_audio` and `ovos.utterance.speak.b64`. The last two
+ask for the same speech, but each one gets its own answer type. `ovos.utterance.speak.b64` is the
+name in the OpenVoiceOS specification. By default the voice relay uses
 `recognizer_loop:b64_transcribe` and `speak:b64_audio`.
 
 ### Requests and answers
@@ -198,11 +215,15 @@ The plugin also answers base64 audio in bus messages: `recognizer_loop:b64_audio
 | `recognizer_loop:b64_transcribe` | `recognizer_loop:b64_transcribe.response` | the same type with `error` |
 | `speak:synth` | `TTS_AUDIO` frame | `speak:synth.error` |
 | `speak:b64_audio` | `speak:b64_audio.response` | the same type, `audio: null` |
+| `ovos.utterance.speak.b64` | `ovos.audio.speech`, then `ovos.mic.listen` if the request has `listen: true` | `ovos.audio.speech`, `audio: null`, and no `ovos.mic.listen` |
+
+The answers to `ovos.utterance.speak.b64` need plugin 2.3.3a1 or later and hivemind-core 5.4.22a1
+or later.
 
 An unsupported audio format gets `error: unsupported_audio_format` with the supported
 `sample_rate` and `sample_width`. These fields arrive in
-`recognizer_loop:speech.recognition.unknown`. For `recognizer_loop:b64_transcribe`, they arrive
-in its `.response`.
+`recognizer_loop:speech.recognition.unknown`, also for `STT_AUDIO_TRANSCRIBE`. For
+`recognizer_loop:b64_transcribe`, they arrive in its `.response`.
 
 The server answers a refused microphone stream one time, not for each chunk.
 
@@ -216,7 +237,7 @@ STT and TTS running on `hivemind-core` via this plugin are authenticated by the 
 
 ## Security note
 
-Running STT/TTS through the audio binary protocol requires the satellite to have valid HiveMind credentials. There is no open audio endpoint — access is gated by the client's access key and permission settings. See [how the policy chain works](../concepts/security.md#how-the-policy-chain-works).
+Running STT/TTS through the audio binary protocol requires the satellite to have valid HiveMind credentials. There is no open audio endpoint. The client's access key and permission settings control access. See [how the policy chain works](../concepts/security.md#how-the-policy-chain-works).
 
 hivemind-core has no separate grant for binary audio. Any granted message type lets the binary
 audio of a client reach this plugin. The transcript of a microphone stream or of
@@ -235,7 +256,8 @@ hivemind-core allow-msg "recognizer_loop:utterance" "recognizer_loop:b64_transcr
 ```
 
 A voice relay with `tts_transport` set to `binary` needs `speak:synth` instead of
-`speak:b64_audio`. A client that sends `recognizer_loop:b64_audio` needs a grant for that type.
+`speak:b64_audio`. A client that sends `recognizer_loop:b64_audio` or `ovos.utterance.speak.b64`
+needs a grant for that type.
 
 ---
 
@@ -243,8 +265,9 @@ A voice relay with `tts_transport` set to `binary` needs `speak:synth` instead o
 
 Validated against the HiveMind source:
 
-- [`pyproject.toml`](https://github.com/JarbasHiveMind/hivemind-audio-binary-protocol/blob/HEAD/pyproject.toml) — the `hivemind-audio-binary-protocol-plugin` entry point in the `hivemind.binary.protocol` group
-- [`hivemind_audio_binary_protocol/protocol.py`](https://github.com/JarbasHiveMind/hivemind-audio-binary-protocol/blob/HEAD/hivemind_audio_binary_protocol/protocol.py) — the binary payload types and the wakeword/STT/TTS/VAD audio flow
+- [`pyproject.toml`](https://github.com/JarbasHiveMind/hivemind-audio-binary-protocol/blob/HEAD/pyproject.toml): the `hivemind-audio-binary-protocol-plugin` entry point in the `hivemind.binary.protocol` group
+- [`hivemind_audio_binary_protocol/protocol.py`](https://github.com/JarbasHiveMind/hivemind-audio-binary-protocol/blob/HEAD/hivemind_audio_binary_protocol/protocol.py): the binary payload types and the wakeword/STT/TTS/VAD audio flow
 - [`hivemind_audio_binary_protocol/asr_handler.py`](https://github.com/JarbasHiveMind/hivemind-audio-binary-protocol/blob/HEAD/hivemind_audio_binary_protocol/asr_handler.py): the binary STT requests and their answers
+- [`hivemind_audio_binary_protocol/agent_requests.py`](https://github.com/JarbasHiveMind/hivemind-audio-binary-protocol/blob/HEAD/hivemind_audio_binary_protocol/agent_requests.py): the audio requests in bus messages
 - [`hivemind_audio_binary_protocol/tts_handler.py`](https://github.com/JarbasHiveMind/hivemind-audio-binary-protocol/blob/HEAD/hivemind_audio_binary_protocol/tts_handler.py): TTS prefetch
 - [`hivemind_audio_binary_protocol/transformers.py`](https://github.com/JarbasHiveMind/hivemind-audio-binary-protocol/blob/HEAD/hivemind_audio_binary_protocol/transformers.py): transformer plugin selection
