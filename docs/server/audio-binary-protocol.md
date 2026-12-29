@@ -33,8 +33,9 @@ This path needs two versions:
 
 - `ovos-dinkum-listener` `0.5.1a9` or later, which is a prerelease. The stable release `0.5.0`
   cannot read the audio of HiveMind-voice-relay 1.4.2a1 or later, so the relay gets no transcript.
-- An `ovos-audio` release older than `2.1.0a1`. With a later release, the speech audio does not
-  reach the relay, so the relay hears you but does not speak.
+- An `ovos-audio` release older than `2.1.0a1`, for example the stable release `1.2.0`. With a
+  later release, the speech audio does not reach the relay, so the relay hears you but does not
+  speak.
 
 !!! abstract "In a nutshell"
     - A `hivemind.binary.protocol` plugin that gives hivemind-core ears. The mic satellite needs an audio plugin on the server, and this one also detects the wake word there. It is the usual choice for the voice relay.
@@ -165,8 +166,10 @@ this plugin.
 ```
 
 **Audio format.** Send PCM with no file header: 16 kHz, 16-bit, one channel. The plugin does not
-convert audio. It reads the `sample_rate` and `sample_width` that the request states, and refuses
-any values but 16000 and 2. When the request states none, the plugin uses these two values.
+convert audio. A request can state a `sample_rate` in Hz and a `sample_width` in bytes for each
+sample. The plugin refuses any values but 16000 and 2, and uses these values when the request
+states none. A mic satellite and a voice relay state the values of their microphone, so set the
+microphone to 16 kHz and 16-bit.
 
 The plugin does not look at the audio itself. It reads a WAV file as bare samples, and it cannot
 see that audio has two channels. A WAV file at another rate, or audio with two channels, can give
@@ -198,8 +201,9 @@ plugin recognises:
 | 6 | `TTS_AUDIO` | Synthesized speech audio (server → satellite) |
 
 The plugin also answers requests for base64 audio in bus messages: `recognizer_loop:b64_audio`,
-`recognizer_loop:b64_transcribe`, `speak:b64_audio` and `ovos.utterance.speak.b64`. The last one is
-the name of `speak:b64_audio` in the OpenVoiceOS specification. By default the voice relay uses
+`recognizer_loop:b64_transcribe`, `speak:b64_audio` and `ovos.utterance.speak.b64`. The last two
+ask for the same speech, but each one gets its own answer type. `ovos.utterance.speak.b64` is the
+name in the OpenVoiceOS specification. By default the voice relay uses
 `recognizer_loop:b64_transcribe` and `speak:b64_audio`.
 
 ### Requests and answers
@@ -211,15 +215,15 @@ the name of `speak:b64_audio` in the OpenVoiceOS specification. By default the v
 | `recognizer_loop:b64_transcribe` | `recognizer_loop:b64_transcribe.response` | the same type with `error` |
 | `speak:synth` | `TTS_AUDIO` frame | `speak:synth.error` |
 | `speak:b64_audio` | `speak:b64_audio.response` | the same type, `audio: null` |
-| `ovos.utterance.speak.b64` | `ovos.audio.speech`, then `ovos.mic.listen` if the request has `listen: true` | `ovos.audio.speech`, `audio: null` |
+| `ovos.utterance.speak.b64` | `ovos.audio.speech`, then `ovos.mic.listen` if the request has `listen: true` | `ovos.audio.speech`, `audio: null`, and no `ovos.mic.listen` |
 
 The answers to `ovos.utterance.speak.b64` need plugin 2.3.3a1 or later and hivemind-core 5.4.22a1
 or later.
 
 An unsupported audio format gets `error: unsupported_audio_format` with the supported
 `sample_rate` and `sample_width`. These fields arrive in
-`recognizer_loop:speech.recognition.unknown`. For `recognizer_loop:b64_transcribe`, they arrive
-in its `.response`.
+`recognizer_loop:speech.recognition.unknown`, also for `STT_AUDIO_TRANSCRIBE`. For
+`recognizer_loop:b64_transcribe`, they arrive in its `.response`.
 
 The server answers a refused microphone stream one time, not for each chunk.
 
