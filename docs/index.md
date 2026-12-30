@@ -71,8 +71,12 @@ hivemind-core is the server. The *intelligence* is a back end that you choose an
 - a **persona**: an LLM with a personality, for open-ended conversation.
 - or your own back end, through the agent-protocol plugins.
 
-Swap the brain without touching a single satellite. The devices never know the
-difference.
+You can change the back end without a change on any satellite.
+
+A persona reads and writes only text. A mic satellite or the browser page sends speech as audio,
+so a persona server needs an [audio plugin](server/audio-binary-protocol.md) for them. A mic
+satellite needs this plugin with each back end. One plugin on the server serves all satellites.
+A satellite that sends text, for example a terminal, needs no audio plugin.
 
 ## Where to start
 
@@ -123,6 +127,6 @@ difference.
 
 - [Matrix chat](https://matrix.to/#/#jarbashivemind:matrix.org) — news, support, and discussion
 - [GitHub](https://github.com/JarbasHiveMind) — source and issues
-- [YouTube](https://www.youtube.com/channel/UCYoV5kxp2zrH6pnoqVZpKSA/) — guides and demos
+- [OpenVoiceOS on YouTube](https://www.youtube.com/channel/UCYoV5kxp2zrH6pnoqVZpKSA/) — demos of OpenVoiceOS, some with HiveMind
 
 **Next:** [Quick Start](quickstart.md) — set up hivemind-core and connect your first satellite.
