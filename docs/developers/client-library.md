@@ -120,12 +120,14 @@ with `too many failed handshakes`. It then stops and emits [`auth_rejected`](#re
 
 To repair this, when you know why the key changed:
 
-1. Stop your application.
+1. Stop your application, and each other program that uses the same access key. After the reset, the
+   server pins the key of the first client that connects with it.
 2. In the server log, look for `client Noise static key contradicts the pinned key`. If the log does
    not have it, the cause is a different one, so do not continue.
 3. On the server, find the ID of the client with `hivemind-core list-clients`.
 4. On the server, run
    [`hivemind-core reset-noise-pin <NODE_ID>`](../reference/cli.md#reset-noise-pin) with that ID.
+   If your application sends `INTERCOM` to hivemind-core, also do the `intercom_pubkey` step of that section.
 5. Wait for 60 seconds. This is the default time for which the server refuses an access key after too
    many failed handshakes.
 6. Start your application again.
@@ -307,7 +309,7 @@ client.emit(HiveMessage(HiveMessageType.BINARY, audio_bytes),
 
 Always set `binary_type`. hivemind-core ignores a [binary payload](../reference/message-types.md#binary)
 with no type. The async client and the HTTP client
-[do not read the `bin_type` of the message](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/476). The server also needs an
+[do not read the `bin_type` of a message that you send](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/476). The server also needs an
 [audio plugin](../server/audio-binary-protocol.md).
 
 ---
@@ -672,12 +674,13 @@ client.connect()                         # POST /connect, then awaits handshake
 client.emit(some_hive_message)           # returns None, raises on a refusal
 ```
 
-- `connect()` tries the handshake again 5 times by default, and `handshake_max_retries` changes
-  this number. A refused access key, a wrong password or a handshake without an answer raises
-  `ConnectionRefusedError`.
-- When no server listens at the address, `connect()` and `emit()` raise
-  `requests.exceptions.ConnectionError`. An `except ConnectionError:` does not catch it, because
-  it is not the built-in class.
+- `connect()` waits for the handshake for about 30 seconds by default: 5 seconds, and then 5 more
+  waits of 5 seconds. `handshake_max_retries` changes the number of additional waits. A refused
+  access key, a wrong password or a handshake without an answer raises `ConnectionRefusedError`.
+- When no server listens at the address, `connect()` raises `requests.exceptions.ConnectionError`.
+  When the server stops after `connect()`, the first `emit()` raises the same error. An
+  `except ConnectionError:` does not catch it, because it is not the built-in class.
+- Each later `emit()` raises the built-in `ConnectionAbortedError` until you call `connect()` again.
 - `emit(message, binary_type=...)` returns `None`. Each Noise frame is one
   `POST {base_url}/send_message` with two form fields: `message`, the frame in base64, and
   `binary=1`. A refusal by the server raises the built-in `ConnectionError`.
@@ -805,7 +808,7 @@ clients do not.** On a dropped websocket the sync client clears its crypto and h
 state, and its own reconnect worker connects again and repeats the handshake. The delay
 grows to a base of 60 s, resets to 5 s on each successful connect, and varies by a random
 factor from 0.5 to 1.5. The client stops for good and emits `auth_rejected` when the server
-refuses its credentials, or when the server key does not match the pinned key.
+refuses its access key, or when the server key does not match the pinned key.
 
 A server that you reinstall or restore from a backup can have a different key. If you know
 why the key changed, stop your application, remove the old pin, then start the application again:
