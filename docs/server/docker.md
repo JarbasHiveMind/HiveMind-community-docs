@@ -142,8 +142,10 @@ the server uses this Redis: do not remove it. Your clients are in it. To move th
 [Migrating between backends](../concepts/databases.md#migrating-between-backends).
 
 If `host` in that block is the name of a service or a container, the server uses the Redis of that name, and the port
-does not matter. If the `database` block has no `port`, the port is 6379. The port of a Redis is the number before the last
-`:6379` in its `ports:` line. For example, the port is `6380` in `127.0.0.1:6380:6379`.
+does not matter. If the block has no `host`, the host is `127.0.0.1`. If it has no `port`, the port is 6379. The port of a
+Redis is the number before the last `:6379` in its `ports:` line. For example, the port is `6380` in
+`127.0.0.1:6380:6379`. If you are not sure which Redis a server uses, remove no Redis. Examples are a `host` with a
+different address, and a Redis with no `ports:` line.
 
 If this Redis has no password, or ever ran without one, find out if it [counts as open](#redis-is-open). If it was
 open, or if it has a client that was ever in an open Redis, do not use its `:/data` folder again. Also repair each
@@ -521,7 +523,8 @@ repair, because it brings the old clients back.
 
 Do these steps one time after each copy, and one time after each restore of an older backup. If you completed them
 after the last copy and the last restore, do not do them again, because step 3 deletes all clients, also the new
-ones.
+ones. If you then added a client with a password that was ever in an open Redis, delete only that client, restart
+hivemind-core, and add the client again with a new password.
 
 These steps do not repair Redis itself. If you still have that Redis, also read [Redis is open](#redis-is-open).
 
@@ -580,9 +583,10 @@ a password, if it has a client that was ever in an open Redis.
 your own network. Count a Redis that had no password as open, unless you are sure that no other machine could
 connect to it in all that time. You are sure only if you know that all these conditions were true in all that time:
 
-- It ran only as a Docker Compose service, not with `docker run` and not without Docker.
+- It ran only as a Docker Compose service, not with `docker run` or `docker stack deploy`, and not without Docker.
 - Each of its `ports:` lines started with `127.0.0.1:`, or it had no `ports:` line.
 - Its service had no `network_mode:` line and no `macvlan` or `ipvlan` network.
+- Docker had its default network and firewall settings, and the service used only the network that Docker Compose makes.
 - No tunnel, proxy or other program gave other machines access to it.
 - Docker Engine was 28.3.3 or later. In some older releases, a machine in your network
   [can connect to a port on `127.0.0.1`](https://docs.docker.com/engine/network/port-publishing/#publishing-ports).
@@ -595,7 +599,8 @@ answer `NOAUTH` does not show that the repair was done.
 
 **Repair each database that has a client that was ever in an open Redis.** It does not matter if you
 copied the client from that Redis, to that Redis, or through another database. A client that you added by hand with a
-password that was ever in an open Redis is also such a client.
+password that was ever in an open Redis is also such a client. If you added a client with such a password after a
+repair, delete only that client, restart hivemind-core, and add the client again with a new password.
 
 For a SQLite or JSON database with such a client, do the steps in
 [Clients copied from an open Redis](#clients-copied-from-an-open-redis). If no server uses that database, do them only
@@ -606,15 +611,17 @@ If you ran the `flushall` command of step 6 for this Redis before, do not repair
 **after** the last `flushall`, or if you are not sure:
 
 - Redis had no password at some time.
-- Data or clients that were ever in an open Redis came into this Redis, directly or through another database.
+- Data or clients were copied into this Redis, directly or through another database, and they were in an open Redis
+  before or after that.
 - Data or clients of this Redis went to a Redis that was open then or later, directly or through another database.
 - You restored a backup from before the `flushall`.
 
-A copy that never was in an open Redis is not a reason. If you did the steps before without `flushall`, use the table
+A copy of clients that were never in an open Redis, before or after the copy, is not a reason. If you did the steps before without `flushall`, use the table
 below again. Each other database that has a client that was ever in an open
 Redis needs its own steps.
 
-In all other cases, also for a second repair, find the case of this Redis in the table and do the steps below. A Redis that has no password
+In all other cases, also for a second repair, find the case of this Redis in the table and do the steps below. For a second
+repair, count only the time without a password after the last `flushall`. A Redis that has no password
 always needs steps 1 to 4, also when it was never open:
 
 | This Redis | A server uses it | No server uses it |
@@ -656,7 +663,7 @@ Steps for Redis:
 4. Run `docker compose exec hivemind_redis redis-cli ping` again. Continue only when the answer is
    `NOAUTH Authentication required.` and `docker port hivemind_redis` shows no address other than `127.0.0.1`.
 5. Skip to step 7 only if you are sure that no other machine could connect to this Redis while it had no
-   password, and that no data, backup or client in it was ever in a different Redis that was open. The start of
+   password, and that no data, backup or client in it was ever in an open Redis, this one included. The start of
    this section says when you are sure. In all other cases, write down the name and the
    [rights and restrictions](#rights-of-a-client-that-you-add-again) of each client that you know. This command
    shows one record. Take the ID from `docker compose exec hivemind_core hivemind-core list-clients`:
