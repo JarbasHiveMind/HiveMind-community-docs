@@ -350,7 +350,7 @@ waits for the answer to a question. A program that restarts loses this data, als
 still finds the data that it stores itself under that id, for example the memory of a persona.
 
 Two programs with one access key and one session id each get only their own answers, but both use one OVOS session.
-If one program says "stop", this also ends a question that OVOS asked the other one. A
+If one program says "stop", this can also end a question that OVOS asked the other one. A
 [persona](https://openvoiceos.github.io/beta-technical-manual/persona-pipeline/) remembers what both said. This is a
 known fault of hivemind-core 5.4.23a1, and
 [HiveMind-core#433](https://github.com/JarbasHiveMind/HiveMind-core/pull/433) corrects it. To prevent it, add a client for
