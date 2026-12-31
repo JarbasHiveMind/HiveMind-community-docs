@@ -49,7 +49,7 @@ pip install --pre hivemind-bus-client
 
 | Library | Language | Notes |
 |---|---|---|
-| [hivemind-bus-client](https://github.com/JarbasHiveMind/hivemind-websocket-client) | Python | Primary client; WebSocket + HTTP + async. A satellite-side MQTT client is planned, not yet shipped |
+| [hivemind-bus-client](https://github.com/JarbasHiveMind/hivemind-websocket-client) | Python | Primary client. It connects over WebSocket (sync or async) and HTTP. It has no MQTT transport |
 | [HiveMind-js](https://github.com/JarbasHiveMind/HiveMind-js) | JavaScript | Browser and Node.js |
 | [ovos-solver-hivemind-plugin](https://github.com/JarbasHiveMind/ovos-solver-hivemind-plugin) | Python | OVOS solver plugin — chat with a hivemind-core server. Install with `pip install --pre ovos-solver-hivemind-plugin` |
 
@@ -94,20 +94,43 @@ file does not exist and you pass the connection parameters, `connect()` raises `
 By default, `connect()` waits for the handshake with no time limit, so a server that does not
 answer blocks it. A refused access key raises `ConnectionRefusedError`. With a wrong password,
 the client tries again until the server refuses the access key with `too many failed handshakes`.
+Then `connect()` raises `ConnectionRefusedError`.
 
 To set a limit, pass a number of retries:
 `client.connect(handshake_max_retries=3)`. Each retry waits for 5 to 10 seconds. A wrong
 password then raises `ConnectionRefusedError`, and a server that does not answer raises
 `RuntimeError`.
 
-Call `client.close()` after such an error, because the client continues to
-reconnect in the background.
+Call `client.close()` after each of these two errors, because the client continues to
+reconnect in the background. It stops by itself when the server refuses the access key.
 
-hivemind-core pins the first Noise key that it sees for an access key, and refuses a different key
-with the same access key. Give each application and each device its own access key. A reinstall or
-a new identity file can give an application a new Noise key. In that case, run
-[`hivemind-core reset-noise-pin <NODE_ID>`](../reference/cli.md#reset-noise-pin) on the server.
-Run it only when you know why the key changed.
+These are the limits and errors of the sync client. See [Async client](#async-client) and
+[HTTP client specifics](#http-client-specifics) for the other two.
+
+### A changed client key
+
+Each identity has a Noise key, which proves to the server that it is the same client. hivemind-core
+pins the first Noise key that it sees for an access key, and refuses a different key with the same
+access key. Give each application and each device its own access key.
+
+A reinstall or a new identity file can give an application a new Noise key. When hivemind-core
+refuses that key, `connect()` [can return without an error](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/364),
+and the connection then closes. The sync client tries again until the server refuses the access key
+with `too many failed handshakes`. It then stops and emits [`auth_rejected`](#reconnection).
+
+To repair this, when you know why the key changed:
+
+1. Stop your application, and each other program that uses the same access key. After the reset, the
+   server pins the key of the first client that connects with it.
+2. In the server log, look for `client Noise static key contradicts the pinned key`. If the log does
+   not have it, the cause is a different one, so do not continue.
+3. On the server, find the ID of the client with `hivemind-core list-clients`.
+4. On the server, run
+   [`hivemind-core reset-noise-pin <NODE_ID>`](../reference/cli.md#reset-noise-pin) with that ID.
+   If your application sends `INTERCOM` to hivemind-core, also do the `intercom_pubkey` step of that section.
+5. Wait for 60 seconds. This is the default time for which the server refuses an access key after too
+   many failed handshakes.
+6. Start your application again.
 
 ---
 
@@ -285,7 +308,9 @@ client.emit(HiveMessage(HiveMessageType.BINARY, audio_bytes),
 ```
 
 Always set `binary_type`. hivemind-core ignores a [binary payload](../reference/message-types.md#binary)
-with no type. The server also needs an [audio plugin](../server/audio-binary-protocol.md).
+with no type. The async client and the HTTP client
+[do not read the `bin_type` of a message that you send](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/476). The server also needs an
+[audio plugin](../server/audio-binary-protocol.md).
 
 ---
 
@@ -396,6 +421,12 @@ def on_speak(message):
 Other decorators target specific `HiveMessageType` envelopes:
 `on_hive_message`, `on_mycroft_message`, `on_payload`, `on_broadcast`, `on_propagate`,
 `on_escalate`, `on_query`, `on_cascade`, and `on_shared_bus`.
+
+Catch each exception in your handler. After an exception, all these decorators except
+`on_hive_message` [do not call the handler again](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/434).
+
+On the sync client, an exception in a handler of any decorator, or in a handler of a `HiveMessageType`
+that you register with `client.on()`, also closes the connection. The client then connects again.
 
 `PING`, `HELLO`, `HANDSHAKE` and `RENDEZVOUS` carry a plain dict. For those types use
 `on_hive_message(HiveMessageType.HELLO, bus=client)`, and so on. The decorators `on_ping`,
@@ -576,6 +607,10 @@ client on `asyncio` + the `websockets` library. Install with the extra:
 pip install --pre "hivemind-bus-client[async]"
 ```
 
+This client cannot send a message larger than about 65 kB. `emit()` then
+[raises `NoiseInvalidMessage`](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/463).
+The sync client and the HTTP client divide a large message into parts.
+
 The connect lifecycle is explicit and all I/O is awaited:
 
 ```python
@@ -639,9 +674,16 @@ client.connect()                         # POST /connect, then awaits handshake
 client.emit(some_hive_message)           # returns None, raises on a refusal
 ```
 
+- `connect()` waits for the handshake for about 30 seconds by default: 5 seconds, and then 5 more
+  waits of 5 seconds. `handshake_max_retries` changes the number of additional waits. A refused
+  access key, a wrong password or a handshake without an answer raises `ConnectionRefusedError`.
+- When no server listens at the address, `connect()` raises `requests.exceptions.ConnectionError`.
+  When the server stops after `connect()`, the first `emit()` raises the same error. An
+  `except ConnectionError:` does not catch it, because it is not the built-in class.
+- Each later `emit()` raises the built-in `ConnectionAbortedError` until you call `connect()` again.
 - `emit(message, binary_type=...)` returns `None`. Each Noise frame is one
   `POST {base_url}/send_message` with two form fields: `message`, the frame in base64, and
-  `binary=1`. A refusal raises `ConnectionError`.
+  `binary=1`. A refusal by the server raises the built-in `ConnectionError`.
 - Pass `binary_type=` for a `BINARY` message. The HTTP client does not read the `bin_type` of
   the message.
 - The background `run()` loop polls `GET {base_url}/get_messages` and
@@ -766,7 +808,7 @@ clients do not.** On a dropped websocket the sync client clears its crypto and h
 state, and its own reconnect worker connects again and repeats the handshake. The delay
 grows to a base of 60 s, resets to 5 s on each successful connect, and varies by a random
 factor from 0.5 to 1.5. The client stops for good and emits `auth_rejected` when the server
-refuses its credentials, or when the server key does not match the pinned key.
+refuses its access key, or when the server key does not match the pinned key.
 
 A server that you reinstall or restore from a backup can have a different key. If you know
 why the key changed, stop your application, remove the old pin, then start the application again:
@@ -779,7 +821,10 @@ A client that runs keeps a copy of the identity in memory, with the old pin. Whe
 copy, it can write the old pin again
 ([hivemind-websocket-client#358](https://github.com/JarbasHiveMind/hivemind-websocket-client/issues/358)).
 
-Do not do this for a change that you cannot explain, because another machine can answer at
+This command is for a changed key of the server. For a changed key of your application, see
+[A changed client key](#a-changed-client-key).
+
+Do not run `forget-server` for a change that you cannot explain, because another machine can answer at
 that address. The error in the log gives the command for your client. If your program passes `host=` and
 `port=`, add `--host` and `--port` with the same values to a command that has no `--pinned-key`. See
 [forget-server](../reference/cli.md#forget-server).
@@ -795,7 +840,8 @@ After that, `client.connected.is_set()` is `False`, and you call `connect()` aga
 If your deployment uses either
 and needs resilience against dropped connections, build your own supervisor:
 detect the drop (e.g. emit failures, the async receive loop emitting `"close"`,
-or your own heartbeat) and re-run `connect()` on a fresh client with backoff.
+or your own heartbeat), and call `connect()` again, with a longer delay after each failure. In
+`hivemind-bus-client` 1.3.27a1 or later, the same client object can connect again.
 
 After a normal
 close by the server (code 1000 or 1001), the async client emits no `"close"` event, and
