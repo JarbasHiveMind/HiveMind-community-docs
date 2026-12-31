@@ -840,7 +840,8 @@ After that, `client.connected.is_set()` is `False`, and you call `connect()` aga
 If your deployment uses either
 and needs resilience against dropped connections, build your own supervisor:
 detect the drop (e.g. emit failures, the async receive loop emitting `"close"`,
-or your own heartbeat) and re-run `connect()` on a fresh client with backoff.
+or your own heartbeat), and call `connect()` again, with a longer delay after each failure. In
+`hivemind-bus-client` 1.3.27a1 or later, the same client object can connect again.
 
 After a normal
 close by the server (code 1000 or 1001), the async client emits no `"close"` event, and
