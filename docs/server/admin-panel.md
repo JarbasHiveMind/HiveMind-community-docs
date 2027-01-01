@@ -58,8 +58,8 @@ From the browser you can:
   interactive **topology graph** (`hivemind-core` ↔ satellites with online status).
 - **Backup and restore** of the server configuration and all clients. The file holds the access keys, the
   passwords and the admin flags. Keep it secret. When you restore it, a client that you deleted after
-  the backup can connect again. If your Redis was open to other machines, do not restore a backup from before
-  the [repair](docker.md#redis-is-open).
+  the backup can connect again. If your Redis has no password, or ever ran without one, do not restore a backup from
+  before the [repair](docker.md#redis-is-open).
 - **Security self-check**, **self-signed TLS cert generation**, and
   one-click creation of the client credentials for the
   [Matrix](../integrations/matrix.md), [Twitch](../integrations/twitch.md),
