@@ -138,9 +138,43 @@ HIVEMIND_SHARE_FOLDER=/home/<user>/hivemind/share
 
 Do this only for a Redis that no hivemind-core and no other program uses. Look at `module` in the `database` block of
 the `server.json` of each server. If it is `hivemind-redis-db-plugin`, with the host and the port of this Redis,
-the server uses this Redis: do not remove it. Your clients are in it. To move them to SQLite first, write down the
-[rights and restrictions](#rights-of-a-client-that-you-add-again) of each client, select SQLite in `server.json`, and add the
-clients again with new credentials.
+the server uses this Redis: do not remove it. Your clients are in it. To use SQLite instead, write down the
+[rights and restrictions](#rights-of-a-client-that-you-add-again) of each client. You will add the clients again with
+new credentials; this procedure does not copy them. Compare each right with what the client needs, because an intruder
+could also change a record. Do not copy a right that you did not give. Before you change `server.json`, do the check in
+[Keep the clients of an existing container](#keep-the-clients-of-an-existing-container). For this cutover, the first
+line of that check is necessary even when `server.json` selects Redis, because the SQLite target is in that folder.
+Make sure that `/home/hivemind/.local/share/hivemind-core` is mounted. Without that mount, a new container starts with
+no clients.
+
+1. Set `database.module` to `hivemind-sqlite-db-plugin` in `server.json`, but do not restart `hivemind_core` yet. The
+   running server keeps its old database until it starts again. The CLI commands read the changed `server.json`, so they
+   inspect the SQLite target while the running server still uses Redis. Do not run the restart in step 1 of
+   [Clients copied from an open Redis](#clients-copied-from-an-open-redis) during this inspection.
+2. Inspect the target before the server uses it. Run the printed-records command in
+   [Rights of a client that you add again](#rights-of-a-client-that-you-add-again) and
+   `docker compose exec hivemind_core ls -l /home/hivemind/.local/share/hivemind-core`. The listing shows `clients.db`
+   and whether its `clients.db-wal` and `clients.db-shm` files exist. The printed-records command reads the database
+   together with its WAL file. Continue only when the target is empty, or when you have inspected every record,
+   including records in the WAL file. If a command ends with an error, do not continue.
+3. Delete every record in the target with `delete-client`. Use the warnings in step 3 of
+   [Clients copied from an open Redis](#clients-copied-from-an-open-redis). Delete by `api_key` when it has only
+   letters, digits, `-` and `_`. For any other key, use the `client_id` form in that step, because you must not paste
+   that key. When the `api_key` is safe to paste, do not use the numeric ID: the command looks for an `api_key` first
+   and an ID second. While the running server still uses Redis, a client cannot reconnect to the SQLite target during
+   these deletes.
+4. After the target is clean, run `docker compose restart hivemind_core`. Before you remove Redis, verify that the
+   running server uses SQLite. Run `docker compose logs hivemind_core | grep 'Database:'`. The last line of this output
+   must contain `Database: SQLiteDB`. If the output is empty, the command ends with an error, or the last line names
+   another backend, do not remove Redis.
+5. Inspect the target again after the restart. Run the printed-records command in a **new terminal** in the folder of
+   the `docker-compose.yml` of this server. `delete-client` prints text from the record, and an intruder can put a false
+   result in the old terminal. If a stale or intruder record returns, prevent that client from reconnecting. Stop its
+   satellite or block its network access. Delete the record with the same key rule as step 3, and repeat the restart,
+   log check and inspection. Continue only when no stale or intruder client is present.
+6. Add each client with `add-client` and new credentials. Then restore and verify every client's rights and
+   restrictions, verify each new record with the printed records, and put the new credentials on each satellite.
+   `list-clients` can supplement this check, but it does not always show every client.
 
 If `host` in that block is the name of a service or a container, the server uses the Redis of that name, and the port
 does not matter. If the block has no `host`, the host is `127.0.0.1`. If it has no `port`, the port is 6379. The port of a
@@ -211,7 +245,9 @@ Look for a line with each of these ends:
 - **A line is there**: keep that line in your compose file, also when its path is different from the path in
   `.env`. Your files are in the path at the start of the line.
 - **A line is missing**: copy that folder with the steps below. If `server.json` selects Redis, the clients are in
-  Redis, and the first line is not necessary. The other three lines are necessary with Redis too.
+  Redis, and the first line is not necessary. The other three lines are necessary with Redis too. One exception: the
+  SQLite cutover in [Remove the Redis service](#remove-the-redis-service) needs the first line, because its target
+  database is in that folder.
 
 If no necessary line is missing, skip the rest of this section. If one is missing, first select a folder on the host for
 each necessary line that is missing. The steps call these folders `<share folder>` (the clients and the certificates), `<identity folder>`
@@ -525,8 +561,14 @@ Do these steps one time after each copy, and one time after each restore of an o
 after the last copy and the last restore, do not do them again, because step 3 deletes all clients, also the new
 ones. If you then added a client with a password that was ever in an open Redis, write down the client's
 [rights and restrictions](#rights-of-a-client-that-you-add-again), delete only that client, and restart hivemind-core.
-If `list-clients` still shows its old access key, delete it and restart again. Then add the client again with a new
-access key and password.
+After every restart, check the printed records in
+[Rights of a client that you add again](#rights-of-a-client-that-you-add-again). You can also run
+`docker compose exec hivemind_core hivemind-core list-clients`. It does not always show every client, so the printed
+records decide this check. If the old access key is still present, prevent that client from reconnecting: stop its
+satellite or block its network access. Delete only that client again and restart again. Repeat until the old access key
+is absent. Keep every other valid client. This remedy does not require the `Not revoked: []` check of step 4. Only when
+the old access key is absent, add the client again with a new access key and password. Then restore and verify its
+rights and restrictions, and verify the new record with the printed records.
 
 These steps do not repair Redis itself. If you still have that Redis, also read [Redis is open](#redis-is-open).
 
@@ -557,9 +599,9 @@ These steps do not repair Redis itself. If you still have that Redis, also read 
     docker compose exec hivemind_core python3 -c "from hivemind_core.database import ClientDatabase; print('Not revoked:', ascii([(c.client_id, c.api_key) for c in ClientDatabase() if c.api_key != 'revoked']))"
     ```
 
-5. Continue only when the last line is exactly `Not revoked: []`. If it shows records, delete each one by its
-   ID, which is the number before the `api_key`, and do step 4 again in another new terminal. If the command
-   ends with an error, the check is not complete.
+5. Continue only when the last line is exactly `Not revoked: []`. If it shows records, delete each one with the same
+   key rule as step 3, and do step 4 again in another new terminal. If the command ends with an error, the check is
+   not complete.
 6. Only after `Not revoked: []`, add your clients again with new credentials,
    [set their rights and restrictions again](#rights-of-a-client-that-you-add-again), and put the new credentials on each
    satellite.
@@ -592,8 +634,15 @@ answer `NOAUTH` does not show that the repair was done.
 copied the client from that Redis, to that Redis, or through another database. A client that you added by hand with a
 password that was ever in an open Redis is also such a client. If you added a client with such a password after a
 repair, write down the client's [rights and restrictions](#rights-of-a-client-that-you-add-again), delete only that
-client, and restart hivemind-core. If `list-clients` still shows its old access key, delete it and restart again. Then
-add the client again with a new access key and password.
+client, and restart hivemind-core. After every restart, check the printed records in
+[Rights of a client that you add again](#rights-of-a-client-that-you-add-again). You can also run
+`docker compose exec hivemind_core hivemind-core list-clients`. It does not always show every client, so the printed
+records decide this check. If the old access key is still present, prevent that client from reconnecting: stop its
+satellite or block its network access. Use the `delete-client` warnings in step 3 of
+[Clients copied from an open Redis](#clients-copied-from-an-open-redis). Delete only that client again and restart
+again. Repeat until the old access key is absent. Keep every other valid client. This remedy does not require the
+`Not revoked: []` check of step 4. Only when the old access key is absent, add the client again with a new access key
+and password. Then restore and verify its rights and restrictions, and verify the new record with the printed records.
 
 For a SQLite or JSON database with such a client, do the steps in
 [Clients copied from an open Redis](#clients-copied-from-an-open-redis). If no server uses that database, do them only
