@@ -127,7 +127,7 @@ Wraps another `HiveMessage` and routes it downward to all satellites.
 
 - **Payload**: a nested `HiveMessage`
 - **Target**: set `target_site_id`. A satellite acts on the inner `BUS` message only when that field equals its own `site_id`, and ignores a message without it. A [binary frame](../developers/protocol-spec.md#binary-framing) does not carry the field
-- **Sent by**: hivemind-core, or an admin client with `can_broadcast = True`. hivemind-core disconnects any other client that sends it
+- **Sent by**: hivemind-core, or an admin client with `can_broadcast = True`. hivemind-core disconnects any other client that sends it. On the server, [`hive.send.downstream`](../concepts/protocol.md#messages-between-the-two-buses) starts one. It is meant for HiveMind plugins and HiveMind-specific integrations. A skill may use it, but the project recommends against it
 
 ---
 

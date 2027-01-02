@@ -810,6 +810,38 @@ client.emitter.on("auth_rejected", lambda reason: print(f"Refused: {reason}"))
 client.emitter.on("close", lambda: print("Connection closed"))
 ```
 
+### Keep the session id after a restart
+
+Each of the three clients selects a random session id when you create the client object. When the sync client
+connects again by itself, it keeps that id, and hivemind-core gives it the same OVOS session. It also gets the same
+address if the server has closed the old connection. See
+[When a satellite returns](../server/operations.md#when-a-satellite-returns). When your program restarts, or makes
+a new client object, the id is new, so OVOS starts a new session. To keep the session id, give a fixed id:
+
+```python
+from hivemind_bus_client import HiveMessageBusClient
+from hivemind_bus_client.identity import NodeIdentity
+from ovos_bus_client.session import Session
+from ovos_utils.fakebus import FakeBus
+
+client = HiveMessageBusClient(
+    identity=NodeIdentity(app_name="my-app"),
+    internal_bus=FakeBus(session=Session(session_id="kitchen")),
+)
+client.connect()
+```
+
+A fixed id keeps the session id, not the state that your program holds. OVOS finds the data that it stores under that
+id, for example the memory of a persona. A question that OVOS asked before the restart is lost. An HTTP program must call `disconnect()` before it ends. If not, hivemind-core refuses it after the restart. See
+[HTTP](../server/transports.md#http).
+
+A program with another access key can use the same id, and the two sessions stay apart. Do not run two programs at the same
+time with one access key and one session id, because OVOS then has one session id for both. See
+[When a satellite returns](../server/operations.md#when-a-satellite-returns).
+
+The server can also [change the session](../concepts/protocol.md#the-server-can-change-the-session) of a
+message to enforce permissions, so the session of a reply can be different from the one that you sent.
+
 ---
 
 ## Encodings & ciphers

@@ -40,7 +40,7 @@ see: message-types.md
 | **Hive** | A collection of interconnected nodes — one hivemind-core instance and the satellites (and nested instances) attached to it. |
 | **Mesh** | The network that hivemind-core instances, satellites and clients form. See [Mesh Topology](../concepts/mesh.md). |
 | **Nested hive** | A hivemind-core instance that is also a client of a parent instance, so hives stack into a hierarchy. `ESCALATE` travels up the chain, `BROADCAST` travels down. See [Nested Hives](../concepts/nested-hives.md) and [Mesh Topology](../concepts/mesh.md). |
-| **`site_id`** | A label identifying the physical location or grouping of a node (e.g. a room or building), used for routing and addressing within a hive. |
+| **`site_id`** | A label identifying the physical location or grouping of a node (e.g. a room or building). It selects the site that acts on a `BROADCAST`, a `PROPAGATE` or an `ESCALATE`. More than one node can have the same `site_id`, so it does not address one device. |
 | **Upstream** | The parent hivemind-core instance that a hivemind-core instance connects to as a client. |
 | **Session** | The per-client context a hivemind-core instance maintains for each connected satellite — independent permissions, identity, and conversational state. |
 

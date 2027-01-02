@@ -47,8 +47,8 @@ This section is for whoever **runs** a server.
 | [A2A Server (Agents)](a2a-server.md) | Bridge to any agent speaking the open Agent-to-Agent (A2A) protocol. |
 | [Transports](transports.md) | How bytes travel: WebSocket (reference), HTTP, MQTT, Usenet, email. |
 | [Audio Binary Protocol](audio-binary-protocol.md) | How raw audio (wake word, STT, TTS streams) travels to/from thin satellites. |
-| [Docker Deployment](docker.md) | Run `hivemind-core` and the OVOS stack in containers. |
-| [Operations](operations.md) | Day-2 concerns: TLS, reverse proxy, systemd, connection errors, multiple instances, health checks. |
+| [Docker Deployment](docker.md) | Run `hivemind-core` in a container, from public images. |
+| [Operations](operations.md) | Day-2 concerns: TLS, reverse proxy, systemd, connection errors, satellites that return, multiple instances, health checks. |
 
 ---
 

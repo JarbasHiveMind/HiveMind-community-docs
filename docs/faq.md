@@ -67,9 +67,10 @@ see: quickstart.md
     with other work, or run in a [Docker container](server/docker.md).
 
 ??? question "Can I run it over the internet?"
-    Yes, but secure it properly. On a LAN, use a strong password (and optionally self-signed
-    TLS). Internet-facing, put it behind a reverse proxy (Caddy, nginx, Traefik) that
-    terminates real TLS, and keep a strong password + firewall. See
+    Yes. HiveMind encrypts each connection itself, with or without TLS. Use a strong password, on
+    a LAN too. On the internet, also use a firewall. We recommend a reverse proxy (Caddy, nginx,
+    Traefik) with TLS. TLS is optional: it hides only metadata, such as the access key and the
+    handshake. See
     [Operations](server/operations.md) and [Security](concepts/security.md).
 
 ---

@@ -158,7 +158,10 @@ identity, `sha256("<public key of hivemind-core>:<client_id>")[:16]`, not from t
 same across a reconnect. It falls back to a per-connection nonce only when no durable
 identity can be resolved. On the way out, `HiveMindClientConnection.send()` strips this
 client's own namespace prefix back off a `BUS` message, so there the client sees the plain
-session id that it declared. The session id of an admin client passes unchanged. A relayed
+session id that it declared. The session id of an admin client passes unchanged. So a normal satellite may call its session
+`"default"`. Two satellites with different access keys that both do this have two different sessions, and
+neither is the session of the server. [Operations](../server/operations.md#when-a-satellite-returns) shows what a satellite gets
+when it comes back, and what a second live connection gets. A relayed
 message can carry the internal id, for example a `CASCADE` with an utterance, so other clients can
 see it.
 This is symmetric and lives entirely in `hivemind-core`, so every agent and binary-protocol
@@ -201,7 +204,11 @@ hivemind-ovos-agent-plugin reads it there. What `peer` does depends on `msg_type
   `broadcast` to reach a site. Keep `binarize` at its default, `false`, on each
   hivemind-core of the route: a binary frame does not carry `site_id`.
 
-This example makes one satellite speak:
+These two messages are meant for HiveMind plugins and for HiveMind-specific integrations. A skill may
+use them, but the project recommends against it. A skill needs no address: it answers the message that
+it got, and the answer goes to the satellite that asked.
+
+This example of an integration makes one satellite speak:
 
 ```python
 bus.emit(Message("hive.send.downstream", {
@@ -408,7 +415,7 @@ For the `Session` object and `IntentService` themselves, see the
 | `context["peer"]` | Satellite peer ID, in the form `<name>::<session_id>`, e.g. `"HiveMessageBusClientV0.0.1::1::kitchen::5db820fa-fb1f-4039-be8d-bb46da99e153"` | Identifies the originating satellite |
 | `context["source"]` | Same as `peer` | OVOS origin identifier |
 | `context["destination"]` | The entry-point name of the agent plugin, or `"hivemind"` | Names the agent that acts on the message. The node writes this key and a peer never does. It carries no routing meaning on the way in |
-| `context["session"]` | Serialized `Session` dict | Per-satellite session state |
+| `context["session"]` | Serialized `Session` dict | Per-satellite session state. [The server can change it](#the-server-can-change-the-session) |
 | `context["session"]["session_id"]` | `<namespace>:<declared id>`, e.g. `f838ea276adf2793:default`. The namespace is 16 hex characters, one per client record, and it survives a reconnect. The id of an admin client has no namespace | Maintains conversational state across utterances |
 | `context["session"]["blacklisted_skills"]` | List of skill IDs | Enforced by `IntentService` |
 | `context["session"]["blacklisted_intents"]` | List of intent names | Enforced by `IntentService` |
@@ -418,6 +425,23 @@ And this is where the reply trick from the BUS section pays off: once OVOS calls
 satellite's peer ID. The OVOS agent plugin listens to every message on the OVOS bus
 (`OVOSAgentProtocol.handle_internal_mycroft()`). It reads that one field and sends the
 answer to that satellite.
+
+### The server can change the session
+
+hivemind-core can change the session and the context of each message before OVOS gets it. This is how it
+enforces the permissions of a client. The default policy adds the skills and intents that the operator
+blacklisted for the client to `blacklisted_skills` and `blacklisted_intents`. Another
+[policy plugin](security.md#how-the-policy-chain-works) can change other fields. The server sends no
+report of a change, so a client must assume that it can occur:
+
+- The reply carries the session as the server changed it. A session that differs from the one that you
+  sent is not an error.
+- While the operator sets a restriction, the server adds it again to each message.
+- If your client sends the returned session back, a restriction stays after the operator removes it. It is
+  gone when your client sends a session without that entry, for example after a restart of the program.
+- In each message that it gives to OVOS, the server replaces `source`, `peer` and `destination`. A client cannot
+  select them there. In a relayed `PROPAGATE`, the other clients get the values that the sender wrote, so do not
+  trust them.
 
 ---
 
